@@ -98,88 +98,6 @@ export default function AnalysisDashboard({ audit, onAuditUpdate }) {
     );
   }
 
-  // ALL CALCULATIONS from the old AnalysisReport page are now here
-  const electricityRate = audit.energy_data?.electricity_cost_per_kwh || 0.12;
-  const gasRate = audit.energy_data?.gas_cost_per_therm || 1.25;
-
-  // Lighting Calculations
-  const calculateLightingCost = (system) => {
-    const watts = parseFloat(system.wattage_per_fixture) || 0;
-    const quantity = parseInt(system.quantity) || 0;
-    const hours = parseFloat(system.hours_per_day) || 8;
-    const kwhPerYear = (watts * quantity * hours * 365) / 1000;
-    return kwhPerYear * electricityRate;
-  };
-
-  const calculateLightingRecommendedCost = (system) => {
-    if (system.lamp_type === 'led') {
-      return calculateLightingCost(system);
-    }
-    const watts = (parseFloat(system.wattage_per_fixture) || 0) * 0.25;
-    const quantity = parseInt(system.quantity) || 0;
-    const hours = parseFloat(system.hours_per_day) || 8;
-    const kwhPerYear = (watts * quantity * hours * 365) / 1000;
-    return kwhPerYear * electricityRate;
-  };
-
-  const calculateLightingEnergySavings = (system) => {
-    if (system.lamp_type === 'led') return 0;
-    const currentWatts = (parseFloat(system.wattage_per_fixture) || 0) * (parseInt(system.quantity) || 0);
-    const newWatts = currentWatts * 0.25;
-    const hours = parseFloat(system.hours_per_day) || 8;
-    const kwhSavings = ((currentWatts - newWatts) * hours * 365) / 1000;
-    return kwhSavings;
-  };
-
-  // HVAC Calculations
-  const elecCost = (audit.energy_data?.annual_electricity_kwh || 0) * electricityRate;
-  const gasCost = (audit.energy_data?.annual_gas_therms || 0) * gasRate;
-  const totalAnnualEnergyCost = elecCost + gasCost;
-  const hvacEnergyCost = totalAnnualEnergyCost * 0.45;
-  const recommendedHvacCost = hvacEnergyCost * 0.75;
-  const hvacPotentialSavings = hvacEnergyCost - recommendedHvacCost;
-
-  // Appliance Calculations
-  const calculateApplianceCost = (appliance) => {
-    const watts = parseFloat(appliance.power_rating_watts) || 0;
-    const quantity = parseInt(appliance.quantity) || 0;
-    const hours = parseFloat(appliance.hours_per_day) || 4;
-    const kwhPerYear = (watts * quantity * hours * 365) / 1000;
-    return kwhPerYear * electricityRate;
-  };
-
-  const calculateApplianceRecommendedCost = (appliance) => {
-    if (appliance.energy_star_rated) {
-      return calculateApplianceCost(appliance);
-    }
-    return calculateApplianceCost(appliance) * 0.80;
-  };
-
-  const lightingSystems = audit.lighting_systems || [];
-  const totalLightingExistingCost = lightingSystems.reduce((sum, sys) => sum + calculateLightingCost(sys), 0);
-  const totalLightingRecommendedCost = lightingSystems.reduce((sum, sys) => sum + calculateLightingRecommendedCost(sys), 0);
-  const lightingPotentialSavings = totalLightingExistingCost - totalLightingRecommendedCost;
-
-  const appliances = audit.appliances_equipment || [];
-  const totalApplianceExistingCost = appliances.reduce((sum, app) => sum + calculateApplianceCost(app), 0);
-  const totalApplianceRecommendedCost = appliances.reduce((sum, app) => sum + calculateApplianceRecommendedCost(app), 0);
-  const appliancePotentialSavings = totalApplianceExistingCost - totalApplianceRecommendedCost;
-
-  const totalSavings = lightingPotentialSavings + hvacPotentialSavings + appliancePotentialSavings;
-
-  const lightingEnergySavingsKwh = lightingSystems.reduce((sum, sys) => sum + calculateLightingEnergySavings(sys), 0);
-  const hvacElectricityCostSavings = (hvacPotentialSavings * 0.7);
-  const hvacGasCostSavings = (hvacPotentialSavings * 0.3);
-  const hvacElectricitySavingsKwh = electricityRate > 0 ? hvacElectricityCostSavings / electricityRate : 0;
-  const hvacGasSavingsTherms = gasRate > 0 ? hvacGasCostSavings / gasRate : 0;
-  const applianceEnergySavingsKwh = electricityRate > 0 ? appliancePotentialSavings / electricityRate : 0;
-  const totalElectricitySavingsKwh = lightingEnergySavingsKwh + hvacElectricitySavingsKwh + applianceEnergySavingsKwh;
-  const totalGasSavingsTherms = hvacGasSavingsTherms;
-  const CO2_FACTOR_KWH_TONS = 0.0004;
-  const CO2_FACTOR_THERM_TONS = 0.0053;
-  const totalCO2Reduction = (totalElectricitySavingsKwh * CO2_FACTOR_KWH_TONS) + (totalGasSavingsTherms * CO2_FACTOR_THERM_TONS);
-  const currentCO2Emissions = ((audit.energy_data?.annual_electricity_kwh || 0) * CO2_FACTOR_KWH_TONS) + ((audit.energy_data?.annual_gas_therms || 0) * CO2_FACTOR_THERM_TONS);
-
   const recommendations = audit.recommendations || [];
   const summaryStats = {
     totalSavings: recommendations.reduce((sum, rec) => sum + (rec.estimated_savings || 0), 0),
@@ -190,54 +108,6 @@ export default function AnalysisDashboard({ audit, onAuditUpdate }) {
 
   return (
     <div className="space-y-8">
-      <Card className="bg-white/90 backdrop-blur-sm shadow-lg">
-          <CardHeader>
-            <div className="flex justify-between items-center">
-                <CardTitle className="flex items-center gap-2">
-                  <BarChart3 className="w-5 h-5 text-green-600" />
-                  Executive Summary
-                </CardTitle>
-                <div className="flex flex-col items-end gap-2">
-                    <Button
-                      onClick={handleRunAnalysis}
-                      disabled={isAnalyzing}
-                      className="bg-blue-600 hover:bg-blue-700"
-                    >
-                      <BrainCircuit className={`w-4 h-4 mr-2 ${isAnalyzing ? 'animate-spin' : ''}`} />
-                      {isAnalyzing ? 'Analyzing...' : 'Run Advanced Analysis'}
-                    </Button>
-                    {!audit.energy_data?.interval_data_file_uri && (
-                      <p className="text-xs text-gray-500">
-                        Upload interval data for complete analysis
-                      </p>
-                    )}
-                </div>
-            </div>
-          </CardHeader>
-          <CardContent>
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
-              <div className="text-center p-4 bg-gray-50 rounded-lg">
-                <p className="text-sm text-gray-600">Total Annual Savings</p>
-                <p className="text-3xl font-bold text-green-700">{formatCurrency(totalSavings)}</p>
-              </div>
-              <div className="text-center p-4 bg-gray-50 rounded-lg">
-                <p className="text-sm text-gray-600">Savings per Sq Ft</p>
-                <p className="text-3xl font-bold text-blue-700">{audit.floor_area ? formatCurrency(totalSavings / audit.floor_area) : 'N/A'}</p>
-              </div>
-              <div className="text-center p-4 bg-gray-50 rounded-lg">
-                <p className="text-sm text-gray-600">Annual CO₂ Reduction</p>
-                <p className="text-3xl font-bold text-emerald-700">{totalCO2Reduction.toFixed(1)} tons</p>
-              </div>
-              <div className="text-center p-4 bg-gray-50 rounded-lg">
-                <p className="text-sm text-gray-600">CO₂ Emission Reduction</p>
-                <p className="text-3xl font-bold text-purple-700">
-                  {currentCO2Emissions > 0 ? `${Math.round((totalCO2Reduction / currentCO2Emissions) * 100)}%` : 'N/A'}
-                </p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-
       {audit.advanced_analysis_results ? (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
           {audit.advanced_analysis_results.bin_analysis ? (
@@ -359,24 +229,33 @@ export default function AnalysisDashboard({ audit, onAuditUpdate }) {
         <CodeComplianceAnalyzer audit={audit} onAuditUpdate={onAuditUpdate} />
       )}
 
-      {/* The removed comparison components were here */}
-
+      {/* ECMs Section */}
       <Card className="shadow-lg bg-white/90 backdrop-blur-sm">
         <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <TrendingUp className="w-5 h-5 text-orange-600" />
-            Energy Conservation Measures (ECMs)
-          </CardTitle>
-          <p className="text-gray-600">Detailed implementation recommendations with financial analysis</p>
+          <div className="flex justify-between items-center">
+            <div>
+              <CardTitle className="flex items-center gap-2">
+                <TrendingUp className="w-5 h-5 text-orange-600" />
+                Energy Conservation Measures (ECMs)
+              </CardTitle>
+              <p className="text-gray-600">Detailed implementation recommendations with financial analysis</p>
+              {!audit.energy_data?.interval_data_file_uri && (
+                  <p className="text-xs text-gray-500 mt-1">
+                    Upload interval data for complete analysis (e.g., Load Profile, Bin Analysis)
+                  </p>
+                )}
+            </div>
+            <Button
+              onClick={handleRunAnalysis}
+              disabled={isAnalyzing}
+              className="bg-blue-600 hover:bg-blue-700"
+            >
+              <BrainCircuit className={`w-4 h-4 mr-2 ${isAnalyzing ? 'animate-spin' : ''}`} />
+              {isAnalyzing ? 'Analyzing...' : 'Run Advanced Analysis'}
+            </Button>
+          </div>
         </CardHeader>
         <CardContent>
-          <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 mb-6">
-            <p className="text-sm text-blue-800">
-              <strong>Note:</strong> The executive summary and comparison graphs above show potential savings derived from high-level system calculations.
-              The ECM table below provides a more detailed breakdown based on our recommendation engine.
-            </p>
-          </div>
-
           {recommendations.length > 0 && (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
               <Card>
@@ -441,8 +320,8 @@ export default function AnalysisDashboard({ audit, onAuditUpdate }) {
                   <TableCell colSpan="8" className="text-center h-24">
                     <div className="flex flex-col items-center justify-center space-y-2">
                       <Lightbulb className="w-8 h-8 text-gray-300" />
-                      <p className="text-gray-500">No specific recommendations have been generated for this audit.</p>
-                      <p className="text-sm text-gray-400">The analysis above shows potential savings from system upgrades.</p>
+                      <p className="text-gray-500">No recommendations have been generated yet.</p>
+                      <p className="text-sm text-gray-400">Click "Run Advanced Analysis" to generate ECMs.</p>
                     </div>
                   </TableCell>
                 </TableRow>

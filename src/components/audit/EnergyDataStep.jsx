@@ -1,19 +1,21 @@
+
 import React, { useState } from 'react';
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Zap, DollarSign, Droplets, BarChart2, Globe } from "lucide-react";
+import { Zap, DollarSign, Droplets, BarChart2, Globe, Sparkles } from "lucide-react";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts';
 import MonthlyUsageTable from './MonthlyUsageTable';
 import { Button } from "@/components/ui/button";
-import { getUtilityRates } from "@/functions/getUtilityRates";
+import { getUtilityRates as getApiUtilityRates } from "@/functions/getUtilityRates"; // Renamed to avoid conflict
+import { getUtilityRates as getTypicalUtilityRates } from './LocationLookupHelper'; // New import for typical rates
 import UtilityBillUpload from './UtilityBillUpload';
-import IntervalDataUploader from './IntervalDataUploader'; // Import new component
+import IntervalDataUploader from './IntervalDataUploader';
 
 
 export default function EnergyDataStep({ data, updateData }) {
-  const [isFetchingRates, setIsFetchingRates] = useState(false);
-  const [fetchError, setFetchError] = useState('');
+  const [isFetchingApiRates, setIsFetchingApiRates] = useState(false);
+  const [utilityRateMessage, setUtilityRateMessage] = useState(''); // Unified message state for rate operations
 
   const updateEnergyData = (field, value) => {
     updateData({
@@ -34,17 +36,16 @@ export default function EnergyDataStep({ data, updateData }) {
   };
   
   const handleFetchRates = async () => {
-    setIsFetchingRates(true);
-    setFetchError('');
+    setIsFetchingApiRates(true);
+    setUtilityRateMessage('');
     const location = data.location;
     if (!location || !location.city || !location.state) {
-        setFetchError("Please enter at least a city and state in the 'Building Details' step first.");
-        setIsFetchingRates(false);
+        setUtilityRateMessage("Please enter at least a city and state in the 'Building Details' step first.");
+        setIsFetchingApiRates(false);
         return;
     }
 
     try {
-        // Try with full address first, then fallback to city/state
         let addressString;
         if (location.address && location.zip_code) {
             addressString = `${location.address}, ${location.city}, ${location.state} ${location.zip_code}`;
@@ -52,7 +53,7 @@ export default function EnergyDataStep({ data, updateData }) {
             addressString = `${location.city}, ${location.state}`;
         }
         
-        const { data: responseData } = await getUtilityRates({ address: addressString });
+        const { data: responseData } = await getApiUtilityRates({ address: addressString }); // Using renamed function
         
         const rates = responseData.rates;
         const message = responseData.message;
@@ -61,7 +62,6 @@ export default function EnergyDataStep({ data, updateData }) {
         if (rates) {
             const updatedEnergyData = { ...data.energy_data };
 
-            // Update rates from API response
             if (rates.electricity_cost_per_kwh) {
                 updatedEnergyData.electricity_cost_per_kwh = parseFloat(rates.electricity_cost_per_kwh).toFixed(4);
             }
@@ -70,7 +70,6 @@ export default function EnergyDataStep({ data, updateData }) {
                 updatedEnergyData.gas_cost_per_therm = parseFloat(rates.gas_cost_per_therm).toFixed(3);
             }
 
-            // Store the full rate data for future use
             if (rates.utility_rate_data) {
                 updatedEnergyData.utility_rate_data = rates.utility_rate_data;
             }
@@ -79,24 +78,43 @@ export default function EnergyDataStep({ data, updateData }) {
                 energy_data: updatedEnergyData
             });
             
-            // Show appropriate success message based on source
             if (source === 'nrel_api') {
-                setFetchError("✅ Official utility rates retrieved successfully!");
+                setUtilityRateMessage("✅ Official utility rates retrieved successfully!");
             } else if (source === 'regional_average') {
-                setFetchError(`✅ ${message || 'Regional average rates applied successfully!'}`);
+                setUtilityRateMessage(`✅ ${message || 'Regional average rates applied successfully!'}`);
             } else {
-                setFetchError(`✅ ${message || 'Utility rates updated successfully!'}`);
+                setUtilityRateMessage(`✅ ${message || 'Utility rates updated successfully!'}`);
             }
         } else {
-            setFetchError("Unable to retrieve utility rates. Please enter rates manually.");
+            setUtilityRateMessage("Unable to retrieve utility rates from API. Please enter rates manually or try 'Apply State Rates'.");
         }
 
     } catch (err) {
         console.error("Failed to fetch rates:", err);
-        setFetchError("Unable to fetch utility rates. Please enter rates manually.");
+        setUtilityRateMessage("Unable to fetch utility rates from API. Please enter rates manually or try 'Apply State Rates'.");
     } finally {
-        setIsFetchingRates(false);
+        setIsFetchingApiRates(false);
     }
+  };
+
+  // NEW: Auto-fill utility rates based on state
+  const applyStateRates = () => {
+    setUtilityRateMessage('');
+    const state = data.location?.state;
+    if (!state) {
+      setUtilityRateMessage('Please enter the building state in Building Details first.');
+      return;
+    }
+
+    const rates = getTypicalUtilityRates(state); // Using new import for typical rates
+    if (rates.electricity) {
+      updateEnergyData('electricity_cost_per_kwh', rates.electricity.toString());
+    }
+    if (rates.gas) {
+      updateEnergyData('gas_cost_per_therm', rates.gas.toString());
+    }
+    setUtilityRateMessage(`✅ Applied typical rates for ${state}: $${rates.electricity}/kWh, $${rates.gas}/therm`);
+    setTimeout(() => setUtilityRateMessage(''), 5000); // Clear message after 5 seconds
   };
 
   const handleBillDataExtracted = (extractedData) => {
@@ -168,12 +186,104 @@ export default function EnergyDataStep({ data, updateData }) {
         </p>
       </div>
 
-      {/* New Utility Bill Upload Component */}
       <UtilityBillUpload onDataExtracted={handleBillDataExtracted} />
       
-      {/* New Interval Data Upload Component */}
       <IntervalDataUploader auditData={data} updateData={updateData} />
 
+      {/* NEW CARD: Annual Energy Consumption and Rates */}
+      <Card>
+        <CardHeader>
+           <div className="flex justify-between items-center">
+            <CardTitle className="flex items-center gap-2">
+                <DollarSign className="w-5 h-5 text-green-600" />
+                Annual Energy & Utility Rates
+            </CardTitle>
+            <div className="flex gap-2">
+              {data.location?.state && (
+                <Button 
+                  variant="outline" 
+                  size="sm" 
+                  onClick={applyStateRates}
+                  className="gap-2"
+                >
+                  <Sparkles className="w-4 h-4" />
+                  Apply {data.location.state} Rates
+                </Button>
+              )}
+              <Button onClick={handleFetchRates} disabled={isFetchingApiRates} variant="outline" size="sm">
+                  <Globe className={`w-4 h-4 mr-2 ${isFetchingApiRates ? 'animate-spin' : ''}`} />
+                  {isFetchingApiRates ? 'Fetching...' : 'Fetch Local Utility Rates'}
+              </Button>
+            </div>
+          </div>
+        </CardHeader>
+        <CardContent>
+          {utilityRateMessage && <p className={`text-sm mb-4 ${utilityRateMessage.startsWith('✅') ? 'text-green-600' : 'text-red-500'}`}>{utilityRateMessage}</p>}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
+             <div className="space-y-2">
+              <Label htmlFor="annual_electricity_kwh">Annual Electricity Usage (kWh)</Label>
+              <Input
+                id="annual_electricity_kwh"
+                type="number"
+                value={data.energy_data.annual_electricity_kwh || ''}
+                onChange={(e) => updateEnergyData('annual_electricity_kwh', e.target.value)}
+                placeholder="e.g., 50000"
+                className="bg-white"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="annual_gas_therms">Annual Natural Gas Usage (Therms)</Label>
+              <Input
+                id="annual_gas_therms"
+                type="number"
+                value={data.energy_data.annual_gas_therms || ''}
+                onChange={(e) => updateEnergyData('annual_gas_therms', e.target.value)}
+                placeholder="e.g., 1000"
+                className="bg-white"
+              />
+            </div>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div className="space-y-2">
+              <Label htmlFor="electricity_cost">Electricity Cost ($/kWh)</Label>
+              <Input
+                id="electricity_cost"
+                type="number"
+                step="0.0001"
+                value={data.energy_data.electricity_cost_per_kwh}
+                onChange={(e) => updateEnergyData('electricity_cost_per_kwh', e.target.value)}
+                placeholder="e.g., 0.12"
+                className="bg-white"
+              />
+              {data.location?.state && (
+                <p className="text-xs text-gray-500">
+                  Typical for {data.location.state}: ${getTypicalUtilityRates(data.location.state).electricity}/kWh
+                </p>
+              )}
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="gas_cost">Natural Gas Cost ($/Therm)</Label>
+              <Input
+                id="gas_cost"
+                type="number"
+                step="0.001"
+                value={data.energy_data.gas_cost_per_therm}
+                onChange={(e) => updateEnergyData('gas_cost_per_therm', e.target.value)}
+                placeholder="e.g., 1.25"
+                className="bg-white"
+              />
+              {data.location?.state && (
+                <p className="text-xs text-gray-500">
+                  Typical for {data.location.state}: ${getTypicalUtilityRates(data.location.state).gas}/therm
+                </p>
+              )}
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* MODIFIED CARD: Monthly Utility Consumption (Removed rate fetch button) */}
       <Card>
         <CardHeader>
            <div className="flex justify-between items-center">
@@ -181,14 +291,9 @@ export default function EnergyDataStep({ data, updateData }) {
                 <Zap className="w-5 h-5 text-blue-600" />
                 Monthly Utility Consumption
             </CardTitle>
-            <Button onClick={handleFetchRates} disabled={isFetchingRates} variant="outline" size="sm">
-                <Globe className={`w-4 h-4 mr-2 ${isFetchingRates ? 'animate-spin' : ''}`} />
-                {isFetchingRates ? 'Fetching...' : 'Fetch Local Utility Rates'}
-            </Button>
           </div>
         </CardHeader>
         <CardContent>
-          {fetchError && <p className="text-red-500 text-sm mb-4">{fetchError}</p>}
           <MonthlyUsageTable 
             monthlyData={data.energy_data.monthly_utility_data || []}
             onUpdate={updateMonthlyData}
@@ -248,41 +353,16 @@ export default function EnergyDataStep({ data, updateData }) {
         </Card>
       )}
 
-      {/* Energy Costs Section */}
+      {/* MODIFIED CARD: Other Utility Rates & Info (Removed electricity & gas cost inputs) */}
       <Card className="bg-green-50 border-green-200">
         <CardHeader className="pb-4">
           <CardTitle className="flex items-center gap-2 text-green-800">
-            <DollarSign className="w-5 h-5" />
-            Utility Rates & Other Info
+            <Droplets className="w-5 h-5" />
+            Other Utility Rates & Info
           </CardTitle>
         </CardHeader>
         <CardContent>
            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            <div className="space-y-2">
-              <Label htmlFor="electricity_cost">Electricity Cost ($/kWh)</Label>
-              <Input
-                id="electricity_cost"
-                type="number"
-                step="0.001"
-                value={data.energy_data.electricity_cost_per_kwh}
-                onChange={(e) => updateEnergyData('electricity_cost_per_kwh', e.target.value)}
-                placeholder="e.g., 0.12"
-                className="bg-white"
-              />
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="gas_cost">Gas Cost ($/Therm)</Label>
-              <Input
-                id="gas_cost"
-                type="number"
-                step="0.01"
-                value={data.energy_data.gas_cost_per_therm}
-                onChange={(e) => updateEnergyData('gas_cost_per_therm', e.target.value)}
-                placeholder="e.g., 1.25"
-                className="bg-white"
-              />
-            </div>
             
             <div className="space-y-2">
               <Label htmlFor="water_cost">Water Cost ($/Gallon)</Label>

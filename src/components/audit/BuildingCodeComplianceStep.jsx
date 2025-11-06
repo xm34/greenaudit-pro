@@ -1,3 +1,4 @@
+
 import React, { useState } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -6,8 +7,9 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
-import { Plus, Trash2, FileCheck, AlertTriangle, Info } from 'lucide-react';
+import { Plus, Trash2, FileCheck, AlertTriangle, Info, Sparkles } from 'lucide-react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
+import { getSuggestedCodes } from './LocationLookupHelper';
 
 const CODE_OPTIONS = [
   { value: 'IECC_2021', label: 'IECC 2021 - International Energy Conservation Code 2021' },
@@ -67,6 +69,36 @@ export default function BuildingCodeComplianceStep({ data, updateData }) {
     });
   };
 
+  // NEW: Auto-suggest codes based on location
+  const applySuggestedCodes = () => {
+    const state = data.location?.state;
+    const city = data.location?.city;
+    
+    if (!state) {
+      alert('Please enter the building state in Building Details first');
+      return;
+    }
+
+    const suggestedCodes = getSuggestedCodes(state, city);
+    
+    // Merge with existing codes, avoiding duplicates
+    const existingCodeNames = codes.map(c => c.code_name);
+    const newCodes = suggestedCodes.filter(sc => !existingCodeNames.includes(sc.code_name));
+    
+    if (newCodes.length === 0) {
+      alert('All suggested codes for this location are already added or no new suggestions found.');
+      return;
+    }
+
+    updateData({
+      code_compliance: {
+        ...data.code_compliance,
+        applicable_codes: [...codes, ...newCodes]
+      }
+    });
+  };
+
+
   return (
     <div className="space-y-6">
       <Alert className="border-blue-200 bg-blue-50">
@@ -87,10 +119,23 @@ export default function BuildingCodeComplianceStep({ data, updateData }) {
               <FileCheck className="w-5 h-5 text-green-600" />
               Applicable Building Codes
             </CardTitle>
-            <Button onClick={addCode} variant="outline" size="sm">
-              <Plus className="w-4 h-4 mr-2" />
-              Add Code
-            </Button>
+            <div className="flex gap-2">
+              {data.location?.state && (
+                <Button 
+                  onClick={applySuggestedCodes} 
+                  variant="outline" 
+                  size="sm"
+                  className="gap-2"
+                >
+                  <Sparkles className="w-4 h-4" />
+                  Suggest Codes for {data.location.state}
+                </Button>
+              )}
+              <Button onClick={addCode} variant="outline" size="sm">
+                <Plus className="w-4 h-4 mr-2" />
+                Add Code
+              </Button>
+            </div>
           </div>
         </CardHeader>
         <CardContent className="space-y-6">

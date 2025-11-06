@@ -9,7 +9,9 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Plus, Trash2, Lightbulb, Copy } from "lucide-react";
 
 import EquipmentSelector from "./equipment-selection/EquipmentSelector";
-import { LightingModel } from "@/entities/LightingModel"; // Added LightingModel import
+import { LightingModel } from "@/entities/LightingModel";
+import BulkImportModal from './BulkImportModal'; // NEW: BulkImportModal import
+import { conversions } from './UnitConversionHelper'; // NEW: conversions import
 
 export default function LightingSystemsStep({ data, updateData }) {
   const addLightingSystem = () => {
@@ -79,19 +81,74 @@ export default function LightingSystemsStep({ data, updateData }) {
     return ((watts * quantity * hoursPerDay * 365) / 1000).toFixed(0); // kWh per year
   };
 
+  // NEW: Sample data for CSV template
+  const sampleLightingData = [
+    { location: 'Office Area', fixture_type: 'fluorescent_troffer', lamp_type: 'fluorescent_t8', wattage_per_fixture: 32, quantity: 50, hours_per_day: 10, control_type: 'manual_switch', condition: 'good', age_years: 8, notes: 'Main office lighting' },
+    { location: 'Warehouse', fixture_type: 'high_bay', lamp_type: 'hid_metal_halide', wattage_per_fixture: 400, quantity: 20, hours_per_day: 12, control_type: 'none', condition: 'fair', age_years: 12, notes: '' }
+  ];
+
+  // NEW: Handle bulk import
+  const handleBulkImport = (importedItems) => {
+    const validItems = importedItems.filter(item => 
+      item.lamp_type && item.wattage_per_fixture && item.quantity
+    );
+    
+    updateData({
+      lighting_systems: [...data.lighting_systems, ...validItems]
+    });
+  };
+
   return (
     <div className="space-y-6">
       <div className="flex justify-between items-center">
         <div>
           <h3 className="text-xl font-semibold text-gray-900">Lighting Systems Assessment</h3>
-          <p className="text-gray-600">Document all lighting fixtures, types, and controls throughout the building</p>
+          <p className="text-gray-600">Document all lighting fixtures throughout the building</p>
+        </div>
+        <div className="flex gap-2"> {/* Modified this div */}
+          <BulkImportModal 
+            itemType="Lighting Systems"
+            onImport={handleBulkImport}
+            sampleData={sampleLightingData}
+          />
+          {/* The original outline included a button with editingIndex and cancelEditing, which are not defined.
+              The EquipmentSelector below already provides an "Add Manually" option.
+              Removing the undefined button as per the original code's context. */}
         </div>
       </div>
+
+      {/* NEW: Add conversion helper in the form */}
+      {data.lighting_systems.length === 0 && ( /* Condition simplified as editingIndex is not defined */
+        <Card className="bg-blue-50 border-blue-200">
+          <CardContent className="p-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-sm font-medium text-blue-900">Quick Conversions</p>
+                <p className="text-xs text-blue-700">Common lighting power conversions</p>
+              </div>
+              <div className="flex gap-4 text-sm">
+                <div className="text-center">
+                  <p className="text-xs text-blue-700">32W T8</p>
+                  <p className="font-medium text-blue-900">→ 18W LED</p>
+                </div>
+                <div className="text-center">
+                  <p className="text-xs text-blue-700">400W MH</p>
+                  <p className="font-medium text-blue-900">→ 150W LED</p>
+                </div>
+                <div className="text-center">
+                  <p className="text-xs text-blue-700">60W Incand.</p>
+                  <p className="font-medium text-blue-900">→ 9W LED</p>
+                </div>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      )}
 
       {/* Equipment Selector */}
       <EquipmentSelector
         title="Lighting Systems"
-        entity={LightingModel} // Changed to use entity
+        entity={LightingModel}
         onSelect={addPresetLighting}
         onManualAdd={addLightingSystem}
       />

@@ -11,7 +11,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import BulkImportModal from './BulkImportModal';
 import { conversions, formatNumber } from './UnitConversionHelper';
 import { Alert, AlertDescription } from '@/components/ui/alert';
-import { Calculator, Layers } from 'lucide-react'; // Added Calculator and Layers icons
+import { Calculator, Layers } from 'lucide-react';
 
 export default function BuildingEnvelopeStep({ data, updateData }) {
   const updateBuildingEnvelope = (section, field, value) => {
@@ -139,9 +139,6 @@ export default function BuildingEnvelopeStep({ data, updateData }) {
     });
   };
 
-  // NEW: R-value to U-value quick calculator display (state defined but not directly used in provided JSX)
-  const [showRCalculator, setShowRCalculator] = React.useState(false);
-
   return (
     <div className="space-y-8">
       <div>
@@ -159,10 +156,10 @@ export default function BuildingEnvelopeStep({ data, updateData }) {
       </Alert>
 
       {/* Wall Construction */}
-      <Card> {/* Removed bg-gray-50 as per implied change in outline */}
+      <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
-            <Layers className="w-5 h-5 text-gray-600" /> {/* Changed Home to Layers icon */}
+            <Layers className="w-5 h-5 text-gray-600" />
             Wall Construction
           </CardTitle>
         </CardHeader>
@@ -208,11 +205,11 @@ export default function BuildingEnvelopeStep({ data, updateData }) {
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="wall_r_value">Insulation R-Value (h·ft²·°F/BTU)</Label> {/* Added htmlFor and unit */}
+              <Label htmlFor="wall_r_value">Insulation R-Value</Label>
               <Input
-                id="wall_r_value" {/* Added id */}
+                id="wall_r_value"
                 type="number"
-                value={data.building_envelope?.wall_construction?.insulation_r_value || ''} {/* Handles undefined for controlled input */}
+                value={data.building_envelope?.wall_construction?.insulation_r_value || ''}
                 onChange={(e) => updateBuildingEnvelope('wall_construction', 'insulation_r_value', parseFloat(e.target.value))}
                 placeholder="e.g., 13"
                 className="bg-white"
@@ -248,7 +245,7 @@ export default function BuildingEnvelopeStep({ data, updateData }) {
       </Card>
 
       {/* Roof Construction */}
-      <Card> {/* Removed bg-blue-50 as per implied change in outline */}
+      <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <Square className="w-5 h-5 text-blue-600" />
@@ -295,11 +292,11 @@ export default function BuildingEnvelopeStep({ data, updateData }) {
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="roof_r_value">Insulation R-Value (h·ft²·°F/BTU)</Label> {/* Added htmlFor and unit */}
+              <Label htmlFor="roof_r_value">Insulation R-Value</Label>
               <Input
-                id="roof_r_value" {/* Added id */}
+                id="roof_r_value"
                 type="number"
-                value={data.building_envelope?.roof_construction?.insulation_r_value || ''} {/* Handles undefined for controlled input */}
+                value={data.building_envelope?.roof_construction?.insulation_r_value || ''}
                 onChange={(e) => updateBuildingEnvelope('roof_construction', 'insulation_r_value', parseFloat(e.target.value))}
                 placeholder="e.g., 30"
                 className="bg-white"
@@ -329,13 +326,13 @@ export default function BuildingEnvelopeStep({ data, updateData }) {
 
       {/* Windows */}
       <div className="space-y-6">
-        <Card> {/* Removed bg-green-50 as per implied change in outline */}
+        <Card>
           <CardHeader className="flex flex-row items-center justify-between">
             <CardTitle className="flex items-center gap-2">
               <Square className="w-5 h-5 text-green-600" />
               Windows ({data.windows_doors?.windows?.length || 0})
             </CardTitle>
-            <div className="flex items-center gap-2"> {/* Grouped buttons */}
+            <div className="flex items-center gap-2">
               <BulkImportModal 
                 itemType="Windows"
                 onImport={handleWindowsBulkImport}
@@ -347,12 +344,11 @@ export default function BuildingEnvelopeStep({ data, updateData }) {
               </Button>
             </div>
           </CardHeader>
-          {/* No CardContent here for the main header card - individual window cards follow directly */}
         </Card>
         {(data.windows_doors?.windows || []).map((window, index) => (
-          <Card key={index} className="bg-white shadow-md"> {/* Individual window card with shadow */}
+          <Card key={index} className="bg-white shadow-md">
             <CardHeader className="flex flex-row items-center justify-between">
-              <CardTitle className="text-lg"> {/* Dynamic title */}
+              <CardTitle className="text-lg">
                 Window Entry {index + 1}: {window.location || "Unnamed"}
               </CardTitle>
               <div className="flex items-center gap-2">
@@ -497,8 +493,8 @@ export default function BuildingEnvelopeStep({ data, updateData }) {
       </div>
 
       {/* Doors */}
-      <div className="space-y-6"> {/* New wrapper div for the section header and individual items */}
-        <Card className="bg-purple-50"> {/* Section header card */}
+      <div className="space-y-6">
+        <Card className="bg-purple-50">
           <CardHeader className="flex flex-row items-center justify-between">
             <CardTitle className="flex items-center gap-2">
               <Square className="w-5 h-5 text-purple-600" />
@@ -509,12 +505,11 @@ export default function BuildingEnvelopeStep({ data, updateData }) {
               Add Door
             </Button>
           </CardHeader>
-          {/* No CardContent here - individual door cards follow directly */}
         </Card>
         {(data.windows_doors?.doors || []).map((door, index) => (
-          <Card key={index} className="bg-white shadow-md"> {/* Individual door card with shadow */}
+          <Card key={index} className="bg-white shadow-md">
             <CardHeader className="flex flex-row items-center justify-between">
-              <CardTitle className="text-lg"> {/* Dynamic title */}
+              <CardTitle className="text-lg">
                 Door Entry {index + 1}: {door.location || "Unnamed"}
               </CardTitle>
               <div className="flex items-center gap-2">

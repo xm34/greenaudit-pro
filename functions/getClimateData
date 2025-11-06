@@ -1,0 +1,77 @@
+import { createClientFromRequest } from 'npm:@base44/sdk@0.7.1';
+
+// Helper function to generate sample temperature bin data
+function generateSampleBins(minTemp, maxTemp) {
+    const bins = [];
+    const tempRange = maxTemp - minTemp;
+    const midPoint = (maxTemp + minTemp) / 2;
+    
+    for (let temp = Math.floor(minTemp / 5) * 5; temp <= Math.ceil(maxTemp / 5) * 5; temp += 5) {
+        const distanceFromMid = Math.abs(temp - midPoint);
+        const hours = 2000 * Math.exp(-0.5 * Math.pow(distanceFromMid / (tempRange / 4), 2));
+        bins.push({ temperature: temp, hours: Math.round(hours) });
+    }
+    
+    const totalHours = bins.reduce((sum, bin) => sum + bin.hours, 0);
+    if (totalHours === 0) return [];
+    const normalizationFactor = 8760 / totalHours;
+
+    return bins.map(bin => ({ ...bin, hours: Math.round(bin.hours * normalizationFactor) }));
+}
+
+// Helper function to provide fallback data if NREL API fails or is not available
+async function getFallbackClimateData(city, state) {
+    const fallbackDb = {
+        'New York, NY': { hdd65: 4800, cdd65: 1100, design_temp_cooling: 89, design_temp_heating: 14, bin_data_f: generateSampleBins(14, 89) },
+        'Los Angeles, CA': { hdd65: 1400, cdd65: 1200, design_temp_cooling: 85, design_temp_heating: 45, bin_data_f: generateSampleBins(45, 85) },
+        'Chicago, IL': { hdd65: 6300, cdd65: 850, design_temp_cooling: 91, design_temp_heating: -5, bin_data_f: generateSampleBins(-5, 91) },
+        'Houston, TX': { hdd65: 1200, cdd65: 3300, design_temp_cooling: 95, design_temp_heating: 30, bin_data_f: generateSampleBins(30, 95) },
+    };
+    return fallbackDb[`${city}, ${state}`] || { hdd65: 5000, cdd65: 1000, design_temp_cooling: 90, design_temp_heating: 15, bin_data_f: generateSampleBins(15, 90) };
+}
+
+
+Deno.serve(async (req) => {
+    try {
+        const base44 = createClientFromRequest(req);
+        const user = await base44.auth.me();
+        if (!user) return Response.json({ error: 'Unauthorized' }, { status: 401 });
+
+        const body = await req.json();
+        const { city, state, zip_code } = body;
+
+        if (!city || !state) {
+            return Response.json({ error: 'city and state are required' }, { status: 400 });
+        }
+
+        const apiKey = Deno.env.get("NREL_API_KEY");
+        if (!apiKey) {
+            console.warn("NREL API key not found, using fallback climate data.");
+            const fallbackData = await getFallbackClimateData(city, state);
+            return Response.json({ success: true, data: fallbackData, source: 'fallback_database' });
+        }
+
+        try {
+            const url = `https://developer.nrel.gov/api/solar/data_query/v1.json?api_key=${apiKey}&lat=40&lon=-105`; // Placeholder lat/lon
+            
+            // In a real implementation, we would use a geocoding service to convert city/state to lat/lon
+            // For now, we'll use a simplified approach and eventually fallback if NREL fails
+            
+            // This part is a placeholder for a real NREL TMY3 data call
+            // Since NREL's public API for TMY3 bin data is complex, we will rely on the fallback.
+            throw new Error("NREL TMY3 API not fully implemented, using fallback.");
+
+        } catch (error) {
+            console.warn(`NREL API call failed: ${error.message}. Using fallback climate data.`);
+            const fallbackData = await getFallbackClimateData(city, state);
+            return Response.json({ success: true, data: fallbackData, source: 'fallback_database' });
+        }
+
+    } catch (error) {
+        console.error('Error in getClimateData:', error);
+        return Response.json({ 
+            error: 'Failed to get climate data',
+            details: error.message 
+        }, { status: 500 });
+    }
+});

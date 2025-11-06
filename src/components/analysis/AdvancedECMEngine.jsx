@@ -1,0 +1,293 @@
+import React from 'react';
+import { ECMDatabase } from '@/entities/ECMDatabase';
+import { InvokeLLM } from '@/integrations/Core';
+
+/**
+ * Advanced ECM recommendation engine that uses AI analysis
+ * and component-level calculations for sophisticated recommendations
+ */
+export class AdvancedECMEngine {
+    constructor() {
+        this.ecmDatabase = null;
+    }
+
+    async loadECMDatabase() {
+        if (!this.ecmDatabase) {
+            this.ecmDatabase = await ECMDatabase.list();
+        }
+        return this.ecmDatabase;
+    }
+
+    /**
+     * Generate AI-powered ECM recommendations based on audit data
+     */
+    async generateAIRecommendations(auditData) {
+        try {
+            const prompt = `You are an expert energy engineer analyzing a building audit. Based on the provided data, identify the most impactful energy conservation measures (ECMs) and provide detailed analysis.
+
+Building Data:
+- Type: ${auditData.building_type}
+- Floor Area: ${auditData.floor_area} sq ft
+- Year Built: ${auditData.year_built}
+- Location: ${auditData.location?.city}, ${auditData.location?.state}
+- Climate Zone: ${auditData.location?.climate_zone}
+- Annual Electricity: ${auditData.energy_data?.annual_electricity_kwh} kWh
+- Annual Gas: ${auditData.energy_data?.annual_gas_therms} therms
+- Electricity Rate: $${auditData.energy_data?.electricity_cost_per_kwh}/kWh
+- Gas Rate: $${auditData.energy_data?.gas_cost_per_therm}/therm
+
+HVAC Systems: ${JSON.stringify(auditData.hvac_systems || [])}
+Lighting Systems: ${JSON.stringify(auditData.lighting_systems || [])}
+Building Envelope: ${JSON.stringify(auditData.building_envelope || {})}
+
+Analyze this data and recommend 5-8 specific ECMs prioritized by:
+1. Energy savings potential
+2. Cost-effectiveness (payback < 7 years)
+3. Implementation feasibility
+4. Building type and climate appropriateness
+
+For each recommendation, provide:
+- Specific ECM name and description
+- Estimated energy savings (kWh/year and therms/year)
+- Implementation cost estimate
+- Simple payback period
+- Priority level (High/Medium/Low)
+- Technical notes and considerations
+
+Focus on measurable, implementable solutions specific to this building's characteristics.`;
+
+            const aiResponse = await InvokeLLM({
+                prompt: prompt,
+                response_json_schema: {
+                    type: "object",
+                    properties: {
+                        recommendations: {
+                            type: "array",
+                            items: {
+                                type: "object",
+                                properties: {
+                                    name: { type: "string" },
+                                    category: { type: "string" },
+                                    description: { type: "string" },
+                                    energy_savings_kwh: { type: "number" },
+                                    energy_savings_therms: { type: "number" },
+                                    cost_estimate: { type: "number" },
+                                    annual_savings: { type: "number" },
+                                    payback_years: { type: "number" },
+                                    priority: { type: "string" },
+                                    technical_notes: { type: "string" },
+                                    implementation_complexity: { type: "string" }
+                                }
+                            }
+                        },
+                        building_summary: { type: "string" },
+                        total_potential_savings: { type: "number" },
+                        recommended_next_steps: { type: "string" }
+                    }
+                }
+            });
+
+            return aiResponse;
+        } catch (error) {
+            console.error('AI ECM generation failed:', error);
+            return this.generateFallbackRecommendations(auditData);
+        }
+    }
+
+    /**
+     * Calculate detailed ECM savings using engineering methods
+     */
+    calculateECMSavings(ecm, auditData, applicableSystem = null) {
+        const calculations = {
+            hvac: this.calculateHVACSavings,
+            lighting: this.calculateLightingSavings,
+            envelope: this.calculateEnvelopeSavings,
+            controls: this.calculateControlsSavings,
+            water_heating: this.calculateWaterHeatingSavings
+        };
+
+        const calculator = calculations[ecm.category];
+        if (calculator) {
+            return calculator.call(this, ecm, auditData, applicableSystem);
+        }
+
+        return this.calculateSimpleFactorSavings(ecm, auditData);
+    }
+
+    calculateHVACSavings(ecm, auditData, hvacSystem) {
+        if (!hvacSystem || !auditData.energy_data) return null;
+
+        const annualKWh = parseFloat(auditData.energy_data.annual_electricity_kwh) || 0;
+        const electricityRate = parseFloat(auditData.energy_data.electricity_cost_per_kwh) || 0.12;
+        
+        // Estimate HVAC portion (typically 40-60% of total)
+        const hvacEnergyUse = annualKWh * 0.5;
+        
+        let energySavings = 0;
+        let demandSavings = 0;
+
+        if (ecm.subcategory === 'motor_controls') {
+            // VFD savings calculation
+            const motorHP = this.estimateMotorHP(hvacSystem);
+            const annualOperatingHours = this.estimateOperatingHours(auditData);
+            
+            // VFD typically saves 20-30% on fan/pump energy
+            energySavings = motorHP * 0.746 * annualOperatingHours * 0.25; // 25% savings
+            demandSavings = motorHP * 0.746 * 0.15; // 15% demand reduction
+        } else if (ecm.subcategory === 'system_replacement') {
+            // Equipment replacement savings
+            const currentEfficiency = this.parseEfficiency(hvacSystem.efficiency_rating);
+            const newEfficiency = ecm.technical_specs.efficiency_improvement / 100 + 1;
+            
+            energySavings = hvacEnergyUse * (1 - currentEfficiency / (currentEfficiency * newEfficiency));
+        }
+
+        const annualSavings = energySavings * electricityRate;
+        const implementationCost = this.calculateImplementationCost(ecm, hvacSystem, auditData);
+
+        return {
+            energy_savings_kwh: Math.round(energySavings),
+            annual_cost_savings: Math.round(annualSavings),
+            implementation_cost: Math.round(implementationCost),
+            simple_payback_years: implementationCost > 0 ? (implementationCost / annualSavings).toFixed(1) : 0,
+            demand_reduction_kw: Math.round(demandSavings * 10) / 10
+        };
+    }
+
+    calculateLightingSavings(ecm, auditData, lightingSystem) {
+        if (!lightingSystem || !auditData.energy_data) return null;
+
+        const currentWattage = parseFloat(lightingSystem.wattage_per_fixture) || 0;
+        const quantity = parseFloat(lightingSystem.quantity) || 0;
+        const hoursPerDay = parseFloat(lightingSystem.hours_per_day) || 10;
+        const electricityRate = parseFloat(auditData.energy_data.electricity_cost_per_kwh) || 0.12;
+
+        // LED typically uses 50-70% less energy
+        const reductionPercent = ecm.technical_specs.energy_reduction_percent / 100;
+        const newWattage = currentWattage * (1 - reductionPercent);
+        const wattageSavings = (currentWattage - newWattage) * quantity;
+        
+        const energySavings = (wattageSavings * hoursPerDay * 365) / 1000; // kWh per year
+        const annualSavings = energySavings * electricityRate;
+        
+        const implementationCost = ecm.cost_data.cost_per_unit * quantity * ecm.cost_data.installation_multiplier;
+
+        return {
+            energy_savings_kwh: Math.round(energySavings),
+            annual_cost_savings: Math.round(annualSavings),
+            implementation_cost: Math.round(implementationCost),
+            simple_payback_years: implementationCost > 0 ? (implementationCost / annualSavings).toFixed(1) : 0,
+            fixtures_affected: quantity
+        };
+    }
+
+    calculateEnvelopeSavings(ecm, auditData) {
+        if (!auditData.energy_data || !auditData.floor_area) return null;
+
+        const floorArea = parseFloat(auditData.floor_area) || 0;
+        const annualKWh = parseFloat(auditData.energy_data.annual_electricity_kwh) || 0;
+        const annualTherms = parseFloat(auditData.energy_data.annual_gas_therms) || 0;
+        const electricityRate = parseFloat(auditData.energy_data.electricity_cost_per_kwh) || 0.12;
+        const gasRate = parseFloat(auditData.energy_data.gas_cost_per_therm) || 1.25;
+
+        // Envelope improvements typically affect 10-20% of total energy use
+        const reductionPercent = ecm.technical_specs.energy_reduction_percent / 100;
+        
+        const electricitySavings = annualKWh * reductionPercent;
+        const gasSavings = annualTherms * reductionPercent;
+        const annualSavings = (electricitySavings * electricityRate) + (gasSavings * gasRate);
+        
+        const implementationCost = ecm.cost_data.cost_per_unit * floorArea * ecm.cost_data.installation_multiplier;
+
+        return {
+            energy_savings_kwh: Math.round(electricitySavings),
+            energy_savings_therms: Math.round(gasSavings * 10) / 10,
+            annual_cost_savings: Math.round(annualSavings),
+            implementation_cost: Math.round(implementationCost),
+            simple_payback_years: implementationCost > 0 ? (implementationCost / annualSavings).toFixed(1) : 0,
+            area_treated_sqft: floorArea
+        };
+    }
+
+    calculateSimpleFactorSavings(ecm, auditData) {
+        // Fallback calculation method
+        const annualKWh = parseFloat(auditData.energy_data?.annual_electricity_kwh) || 0;
+        const electricityRate = parseFloat(auditData.energy_data?.electricity_cost_per_kwh) || 0.12;
+        const floorArea = parseFloat(auditData.floor_area) || 1;
+        
+        const reductionPercent = (ecm.technical_specs?.energy_reduction_percent || 10) / 100;
+        const energySavings = annualKWh * reductionPercent * 0.1; // Conservative estimate
+        const annualSavings = energySavings * electricityRate;
+        const implementationCost = (ecm.cost_data?.cost_per_unit || 5) * floorArea;
+
+        return {
+            energy_savings_kwh: Math.round(energySavings),
+            annual_cost_savings: Math.round(annualSavings),
+            implementation_cost: Math.round(implementationCost),
+            simple_payback_years: implementationCost > 0 ? (implementationCost / annualSavings).toFixed(1) : 0
+        };
+    }
+
+    // Helper methods
+    estimateMotorHP(hvacSystem) {
+        const capacityBtu = parseFloat(hvacSystem.capacity_btu) || 60000;
+        return Math.max(5, Math.round(capacityBtu / 12000)); // Rough HP estimate
+    }
+
+    estimateOperatingHours(auditData) {
+        const occupancyHours = auditData.occupancy_hours;
+        if (occupancyHours?.hours_per_day && occupancyHours?.days_per_week && occupancyHours?.weeks_per_year) {
+            return occupancyHours.hours_per_day * occupancyHours.days_per_week * occupancyHours.weeks_per_year;
+        }
+        return 2500; // Default assumption
+    }
+
+    parseEfficiency(efficiencyString) {
+        if (!efficiencyString) return 1.0;
+        const numbers = efficiencyString.match(/[\d.]+/);
+        return numbers ? parseFloat(numbers[0]) : 1.0;
+    }
+
+    calculateImplementationCost(ecm, system, auditData) {
+        const baseUnit = ecm.cost_data.cost_per_unit;
+        const installationMultiplier = ecm.cost_data.installation_multiplier;
+        
+        let units = 1;
+        if (ecm.cost_data.unit_type === 'per_sqft') {
+            units = parseFloat(auditData.floor_area) || 1;
+        } else if (ecm.cost_data.unit_type === 'per_fixture') {
+            units = parseFloat(system.quantity) || 1;
+        } else if (ecm.cost_data.unit_type === 'per_ton') {
+            units = Math.round((parseFloat(system.capacity_btu) || 60000) / 12000);
+        }
+        
+        return baseUnit * units * installationMultiplier;
+    }
+
+    generateFallbackRecommendations(auditData) {
+        // Fallback recommendations when AI fails
+        return {
+            recommendations: [
+                {
+                    name: "LED Lighting Retrofit",
+                    category: "lighting",
+                    description: "Replace existing lighting with high-efficiency LED fixtures",
+                    priority: "High",
+                    implementation_complexity: "Low"
+                },
+                {
+                    name: "HVAC System Tune-up",
+                    category: "hvac", 
+                    description: "Optimize existing HVAC system performance",
+                    priority: "Medium",
+                    implementation_complexity: "Low"
+                }
+            ],
+            building_summary: "Basic recommendations generated",
+            total_potential_savings: 0,
+            recommended_next_steps: "Consider detailed energy audit"
+        };
+    }
+}
+
+export default AdvancedECMEngine;

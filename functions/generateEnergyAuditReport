@@ -1,0 +1,60 @@
+import { createClientFromRequest } from 'npm:@base44/sdk@0.7.0';
+
+Deno.serve(async (req) => {
+    try {
+        const base44 = createClientFromRequest(req);
+        const user = await base44.auth.me();
+        
+        if (!user) {
+            return Response.json({ error: 'Unauthorized' }, { status: 401 });
+        }
+
+        const { audit_payload } = await req.json();
+        
+        if (!audit_payload) {
+            return Response.json({ error: 'Missing audit_payload in request body' }, { status: 400 });
+        }
+
+        const fullPrompt = `You are an expert energy engineer. Generate a complete, client-ready energy audit report as a single, self-contained HTML file.
+
+**Instructions:**
+1.  The output MUST be a single HTML file.
+2.  Use inline CSS for styling. Make it look professional, clean, and modern. Use a color palette of greens, blues, and grays.
+3.  Structure the report with clear headings, tables for data, and bullet points for recommendations.
+4.  Perform all necessary calculations (EUI, savings, payback periods).
+5.  If data is missing, state "Data not provided" in the report. Do not invent data.
+
+**HTML Report Structure:**
+-   **Title Page:** Project Name, Client, Report Date.
+-   **Executive Summary:** Key findings, total savings, priority recommendations.
+-   **Facility Overview:** Building characteristics.
+-   **Baseline Energy Analysis:** Tables for energy use and costs.
+-   **Equipment Inventory:** Tables for HVAC, lighting, etc.
+-   **Energy Conservation Measures (ECMs):** Detailed breakdown for each recommendation.
+-   **Financial Summary:** Table summarizing costs, savings, and payback.
+-   **Implementation Plan:** Phased roadmap.
+
+**Audit Data:**
+${JSON.stringify(audit_payload, null, 2)}
+
+Generate the complete HTML now.`;
+        
+        // Get comprehensive HTML report from AI
+        const reportHtml = await base44.asServiceRole.integrations.Core.InvokeLLM({
+            prompt: fullPrompt,
+        });
+
+        if (!reportHtml) {
+            return Response.json({ error: 'Failed to generate report from AI service.' }, { status: 500 });
+        }
+        
+        // The AI now returns a full HTML string. We just pass it to the frontend.
+        return Response.json({ reportHtml: reportHtml });
+
+    } catch (error) {
+        console.error('Error generating energy audit report:', error);
+        return Response.json({ 
+            error: `Server error: ${error.message}` 
+        }, { status: 500 });
+    }
+});

@@ -1,0 +1,318 @@
+import { createClientFromRequest } from 'npm:@base44/sdk@0.7.1';
+
+/*
+References (key sources used in equations below):
+- ASHRAE Handbook—Fundamentals (Heat Transfer, Infiltration, Internal Gains, Degree-Hour bin methods)
+- U.S. EPA eGRID 2022 (CO2 emission factors)
+- U.S. DOE EnergyPlus Engineering Reference (Balance point, load components)
+- NREL PVWatts v6 documentation (solar modeling; used elsewhere in app)
+- CIBSE Guide A (typical internal gains and air change rates)
+*/
+
+Deno.serve(async (req) => {
+  try {
+    const base44 = createClientFromRequest(req);
+    const user = await base44.auth.me();
+    if (!user) {
+      return Response.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
+    const body = await req.json();
+    const { audit_id, interval_data_file_uri } = body || {};
+
+    if (!audit_id) {
+      return Response.json({ error: 'audit_id is required' }, { status: 400 });
+    }
+
+    // Load audit
+    const audits = await base44.entities.EnergyAudit.list();
+    const auditData = audits.find((a) => a.id === audit_id);
+    if (!auditData) {
+      return Response.json({ error: 'Audit not found' }, { status: 404 });
+    }
+
+    // Compute advanced analysis
+    const binAnalysis = await runBinAnalysis(base44, auditData);
+    const intervalAnalysis = interval_data_file_uri
+      ? await analyzeIntervalData(base44, interval_data_file_uri)
+      : auditData.advanced_analysis_results?.interval_analysis || null;
+
+    const results = { bin_analysis: binAnalysis, interval_analysis: intervalAnalysis };
+
+    await base44.entities.EnergyAudit.update(audit_id, {
+      advanced_analysis_results: results,
+    });
+
+    return Response.json({ success: true, results });
+  } catch (error) {
+    console.error('Error in runAdvancedAnalysis:', error);
+    return Response.json(
+      { error: 'Failed to run advanced analysis', details: error.message },
+      { status: 500 }
+    );
+  }
+});
+
+/*
+BIN METHOD IMPLEMENTATION (referencable):
+- UA_total = Σ(U_i * A_i) + UA_infiltration          [ASHRAE Fundamentals]
+- UA_infiltration ≈ 1.08 * CFM                        [BTU/hr-F], CFM from ACH and building volume
+  where CFM = (ACH * Volume) / 60
+- Internal gains sensible heat:
+  Q_internal = (Lighting_W + Equipment_W) * 3.412 + People * 245 BTU/hr
+  3.412 BTU/hr per watt (electric to heat); People sensible ≈ 245 BTU/hr-person (sedentary) [ASHRAE Fundamentals]
+- Heating balance point:
+  T_hbp = T_heat_set - Q_internal / UA_total          [derived steady-state balance]
+- Cooling balance point (sensible-only approximation):
+  T_cbp = T_cool_set - (Q_internal + Q_solar_avg) / UA_total
+  (we approximate Q_solar_avg with a conservative window-area-based constant)
+- Degree-hour summation over bins (temp T, hours H):
+  Heating_BTU = Σ max( UA*(T_hbp - T), 0 ) * H
+  Cooling_BTU = Σ max( UA*(T - T_cbp) + Q_internal + Q_solar_avg, 0 ) * H
+  [ASHRAE bin method]
+- Energy conversions:
+  kWh = BTU / (EER * 3412) for cooling (EER typical default 10.0–11.5 if unknown)
+  Therms = BTU / (100,000 * AFUE) for heating (AFUE default 0.85–0.9 if unknown)
+*/
+
+async function runBinAnalysis(base44, audit) {
+  // Essentials
+  const floorArea = toNum(audit.floor_area, 0);
+  if (!(floorArea > 0)) {
+    // Cannot compute physically without geometry
+    return null;
+  }
+
+  // Geometry assumptions (common practice, ref: ASHRAE / DOE prototypes)
+  const stories = Math.max(1, Math.round(toNum(audit.number_of_stories, 1)));
+  const storyHeightFt = 10; // ft/story (typical commercial)
+  const buildingHeightFt = storyHeightFt * stories;
+
+  // For perimeter of approx. square footprint: P ≈ 4 * sqrt(A)
+  const perimeterFt = 4 * Math.sqrt(floorArea);
+  const wallAreaFt2 = perimeterFt * buildingHeightFt;
+  const roofAreaFt2 = floorArea;
+
+  // Envelope properties with realistic defaults (R-values from ASHRAE/Fundamentals typical)
+  const R_wall = clampMin(toNum(audit.building_envelope?.wall_construction?.insulation_r_value, 13), 1);
+  const R_roof = clampMin(toNum(audit.building_envelope?.roof_construction?.insulation_r_value, 30), 1);
+  const U_wall = 1 / R_wall;
+  const U_roof = 1 / R_roof;
+
+  // Window area: use provided or default WWR ≈ 15% of wall area
+  const providedWindowArea = (audit.windows_doors?.windows || []).reduce(
+    (sum, w) => sum + toNum(w?.total_area_sqft, 0),
+    0
+  );
+  const windowAreaFt2 = providedWindowArea > 0 ? providedWindowArea : 0.15 * wallAreaFt2;
+  // Typical double-pane U-value ~0.5 BTU/hr-ft2-F
+  const U_window = 0.5;
+
+  // Infiltration: ACH sensible default (ASHRAE ranges widely; 0.5–1.0 ACH for older stock)
+  const ach = clampMin(toNum(audit.building_envelope?.air_sealing?.air_changes_per_hour, 0.7), 0.1);
+  const volumeFt3 = floorArea * storyHeightFt * stories;
+  const cfm = (ach * volumeFt3) / 60; // ft3/min
+  const UA_infiltration = 1.08 * cfm; // BTU/hr-F
+
+  const UA_walls = U_wall * wallAreaFt2;
+  const UA_roof = U_roof * roofAreaFt2;
+  const UA_windows = U_window * windowAreaFt2;
+  const UA_total = UA_walls + UA_roof + UA_windows + UA_infiltration;
+
+  if (!(UA_total > 0)) {
+    return null;
+  }
+
+  // Internal gains:
+  // If not provided, use typical densities: lighting 1.0 W/ft2 (older), equipment 0.75 W/ft2 (office)
+  const lightWattsProvided = (audit.lighting_systems || []).reduce(
+    (sum, z) => sum + (toNum(z.wattage_per_fixture, 0) * toNum(z.quantity, 0)),
+    0
+  );
+  const equipWattsProvided = (audit.appliances_equipment || []).reduce(
+    (sum, a) => sum + (toNum(a.power_rating_watts, 0) * toNum(a.quantity, 0)),
+    0
+  );
+  const lightingW = lightWattsProvided > 0 ? lightWattsProvided : 1.0 * floorArea;
+  const equipmentW = equipWattsProvided > 0 ? equipWattsProvided : 0.75 * floorArea;
+
+  // Occupancy: 1 per 200 ft2 (office-like) if unknown; sensible ≈ 245 BTU/hr per person
+  const peopleCount =
+    toNum(audit.occupancy_hours?.people_count, 0) > 0
+      ? Math.round(audit.occupancy_hours.people_count)
+      : Math.max(1, Math.round(floorArea / 200));
+
+  const Q_internal_BTUh = (lightingW + equipmentW) * 3.412 + peopleCount * 245;
+
+  // Solar gains (very simplified, averaged) — reference: ASHRAE window SHGC effects; here a constant proxy
+  // Typical range is large; use conservative average 8 BTU/hr-ft2 across the year for gross estimation when no solar model present.
+  const Q_solar_avg_BTUh = windowAreaFt2 * 8;
+
+  // Setpoints (typical values, ref. ASHRAE/DOE prototypes)
+  const T_heat_set = 68; // °F
+  const T_cool_set = 75; // °F
+
+  // Balance points
+  let T_hbp = T_heat_set - Q_internal_BTUh / UA_total;
+  let T_cbp = T_cool_set - (Q_internal_BTUh + Q_solar_avg_BTUh) / UA_total;
+
+  // Sanity window: real buildings typically 35–75°F for balance points (avoid physically impossible outputs driven by extreme inputs)
+  // NOTE: This is only a guardrail; main drivers above are physically-based.
+  T_hbp = clamp(T_hbp, 35, 75);
+  T_cbp = clamp(T_cbp, 35, 80);
+
+  // Get temperature bin data (°F bins with hours per bin)
+  const climateRes = await base44.functions.invoke('getClimateData', {
+    city: audit.location?.city,
+    state: audit.location?.state,
+  });
+  const climateData = climateRes?.data;
+  if (!climateData?.success || !Array.isArray(climateData.data?.bin_data_f)) {
+    throw new Error('Could not retrieve temperature bin data.');
+  }
+  const bins = climateData.data.bin_data_f; // [{ temp_f, hours }]
+
+  // Degree-hour summations
+  let annualHeatingBTU = 0;
+  let annualCoolingBTU = 0;
+
+  for (const bin of bins) {
+    const T = toNum(bin.temp_f, null);
+    const H = toNum(bin.hours, 0);
+    if (T === null || H <= 0) continue;
+
+    // Heating sensible load
+    const heatRate = UA_total * Math.max(T_hbp - T, 0); // BTU/hr
+    annualHeatingBTU += heatRate * H;
+
+    // Cooling sensible load (include internal and simplified solar)
+    const coolRate = Math.max(UA_total * (T - T_cbp) + Q_internal_BTUh + Q_solar_avg_BTUh, 0);
+    annualCoolingBTU += coolRate * H;
+  }
+
+  // Equipment efficiencies (defaults if unknown)
+  // Cooling: EER (Btu/Wh), typical packaged ~10.0; SEER≈EER*1.12; when unknown we use EER=11.0
+  const coolingEER = 11.0;
+  const cooling_kWh = annualCoolingBTU / (coolingEER * 3412);
+
+  // Heating: if gas-heated, AFUE 0.9 default; (if heat pump, CoP would be used; here, assume gas by default)
+  const AFUE = 0.9;
+  const heating_therms = annualHeatingBTU / (100000 * AFUE);
+
+  // Emissions (EPA eGRID / EPA factors)
+  // Avg U.S. grid (2022): ~0.386 kg CO2/kWh => 0.000386 metric tons/kWh
+  // Natural gas: 53.06 kg CO2/MMBtu => 5.306 kg/therm => 0.005306 metric tons/therm
+  const CO2_tons_per_kWh = 0.000386;
+  const CO2_tons_per_therm = 0.005306;
+  const co2_cooling_tons = cooling_kWh * CO2_tons_per_kWh;
+  const co2_heating_tons = heating_therms * CO2_tons_per_therm;
+
+  return {
+    balance_point_f: round1(T_hbp),
+    cooling_balance_point_f: round1(T_cbp),
+    annual_cooling_btu: Math.round(annualCoolingBTU),
+    annual_heating_btu: Math.round(annualHeatingBTU),
+    annual_cooling_kwh: round1(cooling_kWh),
+    annual_heating_therms: round1(heating_therms),
+    co2_cooling_tons: round3(co2_cooling_tons),
+    co2_heating_tons: round3(co2_heating_tons),
+    assumptions: {
+      stories,
+      story_height_ft: storyHeightFt,
+      wall_area_ft2: Math.round(wallAreaFt2),
+      roof_area_ft2: Math.round(roofAreaFt2),
+      window_area_ft2: Math.round(windowAreaFt2),
+      U_wall: round3(U_wall),
+      U_roof: round3(U_roof),
+      U_window: U_window,
+      UA_total: Math.round(UA_total),
+      ach,
+      cfm: Math.round(cfm),
+      internal_gains_btuh: Math.round(Q_internal_BTUh),
+      solar_gains_avg_btuh: Math.round(Q_solar_avg_BTUh),
+      setpoints_f: { heat: T_heat_set, cool: T_cool_set },
+      refs: [
+        'ASHRAE Handbook—Fundamentals (Heat Transfer, Infiltration, Internal Gains, Degree-Hour Methods)',
+        'EPA eGRID 2022 (CO2 factors): https://www.epa.gov/egrid',
+        'DOE EnergyPlus Engineering Reference: https://energyplus.net/documentation',
+      ],
+    },
+  };
+}
+
+// Minimal interval analysis (kept if user uploaded 15-min data through uploader)
+async function analyzeIntervalData(base44, fileUri) {
+  try {
+    const res = await base44.functions.invoke('getPrivateFile', { file_uri: fileUri });
+    const csv = res?.data?.content || '';
+    if (!csv) return null;
+
+    // Parse simple CSV: timestamp,kW
+    const lines = csv.trim().split(/\r?\n/).slice(1);
+    let peakKW = 0;
+    let totalKWh = 0;
+    let count = 0;
+
+    const hourBuckets = {}; // hour -> sum kW, n
+
+    for (const line of lines) {
+      const parts = line.split(',');
+      if (parts.length < 2) continue;
+      const kW = parseFloat(parts[1]);
+      if (!isFinite(kW)) continue;
+
+      peakKW = Math.max(peakKW, kW);
+      totalKWh += kW * 0.25; // 15-min
+      count += 1;
+
+      const date = new Date(parts[0]);
+      if (!isNaN(date.getTime())) {
+        const hour = date.getHours();
+        if (!hourBuckets[hour]) hourBuckets[hour] = { sum: 0, n: 0 };
+        hourBuckets[hour].sum += kW;
+        hourBuckets[hour].n += 1;
+      }
+    }
+
+    const hours = Object.keys(hourBuckets)
+      .map((h) => parseInt(h, 10))
+      .sort((a, b) => a - b);
+
+    const hourlyProfile = hours.map((h) => ({
+      hour: h,
+      average_kw: Number((hourBuckets[h].sum / hourBuckets[h].n).toFixed(2)),
+    }));
+
+    const totalHours = count * 0.25;
+    const avgKW = totalHours > 0 ? totalKWh / totalHours : 0;
+    const loadFactor = peakKW > 0 ? (avgKW / peakKW) * 100 : 0;
+
+    return {
+      peak_demand_kw: Number(peakKW.toFixed(2)),
+      average_load_kw: Number(avgKW.toFixed(2)),
+      load_factor_percent: Number(loadFactor.toFixed(1)),
+      total_kwh: Number(totalKWh.toFixed(0)),
+      load_profile_data: hourlyProfile,
+    };
+  } catch (_e) {
+    return null;
+  }
+}
+
+// utils
+function toNum(v, dflt) {
+  const n = typeof v === 'string' ? parseFloat(v) : typeof v === 'number' ? v : NaN;
+  return Number.isFinite(n) ? n : dflt;
+}
+function clamp(x, lo, hi) {
+  return Math.max(lo, Math.min(hi, x));
+}
+function clampMin(x, lo) {
+  return Math.max(lo, x);
+}
+function round1(x) {
+  return Math.round((x + Number.EPSILON) * 10) / 10;
+}
+function round3(x) {
+  return Math.round((x + Number.EPSILON) * 1000) / 1000;
+}

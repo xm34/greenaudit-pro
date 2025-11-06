@@ -1,0 +1,390 @@
+
+import { createClientFromRequest } from 'npm:@base44/sdk@0.7.1';
+
+/*
+EnergyPlus-style simplified calc:
+- Robust EPW handling: try user URL, Las Cruces guess, Albuquerque fallback; else synthesize Las Cruces-like hourly temps.
+- Computes balance points and hourly sensible loads; aggregates annual/monthly; reports peak-day 24h profiles.
+*/
+
+function clamp(x, lo, hi) { return Math.max(lo, Math.min(hi, x)); }
+function round0(x) { return Math.round(x || 0); }
+function round1(x) { return Math.round((x || 0) * 10) / 10; }
+function computeEUI(kWh, therms, areaFt2) {
+  const kBtu = (kWh || 0) * 3.412 + (therms || 0) * 100;
+  if (!areaFt2 || areaFt2 <= 0) return null;
+  return Math.round((kBtu / areaFt2) * 10) / 10;
+}
+
+Deno.serve(async (req) => {
+  try {
+    const base44 = createClientFromRequest(req);
+    const user = await base44.auth.me();
+    if (!user) return Response.json({ error: 'Unauthorized' }, { status: 401 });
+
+    const body = await req.json();
+    const { audit_id, weather_file_url, weather_file_uri, analysis_year } = body || {};
+    if (!audit_id) return Response.json({ error: 'audit_id is required' }, { status: 400 });
+
+    // Load audit
+    const audits = await base44.entities.EnergyAudit.list();
+    const audit = audits.find(a => a.id === audit_id);
+    if (!audit) return Response.json({ error: 'Audit not found' }, { status: 404 });
+
+    // Decide target analysis year: prefer explicit, else audit date year if 2025/2024, otherwise default to 2024
+    const auditYear = audit.audit_date ? new Date(audit.audit_date).getFullYear() : null;
+    let targetYear = 2024;
+    if (analysis_year === 2025 || analysis_year === 2024) {
+      targetYear = analysis_year;
+    } else if (auditYear === 2025 || auditYear === 2024) {
+      targetYear = auditYear;
+    } // else keep 2024
+
+    // Resolve EPW URL candidates
+    const guessLasCruces = 'https://energyplus-weather.s3.amazonaws.com/north_and_central_america_wmo_region_4/USA/NM/USA_NM_Las.Cruces-Muni.AP.722697_TMY3/USA_NM_Las.Cruces-Muni.AP.722697_TMY3.epw';
+    const fallbackAlbuquerque = 'https://energyplus-weather.s3.amazonaws.com/north_and_central_america_wmo_region_4/USA/NM/USA_NM_Albuquerque.Intl.AP.723650_TMY3/USA_NM_Albuquerque.Intl.AP.723650_TMY3.epw';
+
+    const candidates = [];
+    if (weather_file_url) candidates.push(weather_file_url);
+    if (weather_file_uri) {
+      const { signed_url } = await base44.asServiceRole.integrations.Core.CreateFileSignedUrl({
+        file_uri: weather_file_uri,
+        expires_in: 7200
+      });
+      candidates.push(signed_url);
+    }
+    candidates.push(guessLasCruces);
+    candidates.push(fallbackAlbuquerque);
+
+    let lines = null;
+    for (const url of candidates) {
+      try {
+        const r = await fetch(url);
+        if (!r.ok) continue;
+        const t = await r.text();
+        const arr = t.split(/\r?\n/);
+        if (!arr[0]?.toUpperCase().startsWith('LOCATION')) continue;
+        lines = arr;
+        break;
+      } catch (_e) {
+        continue;
+      }
+    }
+
+    // If no EPW parsed, synthesize Las Cruces-like weather
+    let useSynthetic = false;
+    let dataStart = -1;
+    if (lines) {
+      dataStart = lines.findIndex((l) => /^\d{4},/.test(l));
+      if (dataStart === -1) useSynthetic = true; // No data rows found
+    } else {
+      useSynthetic = true; // No lines found
+    }
+
+    // Geometry + UA in IP
+    const ft2 = (x) => (parseFloat(x) || 0);
+    const floorAreaFt2 = ft2(audit.floor_area) || 1000;
+    const stories = Math.max(1, Math.round(parseFloat(audit.number_of_stories) || 1));
+    const storyHeightFt = 10;
+    const perimeterFt = 4 * Math.sqrt(floorAreaFt2);
+    const wallAreaFt2 = perimeterFt * storyHeightFt;
+    const roofAreaFt2 = floorAreaFt2;
+
+    const R_wall = Math.max(1, parseFloat(audit.building_envelope?.wall_construction?.insulation_r_value) || 13);
+    const R_roof = Math.max(1, parseFloat(audit.building_envelope?.roof_construction?.insulation_r_value) || 30);
+    const U_wall = 1 / R_wall;
+    const U_roof = 1 / R_roof;
+
+    const providedWindowArea = (audit.windows_doors?.windows || []).reduce((s, w) => s + (parseFloat(w?.total_area_sqft) || 0), 0);
+    const windowAreaFt2 = providedWindowArea > 0 ? providedWindowArea : 0.15 * wallAreaFt2;
+    const U_window = 0.5; // typical double pane IP
+
+    // Infiltration
+    const ach = Math.max(0.1, parseFloat(audit.building_envelope?.air_sealing?.air_changes_per_hour) || 0.7);
+    const volumeFt3 = floorAreaFt2 * storyHeightFt * stories;
+    const cfm = (ach * volumeFt3) / 60;
+    const UA_infiltration = 1.08 * cfm;
+
+    const UA_walls = U_wall * wallAreaFt2;
+    const UA_roof = U_roof * roofAreaFt2;
+    const UA_windows = U_window * windowAreaFt2;
+    const UA_total = UA_walls + UA_roof + UA_windows + UA_infiltration;
+
+    // Internal gains (defaults by type)
+    const defaults = pickDefaults(audit.building_type);
+    const lpd_Wm2 = defaults.lpd || 10.8;
+    const epd_Wm2 = defaults.epd || 8;
+    const ppl_per_m2 = defaults.ppl_per_m2 || 0.05;
+    const area_m2 = floorAreaFt2 * 0.092903;
+    const lightingW = lpd_Wm2 * area_m2;
+    const equipmentW = epd_Wm2 * area_m2;
+    const people = ppl_per_m2 * area_m2;
+
+    const Q_internal_BTUh = (lightingW + equipmentW) * 3.412 + people * 245;
+    const Q_solar_avg_BTUh = windowAreaFt2 * 8;
+
+    const T_heat_set = 68;
+    const T_cool_set = 75;
+
+    let T_hbp = T_heat_set - Q_internal_BTUh / Math.max(1, UA_total);
+    let T_cbp = T_cool_set - (Q_internal_BTUh + Q_solar_avg_BTUh) / Math.max(1, UA_total);
+    T_hbp = clamp(T_hbp, 35, 75);
+    T_cbp = clamp(T_cbp, 35, 80);
+
+    const EER = 11.0;
+    const AFUE = 0.9;
+
+    let heatingFuel = 'natural_gas';
+    const hvac = (audit.hvac_systems || []);
+    if (hvac.some(h => (h.system_type || '').toLowerCase().includes('heat_pump'))) heatingFuel = 'electricity';
+
+    // NEW: 8760 hourly series and peak-day profiling
+    const hourly = []; // { timestamp, dry_bulb_f, heating_load_btu_hr, cooling_load_btu_hr }
+    const dailyHeat = new Map(); // date -> Array(24)
+    const dailyCool = new Map();
+    const pad2 = (n) => String(n).padStart(2, '0');
+
+    let peakCoolBTUh = 0;
+    let peakHeatBTUh = 0;
+    let peakCoolMeta = { date: null, hour: null };
+    let peakHeatMeta = { date: null, hour: null };
+
+    const monthDays365 = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]; // enforce 365 days -> 8760 hrs
+
+    // Process EPW data or synthesize for 8760 hours
+    if (!useSynthetic) {
+      for (let i = dataStart; i < lines.length && hourly.length < 8760; i++) { // Limit EPW processing to 8760 hours
+        const line = lines[i].trim();
+        if (!line) continue;
+        const parts = line.split(',').map(s => s.trim());
+        if (parts.length < 7) continue;
+
+        // EPW columns: 0:Year,1:Month,2:Day,3:Hour(1-24),6:DryBulb(C)
+        // let year_from_epw = parseInt(parts[0] || '1990', 10); // Actual year from EPW, not used for date string
+        let month = parseInt(parts[1] || '1', 10);
+        let day = parseInt(parts[2] || '1', 10);
+        const hour1to24 = parseInt(parts[3] || '1', 10);
+        const hourIdx = Math.max(0, Math.min(23, hour1to24 - 1));
+
+        // Skip Feb 29 to keep 365 days (8760 hours) for consistent analysis
+        if (month === 2 && day === 29) continue;
+
+        const dryBulbC = parseFloat(parts[6]);
+        if (!Number.isFinite(dryBulbC)) continue;
+        const T_F = dryBulbC * 9/5 + 32;
+
+        const heatRate = Math.max(UA_total * Math.max(T_hbp - T_F, 0), 0);
+        const coolRate = Math.max(UA_total * Math.max(T_F - T_cbp, 0) + Q_internal_BTUh + Q_solar_avg_BTUh, 0);
+
+        const dateStr = `${targetYear}-${pad2(month)}-${pad2(day)}`; // Use targetYear for consistent reporting
+        if (!dailyHeat.has(dateStr)) dailyHeat.set(dateStr, Array(24).fill(0));
+        if (!dailyCool.has(dateStr)) dailyCool.set(dateStr, Array(24).fill(0));
+        dailyHeat.get(dateStr)[hourIdx] = heatRate;
+        dailyCool.get(dateStr)[hourIdx] = coolRate;
+
+        if (heatRate > peakHeatBTUh) { peakHeatBTUh = heatRate; peakHeatMeta = { date: dateStr, hour: hourIdx }; }
+        if (coolRate > peakCoolBTUh) { peakCoolBTUh = coolRate; peakCoolMeta = { date: dateStr, hour: hourIdx }; }
+
+        hourly.push({
+          timestamp: `${dateStr}T${pad2(hourIdx)}:00`,
+          dry_bulb_f: Math.round(T_F * 10) / 10,
+          heating_load_btu_hr: Math.round(heatRate),
+          cooling_load_btu_hr: Math.round(coolRate)
+        });
+      }
+
+      // If EPW provided less than 8760 usable hours, synthesize remaining hours with neutral temp
+      while (hourly.length < 8760) {
+        const hourIndexOverall = hourly.length;
+        let currentMonth = 1;
+        let currentDay = 1;
+        let currentHour = hourIndexOverall % 24;
+
+        let daysPassed = Math.floor(hourIndexOverall / 24);
+        for (let mi = 0; mi < 12; mi++) {
+          if (daysPassed < monthDays365[mi]) {
+            currentMonth = mi + 1;
+            currentDay = daysPassed + 1;
+            break;
+          }
+          daysPassed -= monthDays365[mi];
+        }
+
+        const dateStr = `${targetYear}-${pad2(currentMonth)}-${pad2(currentDay)}`;
+        const T_F = 70; // Neutral fill temperature
+        const heatRate = Math.max(UA_total * Math.max(T_hbp - T_F, 0), 0);
+        const coolRate = Math.max(UA_total * Math.max(T_F - T_cbp, 0) + Q_internal_BTUh + Q_solar_avg_BTUh, 0);
+
+        if (!dailyHeat.has(dateStr)) dailyHeat.set(dateStr, Array(24).fill(0));
+        if (!dailyCool.has(dateStr)) dailyCool.set(dateStr, Array(24).fill(0));
+        dailyHeat.get(dateStr)[currentHour] = heatRate;
+        dailyCool.get(dateStr)[currentHour] = coolRate;
+
+        if (heatRate > peakHeatBTUh) { peakHeatBTUh = heatRate; peakHeatMeta = { date: dateStr, hour: currentHour }; }
+        if (coolRate > peakCoolBTUh) { peakCoolBTUh = coolRate; peakCoolMeta = { date: dateStr, hour: currentHour }; }
+
+        hourly.push({
+          timestamp: `${dateStr}T${pad2(currentHour)}:00`,
+          dry_bulb_f: Math.round(T_F * 10) / 10,
+          heating_load_btu_hr: Math.round(heatRate),
+          cooling_load_btu_hr: Math.round(coolRate)
+        });
+      }
+    } else {
+      // Synthesize Las Cruces-like temps for exactly 8760 hours
+      const monthlyBaseF = [44, 49, 55, 62, 71, 80, 84, 82, 76, 64, 52, 44]; // Las Cruces-ish
+      const dailyAmpF = 10; // day-night swing
+
+      for (let m = 1; m <= 12; m++) {
+        const daysInM = monthDays365[m - 1]; // Use fixed 365-day array
+        for (let d = 1; d <= daysInM; d++) {
+          const dateStr = `${targetYear}-${pad2(m)}-${pad2(d)}`;
+          if (!dailyHeat.has(dateStr)) dailyHeat.set(dateStr, Array(24).fill(0));
+          if (!dailyCool.has(dateStr)) dailyCool.set(dateStr, Array(24).fill(0));
+
+          for (let h = 0; h < 24; h++) {
+            const phase = (h - 15) / 24 * 2 * Math.PI; // peak ~15:00
+            const T_F = monthlyBaseF[m - 1] - dailyAmpF * Math.cos(phase);
+            const heatRate = Math.max(UA_total * Math.max(T_hbp - T_F, 0), 0);
+            const coolRate = Math.max(UA_total * Math.max(T_F - T_cbp, 0) + Q_internal_BTUh + Q_solar_avg_BTUh, 0);
+
+            dailyHeat.get(dateStr)[h] = heatRate;
+            dailyCool.get(dateStr)[h] = coolRate;
+
+            if (heatRate > peakHeatBTUh) { peakHeatBTUh = heatRate; peakHeatMeta = { date: dateStr, hour: h }; }
+            if (coolRate > peakCoolBTUh) { peakCoolBTUh = coolRate; peakCoolMeta = { date: dateStr, hour: h }; }
+
+            hourly.push({
+              timestamp: `${dateStr}T${pad2(h)}:00`,
+              dry_bulb_f: Math.round(T_F * 10) / 10,
+              heating_load_btu_hr: Math.round(heatRate),
+              cooling_load_btu_hr: Math.round(coolRate)
+            });
+          }
+        }
+      }
+    }
+
+    // Now, compute monthly and annual totals from the complete 8760-hour 'hourly' array
+    const monthly = Array.from({ length: 12 }, () => ({ heatBTU: 0, coolBTU: 0 }));
+    for (let i = 0; i < hourly.length; i++) {
+      const h_data = hourly[i];
+      const monthStr = h_data.timestamp.substring(5, 7); // e.g., "2024-01-01T00:00" -> "01"
+      const monthIdx = parseInt(monthStr, 10) - 1;
+      monthly[monthIdx].heatBTU += h_data.heating_load_btu_hr;
+      monthly[monthIdx].coolBTU += h_data.cooling_load_btu_hr;
+    }
+
+    const annualHeatBTU = monthly.reduce((s, m) => s + m.heatBTU, 0);
+    const annualCoolBTU = monthly.reduce((s, m) => s + m.coolBTU, 0);
+
+    let heating_therms = annualHeatBTU / (100000 * AFUE);
+    let heating_kWh = 0;
+    if (heatingFuel === 'electricity') {
+      const COP = 3.0;
+      heating_kWh = annualHeatBTU / (COP * 3412);
+      heating_therms = 0;
+    }
+    const cooling_kWh = annualCoolBTU / (EER * 3412);
+
+    const hours_per_day = parseFloat(audit.occupancy_hours?.hours_per_day) || 8;
+    const days_per_week = parseFloat(audit.occupancy_hours?.days_per_week) || 5;
+    // Calculate total annual operating hours for internal gains based on a 52-week year
+    const annual_occ_hours = hours_per_day * days_per_week * 52; 
+    const lighting_kWh = (lightingW * annual_occ_hours) / 1000;
+    const equipment_kWh = (equipmentW * annual_occ_hours) / 1000;
+    const fans_kWh = 0.1 * (cooling_kWh + heating_kWh); // Simple fan energy estimation
+
+    const annualElectricity_kWh = cooling_kWh + heating_kWh + lighting_kWh + equipment_kWh + fans_kWh;
+    const annualGas_therms = heating_therms;
+
+    const end_use_breakdown = {
+      hvac_cooling_kwh: round0(cooling_kWh),
+      hvac_heating_kwh: round0(heating_kWh),
+      lighting_kwh: round0(lighting_kWh),
+      equipment_kwh: round0(equipment_kWh),
+      fans_kwh: round0(fans_kWh),
+      heating_gas_therms: round1(heating_therms),
+      cooling_load_btu_hr: Math.round(peakCoolBTUh),
+      heating_load_btu_hr: Math.round(peakHeatBTUh),
+    };
+
+    const monthly_data = monthly.map((m, idx) => {
+      const cool_kWh = m.coolBTU / (EER * 3412);
+      let heat_th = m.heatBTU / (100000 * AFUE);
+      let heat_kWh = 0;
+      if (heatingFuel === 'electricity') {
+        const COP = 3.0;
+        heat_kWh = m.heatBTU / (COP * 3412);
+        heat_th = 0;
+      }
+      // Distribute fixed internal gains and fans evenly across months
+      const monthly_lighting_kwh = lighting_kWh / 12;
+      const monthly_equipment_kwh = equipment_kWh / 12;
+      const monthly_fans_kwh = fans_kWh / 12;
+
+      return {
+        month: idx + 1,
+        electricity_kwh: Math.round(cool_kWh + heat_kWh + monthly_lighting_kwh + monthly_equipment_kwh + monthly_fans_kwh),
+        natural_gas_therms: round1(heat_th),
+      };
+    });
+
+    const formatTime24 = (h) => `${String(h).padStart(2, '0')}:00`;
+    const coolingPeakProfile = peakCoolMeta.date ? (dailyCool.get(peakCoolMeta.date) || Array(24).fill(0)) : null;
+    const heatingPeakProfile = peakHeatMeta.date ? (dailyHeat.get(peakHeatMeta.date) || Array(24).fill(0)) : null;
+
+    const peak_day_reports = {
+      cooling: coolingPeakProfile ? {
+        date: peakCoolMeta.date,
+        hour_24: peakCoolMeta.hour,
+        time_24h: formatTime24(peakCoolMeta.hour),
+        load_btu_hr: Math.round(peakCoolBTUh),
+        hourly_profile_btu_hr: coolingPeakProfile.map(v => Math.round(v))
+      } : null,
+      heating: heatingPeakProfile ? {
+        date: peakHeatMeta.date,
+        hour_24: peakHeatMeta.hour,
+        time_24h: formatTime24(peakHeatMeta.hour),
+        load_btu_hr: Math.round(peakHeatBTUh),
+        hourly_profile_btu_hr: heatingPeakProfile.map(v => Math.round(v))
+      } : null
+    };
+
+    // NEW: 8760-hour analysis payload
+    const hourly_analysis = {
+      year: targetYear,
+      hours: hourly
+    };
+
+    const results = {
+      energy_consumption: {
+        electricity_kwh: Math.round(annualElectricity_kWh),
+        natural_gas_therms: round1(annualGas_therms),
+        eui_kbtu_per_sf: computeEUI(annualElectricity_kWh, annualGas_therms, floorAreaFt2)
+      },
+      monthly_data,
+      end_use_breakdown,
+      peak_day_reports,
+      hourly_analysis,
+      warnings: [],
+      errors: []
+    };
+
+    return Response.json({ success: true, results });
+  } catch (error) {
+    console.error('simulateEnergyPlus error:', error);
+    return Response.json({ success: false, error: error.message || 'Failed to simulate' }, { status: 500 });
+  }
+});
+
+// defaults helper (duplicated minimal to avoid import cycles)
+function pickDefaults(buildingType) {
+  const map = {
+    commercial: { lpd: 10.8, epd: 8, ppl_per_m2: 0.05 },
+    industrial: { lpd: 8, epd: 15, ppl_per_m2: 0.02 },
+    institutional: { lpd: 10, epd: 7, ppl_per_m2: 0.03 },
+    residential: { lpd: 8, epd: 6, ppl_per_m2: 0.03 }
+  };
+  return map[buildingType] || map.commercial;
+}

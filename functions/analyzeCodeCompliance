@@ -198,7 +198,7 @@ function analyzeHVACCompliance(codeName, audit) {
   }
 
   for (const system of hvacSystems) {
-    const efficiency Req = getHVACEfficiencyRequirement(codeName, system.system_type, system.capacity_btu);
+    const efficiencyReq = getHVACEfficiencyRequirement(codeName, system.system_type, system.capacity_btu);
     
     items.push({
       category: 'HVAC Systems',
@@ -206,7 +206,7 @@ function analyzeHVACCompliance(codeName, audit) {
       code_value: efficiencyReq.description,
       actual_value: system.efficiency_rating || 'Not specified',
       status: evaluateHVACEfficiency(system, efficiencyReq),
-      gap_percentage: 0, // Complex to calculate without numeric efficiency values
+      gap_percentage: 0,
       suggested_ecms: evaluateHVACEfficiency(system, efficiencyReq) === 'non_compliant' ? [
         `Replace with high-efficiency ${system.system_type} meeting ${efficiencyReq.description}`,
         'Consider ENERGY STAR certified equipment for better-than-code performance',
@@ -334,7 +334,6 @@ function analyzeWindowCompliance(codeName, climateZone, audit) {
 
 // Code requirement lookup functions
 function getWallRValueRequirement(codeName, climateZone, buildingType) {
-  // IECC/ASHRAE requirements by climate zone (simplified)
   const requirements = {
     'IECC_2021': { '3': 13, '4': 13, '5': 20, '6': 20, '7': 21 },
     'IECC_2018': { '3': 13, '4': 13, '5': 20, '6': 20, '7': 21 },
@@ -363,7 +362,6 @@ function getRoofRValueRequirement(codeName, climateZone, buildingType) {
 }
 
 function getAirSealingRequirement(codeName, buildingType) {
-  // Most modern codes require <= 5.0 ACH50 for commercial, <= 3.0 for residential
   const isResidential = buildingType === 'residential';
   return {
     max: isResidential ? 3.0 : 5.0,
@@ -372,7 +370,6 @@ function getAirSealingRequirement(codeName, buildingType) {
 }
 
 function getHVACEfficiencyRequirement(codeName, systemType, capacityBtu) {
-  // Simplified - actual requirements vary by capacity and type
   const requirements = {
     'heat_pump': 'HSPF 8.8, SEER 15 minimum',
     'central_air': 'SEER 14 minimum',
@@ -396,7 +393,6 @@ function getHVACControlRequirement(codeName, buildingType) {
 }
 
 function getAllowedLPD(codeName, buildingType) {
-  // ASHRAE 90.1-2019 / IECC 2021 LPD limits by building type (W/ft²)
   const lpds = {
     'commercial': 0.90,
     'office': 0.90,
@@ -419,7 +415,6 @@ function getLightingControlRequirement(codeName, buildingType) {
 }
 
 function getWindowUFactorRequirement(codeName, climateZone) {
-  // U-Factor requirements by climate zone (simplified)
   const zoneNum = parseInt(climateZone.charAt(0));
   if (zoneNum <= 3) return 0.50;
   if (zoneNum <= 5) return 0.40;
@@ -428,29 +423,23 @@ function getWindowUFactorRequirement(codeName, climateZone) {
 
 function getWindowSHGCRequirement(codeName, climateZone) {
   const zoneNum = parseInt(climateZone.charAt(0));
-  // SHGC requirements (lower in hot climates)
   if (zoneNum <= 3) return 0.25;
   return 0.40;
 }
 
 // Helper functions
 function evaluateHVACEfficiency(system, requirement) {
-  // Simplified evaluation - would need more sophisticated parsing in production
   const age = system.age_years || 0;
   const efficiency = system.efficiency_rating?.toLowerCase() || '';
   
-  // If very old equipment, likely non-compliant
   if (age > 15) return 'non_compliant';
   if (age > 10) return 'marginal';
   
-  // Check if efficiency rating suggests compliance
   if (efficiency.includes('seer') || efficiency.includes('afue') || 
       efficiency.includes('hspf') || efficiency.includes('eer')) {
-    // Extract numeric value
     const match = efficiency.match(/(\d+\.?\d*)/);
     if (match) {
       const value = parseFloat(match[1]);
-      // Very rough heuristic
       if (value >= 14 || value >= 80) return 'compliant';
       if (value >= 13 || value >= 75) return 'marginal';
     }

@@ -36,9 +36,6 @@ import {
 } from "@/components/ui/table";
 import { ResponsiveContainer, BarChart, CartesianGrid, XAxis, YAxis, Tooltip, Legend, Bar } from 'recharts';
 import { Tooltip as UiTooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"; // Add Tooltip components
-import LightingComparison from '../report/LightingComparison';
-import HVACComparison from '../report/HVACComparison';
-import ApplianceComparison from '../report/ApplianceComparison';
 import CodeComplianceAnalyzer from './CodeComplianceAnalyzer';
 
 const categoryIcons = {
@@ -362,11 +359,7 @@ export default function AnalysisDashboard({ audit, onAuditUpdate }) {
         <CodeComplianceAnalyzer audit={audit} onAuditUpdate={onAuditUpdate} />
       )}
 
-      <div className="space-y-8">
-        <LightingComparison audit={audit} />
-        <HVACComparison audit={audit} />
-        <ApplianceComparison audit={audit} />
-      </div>
+      {/* The removed comparison components were here */}
 
       <Card className="shadow-lg bg-white/90 backdrop-blur-sm">
         <CardHeader>

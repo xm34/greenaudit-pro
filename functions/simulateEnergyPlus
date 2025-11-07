@@ -16,6 +16,12 @@ function computeEUI(kWh, therms, areaFt2) {
   return Math.round((kBtu / areaFt2) * 10) / 10;
 }
 
+// Simple pseudo-random number generator for consistent daily variations
+function seededRandom(seed) {
+  const x = Math.sin(seed) * 10000;
+  return x - Math.floor(x);
+}
+
 Deno.serve(async (req) => {
   try {
     const base44 = createClientFromRequest(req);
@@ -124,7 +130,7 @@ Deno.serve(async (req) => {
     const hvac = (audit.hvac_systems || []);
     if (hvac.some(h => (h.system_type || '').toLowerCase().includes('heat_pump'))) heatingFuel = 'electricity';
 
-    // ===== GENERATE 8760 HOURLY DATA USING LOCATION-SPECIFIC TEMPS =====
+    // ===== GENERATE 8760 HOURLY DATA WITH REALISTIC DAILY VARIATIONS =====
     const hourly = [];
     const dailyHeat = new Map();
     const dailyCool = new Map();
@@ -137,20 +143,41 @@ Deno.serve(async (req) => {
 
     const monthDays365 = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
     const dailyAmpF = 10; // day-night temperature swing
-
+    
+    // Create realistic daily temperature variations within each month
+    let dayOfYear = 0;
+    
     for (let m = 1; m <= 12; m++) {
       const daysInM = monthDays365[m - 1];
-      const monthAvgTemp = monthlyAvgTemps[m - 1] || 55; // Fallback to 55°F if undefined
+      const monthAvgTemp = monthlyAvgTemps[m - 1] || 55;
+      
+      // Get adjacent month temps for smooth transitions
+      const prevMonthTemp = m > 1 ? monthlyAvgTemps[m - 2] : monthlyAvgTemps[11];
+      const nextMonthTemp = m < 12 ? monthlyAvgTemps[m] : monthlyAvgTemps[0];
       
       for (let d = 1; d <= daysInM; d++) {
+        dayOfYear++;
         const dateStr = `${targetYear}-${pad2(m)}-${pad2(d)}`;
         if (!dailyHeat.has(dateStr)) dailyHeat.set(dateStr, Array(24).fill(0));
         if (!dailyCool.has(dateStr)) dailyCool.set(dateStr, Array(24).fill(0));
 
+        // Calculate daily average temperature with intra-month progression
+        // Days progress from slightly cooler early in month to slightly warmer at end
+        const dayProgress = d / daysInM; // 0 to 1 through the month
+        
+        // Temperature trend within month (warmer towards next month)
+        const monthTrend = (nextMonthTemp - prevMonthTemp) * (dayProgress - 0.5) * 0.15;
+        
+        // Add daily random variation (±3°F typical, location-dependent)
+        const dailyVariation = (seededRandom(dayOfYear * 1000 + targetYear) - 0.5) * 6;
+        
+        // Combine: base month temp + progression + daily weather variation
+        const dailyAvgTemp = monthAvgTemp + monthTrend + dailyVariation;
+
         for (let h = 0; h < 24; h++) {
-          // Hourly temperature variation: peak at ~15:00 (3 PM)
+          // Hourly temperature variation: peak at ~15:00 (3 PM), minimum at ~6:00 AM
           const phase = (h - 15) / 24 * 2 * Math.PI;
-          const T_F = monthAvgTemp - dailyAmpF * Math.cos(phase);
+          const T_F = dailyAvgTemp - dailyAmpF * Math.cos(phase);
           
           const heatRate = Math.max(UA_total * Math.max(T_hbp - T_F, 0), 0);
           const coolRate = Math.max(UA_total * Math.max(T_F - T_cbp, 0) + Q_internal_BTUh + Q_solar_avg_BTUh, 0);

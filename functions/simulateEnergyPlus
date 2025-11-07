@@ -1,10 +1,10 @@
 import { createClientFromRequest } from 'npm:@base44/sdk@0.7.1';
 
 /*
-EnergyPlus-style simplified calc with LOCATION-SPECIFIC weather data:
-- Uses getClimateData to fetch location-specific temperature patterns
-- Computes balance points and hourly sensible loads
-- Aggregates annual/monthly and reports peak-day 24h profiles
+CORRECTED EnergyPlus-style simulation:
+- Proper balance point logic (no simultaneous heating/cooling)
+- Location-specific weather data
+- Realistic load calculations
 */
 
 function clamp(x, lo, hi) { return Math.max(lo, Math.min(hi, x)); }
@@ -16,7 +16,6 @@ function computeEUI(kWh, therms, areaFt2) {
   return Math.round((kBtu / areaFt2) * 10) / 10;
 }
 
-// Simple pseudo-random number generator for consistent daily variations
 function seededRandom(seed) {
   const x = Math.sin(seed) * 10000;
   return x - Math.floor(x);
@@ -32,12 +31,10 @@ Deno.serve(async (req) => {
     const { audit_id, analysis_year } = body || {};
     if (!audit_id) return Response.json({ error: 'audit_id is required' }, { status: 400 });
 
-    // Load audit
     const audits = await base44.entities.EnergyAudit.list();
     const audit = audits.find(a => a.id === audit_id);
     if (!audit) return Response.json({ error: 'Audit not found' }, { status: 404 });
 
-    // Determine target year
     const auditYear = audit.audit_date ? new Date(audit.audit_date).getFullYear() : null;
     let targetYear = 2024;
     if (analysis_year === 2025 || analysis_year === 2024) {
@@ -46,7 +43,7 @@ Deno.serve(async (req) => {
       targetYear = auditYear;
     }
 
-    // ===== GET LOCATION-SPECIFIC CLIMATE DATA =====
+    // Get location-specific climate data
     const city = audit.location?.city || 'Albuquerque';
     const state = audit.location?.state || 'NM';
     
@@ -68,20 +65,20 @@ Deno.serve(async (req) => {
 
     const locationData = climateData.data;
     const monthlyAvgTemps = locationData.monthly_avg_temps_f || [
-      32, 36, 45, 56, 66, 75, 80, 78, 70, 58, 45, 35 // Fallback generic
+      32, 36, 45, 56, 66, 75, 80, 78, 70, 58, 45, 35
     ];
     
     console.log(`Using climate data for: ${locationData.location || `${city}, ${state}`}`);
 
-    // Geometry + UA in IP
-    const ft2 = (x) => (parseFloat(x) || 0);
-    const floorAreaFt2 = ft2(audit.floor_area) || 1000;
+    // Building geometry
+    const floorAreaFt2 = parseFloat(audit.floor_area) || 1000;
     const stories = Math.max(1, Math.round(parseFloat(audit.number_of_stories) || 1));
     const storyHeightFt = 10;
-    const perimeterFt = 4 * Math.sqrt(floorAreaFt2);
-    const wallAreaFt2 = perimeterFt * storyHeightFt;
-    const roofAreaFt2 = floorAreaFt2;
+    const perimeterFt = 4 * Math.sqrt(floorAreaFt2 / stories); // Perimeter of one floor
+    const wallAreaFt2 = perimeterFt * storyHeightFt * stories;
+    const roofAreaFt2 = floorAreaFt2 / stories;
 
+    // Envelope U-values
     const R_wall = Math.max(1, parseFloat(audit.building_envelope?.wall_construction?.insulation_r_value) || 13);
     const R_roof = Math.max(1, parseFloat(audit.building_envelope?.roof_construction?.insulation_r_value) || 30);
     const U_wall = 1 / R_wall;
@@ -89,48 +86,60 @@ Deno.serve(async (req) => {
 
     const providedWindowArea = (audit.windows_doors?.windows || []).reduce((s, w) => s + (parseFloat(w?.total_area_sqft) || 0), 0);
     const windowAreaFt2 = providedWindowArea > 0 ? providedWindowArea : 0.15 * wallAreaFt2;
-    const U_window = 0.5;
+    const U_window = 0.5; // Typical double-pane window
 
     // Infiltration
     const ach = Math.max(0.1, parseFloat(audit.building_envelope?.air_sealing?.air_changes_per_hour) || 0.7);
-    const volumeFt3 = floorAreaFt2 * storyHeightFt * stories;
+    const volumeFt3 = floorAreaFt2 * storyHeightFt;
     const cfm = (ach * volumeFt3) / 60;
     const UA_infiltration = 1.08 * cfm;
 
+    // Total UA (BTU/hr-°F)
     const UA_walls = U_wall * wallAreaFt2;
     const UA_roof = U_roof * roofAreaFt2;
     const UA_windows = U_window * windowAreaFt2;
     const UA_total = UA_walls + UA_roof + UA_windows + UA_infiltration;
 
-    // Internal gains
+    // Internal gains (BTU/hr)
     const defaults = pickDefaults(audit.building_type);
-    const lpd_Wm2 = defaults.lpd || 10.8;
-    const epd_Wm2 = defaults.epd || 8;
-    const ppl_per_m2 = defaults.ppl_per_m2 || 0.05;
     const area_m2 = floorAreaFt2 * 0.092903;
-    const lightingW = lpd_Wm2 * area_m2;
-    const equipmentW = epd_Wm2 * area_m2;
-    const people = ppl_per_m2 * area_m2;
-
+    const lightingW = defaults.lpd * area_m2;
+    const equipmentW = defaults.epd * area_m2;
+    const people = defaults.ppl_per_m2 * area_m2;
+    
     const Q_internal_BTUh = (lightingW + equipmentW) * 3.412 + people * 245;
-    const Q_solar_avg_BTUh = windowAreaFt2 * 8;
+    
+    // Solar gains (simplified - average BTU/hr per sq ft of window)
+    const solarGainPerSqFt = 20; // BTU/hr-ft² (average considering orientation)
+    const Q_solar_avg_BTUh = windowAreaFt2 * solarGainPerSqFt;
 
-    const T_heat_set = 68;
-    const T_cool_set = 75;
+    // Setpoints
+    const T_heat_set = 68; // °F
+    const T_cool_set = 75; // °F
 
-    let T_hbp = T_heat_set - Q_internal_BTUh / Math.max(1, UA_total);
-    let T_cbp = T_cool_set - (Q_internal_BTUh + Q_solar_avg_BTUh) / Math.max(1, UA_total);
-    T_hbp = clamp(T_hbp, 35, 75);
-    T_cbp = clamp(T_cbp, 35, 80);
+    // Calculate balance points
+    // Heating balance point: outdoor temp where internal gains exactly offset building losses
+    let T_hbp = T_heat_set - (Q_internal_BTUh + Q_solar_avg_BTUh) / UA_total;
+    
+    // Cooling balance point: outdoor temp where cooling is needed despite internal gains
+    let T_cbp = T_cool_set - (Q_internal_BTUh + Q_solar_avg_BTUh) / UA_total;
+    
+    // Clamp balance points to reasonable ranges
+    T_hbp = clamp(T_hbp, 0, 65);
+    T_cbp = clamp(T_cbp, 50, 85);
 
-    const EER = 11.0;
-    const AFUE = 0.9;
+    // Equipment efficiencies
+    const EER = 11.0; // Cooling efficiency (BTU/Wh)
+    const AFUE = 0.90; // Heating efficiency (fraction)
+    const COP = 3.0; // Heat pump COP
 
     let heatingFuel = 'natural_gas';
     const hvac = (audit.hvac_systems || []);
-    if (hvac.some(h => (h.system_type || '').toLowerCase().includes('heat_pump'))) heatingFuel = 'electricity';
+    if (hvac.some(h => (h.system_type || '').toLowerCase().includes('heat_pump'))) {
+      heatingFuel = 'electricity';
+    }
 
-    // ===== GENERATE 8760 HOURLY DATA WITH REALISTIC DAILY VARIATIONS =====
+    // Generate 8760 hourly data
     const hourly = [];
     const dailyHeat = new Map();
     const dailyCool = new Map();
@@ -138,20 +147,18 @@ Deno.serve(async (req) => {
 
     let peakCoolBTUh = 0;
     let peakHeatBTUh = 0;
-    let peakCoolMeta = { date: null, hour: null };
-    let peakHeatMeta = { date: null, hour: null };
+    let peakCoolMeta = { date: null, hour: null, temp: null };
+    let peakHeatMeta = { date: null, hour: null, temp: null };
 
     const monthDays365 = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
-    const dailyAmpF = 10; // day-night temperature swing
+    const dailyAmpF = 12; // Day-night temperature swing
     
-    // Create realistic daily temperature variations within each month
     let dayOfYear = 0;
     
     for (let m = 1; m <= 12; m++) {
       const daysInM = monthDays365[m - 1];
       const monthAvgTemp = monthlyAvgTemps[m - 1] || 55;
       
-      // Get adjacent month temps for smooth transitions
       const prevMonthTemp = m > 1 ? monthlyAvgTemps[m - 2] : monthlyAvgTemps[11];
       const nextMonthTemp = m < 12 ? monthlyAvgTemps[m] : monthlyAvgTemps[0];
       
@@ -161,37 +168,43 @@ Deno.serve(async (req) => {
         if (!dailyHeat.has(dateStr)) dailyHeat.set(dateStr, Array(24).fill(0));
         if (!dailyCool.has(dateStr)) dailyCool.set(dateStr, Array(24).fill(0));
 
-        // Calculate daily average temperature with intra-month progression
-        // Days progress from slightly cooler early in month to slightly warmer at end
-        const dayProgress = d / daysInM; // 0 to 1 through the month
-        
-        // Temperature trend within month (warmer towards next month)
+        const dayProgress = d / daysInM;
         const monthTrend = (nextMonthTemp - prevMonthTemp) * (dayProgress - 0.5) * 0.15;
-        
-        // Add daily random variation (±3°F typical, location-dependent)
-        const dailyVariation = (seededRandom(dayOfYear * 1000 + targetYear) - 0.5) * 6;
-        
-        // Combine: base month temp + progression + daily weather variation
+        const dailyVariation = (seededRandom(dayOfYear * 1000 + targetYear) - 0.5) * 8;
         const dailyAvgTemp = monthAvgTemp + monthTrend + dailyVariation;
 
         for (let h = 0; h < 24; h++) {
-          // Hourly temperature variation: peak at ~15:00 (3 PM), minimum at ~6:00 AM
+          // Hourly temperature: peak at 3 PM, minimum at 6 AM
           const phase = (h - 15) / 24 * 2 * Math.PI;
           const T_F = dailyAvgTemp - dailyAmpF * Math.cos(phase);
           
-          const heatRate = Math.max(UA_total * Math.max(T_hbp - T_F, 0), 0);
-          const coolRate = Math.max(UA_total * Math.max(T_F - T_cbp, 0) + Q_internal_BTUh + Q_solar_avg_BTUh, 0);
+          // CORRECTED LOGIC: Only heating OR cooling, never both
+          let heatRate = 0;
+          let coolRate = 0;
+          
+          if (T_F < T_hbp) {
+            // Need heating: outdoor temp is below heating balance point
+            // Heat loss through envelope minus internal gains
+            const netLoss = UA_total * (T_heat_set - T_F);
+            heatRate = Math.max(0, netLoss - Q_internal_BTUh - Q_solar_avg_BTUh);
+          } else if (T_F > T_cbp) {
+            // Need cooling: outdoor temp is above cooling balance point
+            // Heat gain through envelope plus internal gains
+            const netGain = UA_total * (T_F - T_cool_set) + Q_internal_BTUh + Q_solar_avg_BTUh;
+            coolRate = Math.max(0, netGain);
+          }
+          // else: free floating - no mechanical heating or cooling needed
 
           dailyHeat.get(dateStr)[h] = heatRate;
           dailyCool.get(dateStr)[h] = coolRate;
 
           if (heatRate > peakHeatBTUh) { 
             peakHeatBTUh = heatRate; 
-            peakHeatMeta = { date: dateStr, hour: h }; 
+            peakHeatMeta = { date: dateStr, hour: h, temp: T_F }; 
           }
           if (coolRate > peakCoolBTUh) { 
             peakCoolBTUh = coolRate; 
-            peakCoolMeta = { date: dateStr, hour: h }; 
+            peakCoolMeta = { date: dateStr, hour: h, temp: T_F }; 
           }
 
           hourly.push({
@@ -204,7 +217,7 @@ Deno.serve(async (req) => {
       }
     }
 
-    // Compute monthly and annual totals from 8760 hours
+    // Calculate monthly and annual totals
     const monthly = Array.from({ length: 12 }, () => ({ heatBTU: 0, coolBTU: 0 }));
     for (let i = 0; i < hourly.length; i++) {
       const h_data = hourly[i];
@@ -217,21 +230,24 @@ Deno.serve(async (req) => {
     const annualHeatBTU = monthly.reduce((s, m) => s + m.heatBTU, 0);
     const annualCoolBTU = monthly.reduce((s, m) => s + m.coolBTU, 0);
 
-    let heating_therms = annualHeatBTU / (100000 * AFUE);
+    // Convert to energy consumption
+    let heating_therms = 0;
     let heating_kWh = 0;
     if (heatingFuel === 'electricity') {
-      const COP = 3.0;
       heating_kWh = annualHeatBTU / (COP * 3412);
-      heating_therms = 0;
+    } else {
+      heating_therms = annualHeatBTU / (100000 * AFUE);
     }
+    
     const cooling_kWh = annualCoolBTU / (EER * 3412);
 
+    // Other loads
     const hours_per_day = parseFloat(audit.occupancy_hours?.hours_per_day) || 8;
     const days_per_week = parseFloat(audit.occupancy_hours?.days_per_week) || 5;
     const annual_occ_hours = hours_per_day * days_per_week * 52;
     const lighting_kWh = (lightingW * annual_occ_hours) / 1000;
     const equipment_kWh = (equipmentW * annual_occ_hours) / 1000;
-    const fans_kWh = 0.1 * (cooling_kWh + heating_kWh);
+    const fans_kWh = 0.15 * (cooling_kWh + heating_kWh); // Fan energy as fraction of HVAC
 
     const annualElectricity_kWh = cooling_kWh + heating_kWh + lighting_kWh + equipment_kWh + fans_kWh;
     const annualGas_therms = heating_therms;
@@ -249,13 +265,15 @@ Deno.serve(async (req) => {
 
     const monthly_data = monthly.map((m, idx) => {
       const cool_kWh = m.coolBTU / (EER * 3412);
-      let heat_th = m.heatBTU / (100000 * AFUE);
+      let heat_th = 0;
       let heat_kWh = 0;
+      
       if (heatingFuel === 'electricity') {
-        const COP = 3.0;
         heat_kWh = m.heatBTU / (COP * 3412);
-        heat_th = 0;
+      } else {
+        heat_th = m.heatBTU / (100000 * AFUE);
       }
+      
       const monthly_lighting_kwh = lighting_kWh / 12;
       const monthly_equipment_kwh = equipment_kWh / 12;
       const monthly_fans_kwh = fans_kWh / 12;
@@ -276,14 +294,18 @@ Deno.serve(async (req) => {
         date: peakCoolMeta.date,
         hour_24: peakCoolMeta.hour,
         time_24h: formatTime24(peakCoolMeta.hour),
+        outdoor_temp_f: Math.round(peakCoolMeta.temp * 10) / 10,
         load_btu_hr: Math.round(peakCoolBTUh),
+        load_tons: Math.round(peakCoolBTUh / 12000 * 10) / 10,
         hourly_profile_btu_hr: coolingPeakProfile.map(v => Math.round(v))
       } : null,
       heating: heatingPeakProfile ? {
         date: peakHeatMeta.date,
         hour_24: peakHeatMeta.hour,
         time_24h: formatTime24(peakHeatMeta.hour),
+        outdoor_temp_f: Math.round(peakHeatMeta.temp * 10) / 10,
         load_btu_hr: Math.round(peakHeatBTUh),
+        load_mbh: Math.round(peakHeatBTUh / 1000 * 10) / 10,
         hourly_profile_btu_hr: heatingPeakProfile.map(v => Math.round(v))
       } : null
     };
@@ -295,6 +317,14 @@ Deno.serve(async (req) => {
 
     const results = {
       location_used: locationData.location || `${city}, ${state}`,
+      building_parameters: {
+        floor_area_ft2: floorAreaFt2,
+        ua_total_btu_hr_f: Math.round(UA_total),
+        heating_balance_point_f: Math.round(T_hbp * 10) / 10,
+        cooling_balance_point_f: Math.round(T_cbp * 10) / 10,
+        internal_gains_btu_hr: Math.round(Q_internal_BTUh),
+        solar_gains_btu_hr: Math.round(Q_solar_avg_BTUh)
+      },
       energy_consumption: {
         electricity_kwh: Math.round(annualElectricity_kWh),
         natural_gas_therms: round1(annualGas_therms),
@@ -307,6 +337,8 @@ Deno.serve(async (req) => {
       warnings: [],
       errors: []
     };
+
+    console.log(`Simulation complete: Peak heat date: ${peakHeatMeta.date}, Peak cool date: ${peakCoolMeta.date}`);
 
     return Response.json({ success: true, results });
   } catch (error) {

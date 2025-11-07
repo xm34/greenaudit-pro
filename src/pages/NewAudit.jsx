@@ -597,8 +597,8 @@ export default function NewAudit() {
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-50 to-green-50">
-      <div className="max-w-7xl mx-auto p-6">
+    <div className="min-h-screen p-6">
+      <div className="max-w-7xl mx-auto">
         {/* Enhanced Header */}
         <div className="mb-8">
           <div className="flex items-center justify-between mb-4">
@@ -606,27 +606,37 @@ export default function NewAudit() {
               <Button
                 variant="outline"
                 onClick={() => navigate(createPageUrl(isEditMode ? `AuditDetails?id=${editingId}` : "Dashboard"))}
-                className="hover:bg-green-50 mb-4"
+                className="mb-4 text-white hover:bg-white/10 rounded-xl" style={{
+                  background: 'rgba(255, 255, 255, 0.1)',
+                  border: '1px solid rgba(255, 255, 255, 0.2)',
+                  backdropFilter: 'blur(10px)'
+                }}
               >
                 <ArrowLeft className="w-4 h-4 mr-2" /> Back
               </Button>
-              <h1 className="text-4xl font-bold text-gray-900">
+              <h1 className="text-4xl font-bold text-white drop-shadow-lg">
                 {isEditMode ? 'Edit Energy Audit' : (isDuplicating ? 'Duplicate Energy Audit' : 'Create New Energy Audit')}
               </h1>
-              <p className="text-gray-600 mt-2">
+              <p className="text-white/80 mt-2 drop-shadow">
                 {steps[currentStep]?.title} - {steps[currentStep]?.description}
               </p>
             </div>
             <div className="text-right">
-              <p className="text-sm text-gray-600">Step {currentStep + 1} of {steps.length}</p>
+              <p className="text-sm text-white/70">Step {currentStep + 1} of {steps.length}</p>
               <div className="flex items-center gap-2 mt-1">
-                <div className="w-32 bg-gray-200 rounded-full h-2">
+                <div className="w-32 rounded-full h-2" style={{
+                  background: 'rgba(255, 255, 255, 0.2)',
+                  backdropFilter: 'blur(5px)'
+                }}>
                   <div
-                    className="bg-green-500 h-2 rounded-full transition-all duration-300"
-                    style={{ width: `${((currentStep + 1) / steps.length) * 100}%` }}
+                    className="h-2 rounded-full transition-all duration-300"
+                    style={{ 
+                      width: `${((currentStep + 1) / steps.length) * 100}%`,
+                      background: 'linear-gradient(135deg, rgba(34, 197, 94, 0.8), rgba(16, 185, 129, 0.8))'
+                    }}
                   />
                 </div>
-                <span className="text-sm font-medium text-gray-700">
+                <span className="text-sm font-medium text-white drop-shadow">
                   {Math.round(((currentStep + 1) / steps.length) * 100)}%
                 </span>
               </div>
@@ -642,30 +652,35 @@ export default function NewAudit() {
               steps={steps}
               completionStatus={completionStatus}
               validationErrors={validationErrors}
-              setCurrentStep={setCurrentStep} // Pass setCurrentStep for navigation
-              isEditMode={isEditMode} // Pass edit mode flag
+              setCurrentStep={setCurrentStep}
+              isEditMode={isEditMode}
             />
           </div>
 
           {/* Main Content */}
           <div className="lg:col-span-3 space-y-6">
             {/* Step Content */}
-            <Card className="shadow-xl bg-white/95 backdrop-blur-sm">
-              <CardHeader className="border-b border-gray-100 pb-6">
+            <Card className="shadow-xl border-0 rounded-2xl backdrop-blur-xl" style={{
+              background: 'linear-gradient(135deg, rgba(255, 255, 255, 0.15), rgba(255, 255, 255, 0.05))',
+              border: '1px solid rgba(255, 255, 255, 0.18)'
+            }}>
+              <CardHeader className="border-b border-white/10 pb-6">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-3">
-                    <div className="w-8 h-8 bg-green-100 rounded-full flex items-center justify-center">
-                      <span className="text-green-600 font-bold text-sm">{currentStep + 1}</span>
+                    <div className="w-8 h-8 rounded-full flex items-center justify-center" style={{
+                      background: 'linear-gradient(135deg, rgba(34, 197, 94, 0.6), rgba(16, 185, 129, 0.6))',
+                      backdropFilter: 'blur(10px)'
+                    }}>
+                      <span className="text-white font-bold text-sm">{currentStep + 1}</span>
                     </div>
                     <div>
-                      <CardTitle className="text-2xl text-gray-900">
+                      <CardTitle className="text-2xl text-white drop-shadow">
                         {steps[currentStep]?.title}
                       </CardTitle>
-                      <p className="text-gray-600">{steps[currentStep]?.description}</p>
+                      <p className="text-white/70">{steps[currentStep]?.description}</p>
                     </div>
                   </div>
                   
-                  {/* Skip Navigation (Edit Mode Only) */}
                   {isEditMode && (
                     <div className="flex items-center gap-2">
                       <Button
@@ -673,7 +688,11 @@ export default function NewAudit() {
                         size="sm"
                         onClick={() => setCurrentStep(Math.max(0, currentStep - 1))}
                         disabled={currentStep === 0}
-                        className="text-xs"
+                        className="text-xs text-white hover:bg-white/10 rounded-lg" style={{
+                          background: 'rgba(255, 255, 255, 0.1)',
+                          border: '1px solid rgba(255, 255, 255, 0.2)',
+                          backdropFilter: 'blur(10px)'
+                        }}
                       >
                         ← Previous
                       </Button>
@@ -682,7 +701,11 @@ export default function NewAudit() {
                         size="sm"
                         onClick={() => setCurrentStep(Math.min(steps.length - 1, currentStep + 1))}
                         disabled={currentStep === steps.length - 1}
-                        className="text-xs"
+                        className="text-xs text-white hover:bg-white/10 rounded-lg" style={{
+                          background: 'rgba(255, 255, 255, 0.1)',
+                          border: '1px solid rgba(255, 255, 255, 0.2)',
+                          backdropFilter: 'blur(10px)'
+                        }}
                       >
                         Next →
                       </Button>
@@ -698,8 +721,7 @@ export default function NewAudit() {
               </CardContent>
             </Card>
 
-            {/* Image Upload Section for current step */}
-            {currentStep < steps.length - 1 && ( // Not displayed on the final "Review & Submit" step
+            {currentStep < steps.length - 1 && (
               <ImageUploadSection
                 title={`${steps[currentStep]?.title} Documentation`}
                 description="Upload photos, documents, or equipment nameplates related to this step"
@@ -715,37 +737,42 @@ export default function NewAudit() {
             )}
 
             {/* Navigation */}
-            <Card className="bg-white/90 backdrop-blur-sm shadow-lg">
+            <Card className="border-0 rounded-2xl shadow-lg backdrop-blur-xl" style={{
+              background: 'linear-gradient(135deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.05))',
+              border: '1px solid rgba(255, 255, 255, 0.18)'
+            }}>
               <CardContent className="p-6">
                 <div className="flex justify-between items-center">
                   <Button
                     variant="outline"
                     onClick={goToPreviousStep}
                     disabled={currentStep === 0 || isSubmitting}
-                    className="px-6"
+                    className="px-6 text-white hover:bg-white/10 rounded-xl" style={{
+                      background: 'rgba(255, 255, 255, 0.1)',
+                      border: '1px solid rgba(255, 255, 255, 0.2)',
+                      backdropFilter: 'blur(10px)'
+                    }}
                   >
                     <ArrowLeft className="w-4 h-4 mr-2" />
                     Previous
                   </Button>
 
                   <div className="flex items-center gap-4">
-                    {/* Skip Options in Edit Mode */}
                     {isEditMode && currentStep < steps.length - 1 && (
                       <div className="flex items-center gap-2">
                         <Button
                           variant="ghost"
                           size="sm"
                           onClick={() => setCurrentStep(steps.length - 1)}
-                          className="text-blue-600 hover:text-blue-800"
+                          className="text-blue-200 hover:text-blue-100 hover:bg-white/10"
                         >
                           Skip to Review
                         </Button>
                       </div>
                     )}
 
-                    {/* Validation Status */}
                     {validationErrors[steps[currentStep]?.key]?.length > 0 && (
-                      <div className="flex items-center gap-2 text-red-600">
+                      <div className="flex items-center gap-2 text-orange-300">
                         <AlertCircle className="w-4 h-4" />
                         <span className="text-sm">
                           {validationErrors[steps[currentStep]?.key]?.length} issue(s) to resolve
@@ -756,8 +783,12 @@ export default function NewAudit() {
                     {currentStep === steps.length - 1 ? (
                       <Button
                         onClick={handleSubmit}
-                        disabled={isSubmitting} // Disable on submitting or if required fields are missing
-                        className="bg-green-600 hover:bg-green-700 px-6"
+                        disabled={isSubmitting}
+                        className="px-6 rounded-xl shadow-xl hover:shadow-2xl transition-all duration-300 hover:scale-105" style={{
+                          background: 'linear-gradient(135deg, rgba(34, 197, 94, 0.9), rgba(16, 185, 129, 0.9))',
+                          border: '1px solid rgba(255, 255, 255, 0.3)',
+                          color: 'white'
+                        }}
                       >
                         {isSubmitting ? (
                           <>
@@ -775,7 +806,11 @@ export default function NewAudit() {
                       <Button
                         onClick={goToNextStep}
                         disabled={isSubmitting}
-                        className="bg-blue-600 hover:bg-blue-700 px-6"
+                        className="px-6 rounded-xl shadow-xl hover:shadow-2xl transition-all duration-300 hover:scale-105" style={{
+                          background: 'linear-gradient(135deg, rgba(59, 130, 246, 0.9), rgba(37, 99, 235, 0.9))',
+                          border: '1px solid rgba(255, 255, 255, 0.3)',
+                          color: 'white'
+                        }}
                       >
                         Next
                         <ArrowRight className="w-4 h-4 ml-2" />

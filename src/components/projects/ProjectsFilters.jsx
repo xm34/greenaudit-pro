@@ -6,12 +6,16 @@ export default function ProjectsFilters({ filters, setFilters }) {
   return (
     <div className="flex gap-4">
       <div className="flex items-center gap-2">
-        <Filter className="w-4 h-4 text-gray-500" />
+        <Filter className="w-4 h-4 text-white/60" />
         <Select 
           value={filters.status} 
           onValueChange={(value) => setFilters(prev => ({ ...prev, status: value }))}
         >
-          <SelectTrigger className="w-40 bg-white/80 backdrop-blur-sm">
+          <SelectTrigger className="w-40 rounded-xl text-white border-0" style={{
+            background: 'rgba(255, 255, 255, 0.15)',
+            backdropFilter: 'blur(10px)',
+            border: '1px solid rgba(255, 255, 255, 0.18)'
+          }}>
             <SelectValue placeholder="Status" />
           </SelectTrigger>
           <SelectContent>
@@ -28,7 +32,11 @@ export default function ProjectsFilters({ filters, setFilters }) {
         value={filters.buildingType} 
         onValueChange={(value) => setFilters(prev => ({ ...prev, buildingType: value }))}
       >
-        <SelectTrigger className="w-40 bg-white/80 backdrop-blur-sm">
+        <SelectTrigger className="w-40 rounded-xl text-white border-0" style={{
+          background: 'rgba(255, 255, 255, 0.15)',
+          backdropFilter: 'blur(10px)',
+          border: '1px solid rgba(255, 255, 255, 0.18)'
+        }}>
           <SelectValue placeholder="Building Type" />
         </SelectTrigger>
         <SelectContent>

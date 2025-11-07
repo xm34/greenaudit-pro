@@ -83,16 +83,20 @@ export default function ProjectAnalysis() {
     }
 
     return (
-      <div className="min-h-screen bg-gradient-to-br from-slate-50 to-green-50 p-6">
+      <div className="min-h-screen p-6">
         <div className="max-w-7xl mx-auto space-y-8">
             <div className="flex items-center justify-between gap-4">
                 <div className="flex items-center gap-4">
-                    <Button variant="outline" size="icon" onClick={() => navigate(createPageUrl(`AuditDetails?id=${auditId}`))}>
+                    <Button variant="outline" size="icon" onClick={() => navigate(createPageUrl(`AuditDetails?id=${auditId}`))} className="text-white hover:bg-white/10 rounded-xl" style={{
+                      background: 'rgba(255, 255, 255, 0.1)',
+                      border: '1px solid rgba(255, 255, 255, 0.2)',
+                      backdropFilter: 'blur(10px)'
+                    }}>
                         <ArrowLeft className="w-4 h-4" />
                     </Button>
                     <div>
-                        <h1 className="text-4xl font-bold text-gray-900 mb-2">Project Analysis Suite</h1>
-                        <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-gray-600">
+                        <h1 className="text-4xl font-bold text-white mb-2 drop-shadow-lg">Project Analysis Suite</h1>
+                        <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-white/80 drop-shadow">
                             <div className="flex items-center gap-2">
                                 <Building2 className="w-5 h-5" />
                                 <span>{audit.project_name} - {audit.building_name}</span>
@@ -108,14 +112,17 @@ export default function ProjectAnalysis() {
             </div>
 
             <Tabs defaultValue={defaultTab} className="w-full">
-                <TabsList className="grid w-full grid-cols-3 bg-gray-100 p-1 rounded-xl">
-                    <TabsTrigger value="analysis" className="flex items-center gap-2">
+                <TabsList className="grid w-full grid-cols-3 p-1 rounded-2xl backdrop-blur-xl" style={{
+                  background: 'rgba(255, 255, 255, 0.15)',
+                  border: '1px solid rgba(255, 255, 255, 0.18)'
+                }}>
+                    <TabsTrigger value="analysis" className="flex items-center gap-2 data-[state=active]:bg-white/20 data-[state=active]:text-white text-white/70 rounded-xl">
                         <BrainCircuit className="w-4 h-4" /> Analysis & Recommendations
                     </TabsTrigger>
-                    <TabsTrigger value="export" className="flex items-center gap-2">
+                    <TabsTrigger value="export" className="flex items-center gap-2 data-[state=active]:bg-white/20 data-[state=active]:text-white text-white/70 rounded-xl">
                         <FileCode className="w-4 h-4" /> EnergyPlus Export
                     </TabsTrigger>
-                    <TabsTrigger value="report" className="flex items-center gap-2">
+                    <TabsTrigger value="report" className="flex items-center gap-2 data-[state=active]:bg-white/20 data-[state=active]:text-white text-white/70 rounded-xl">
                         <FileText className="w-4 h-4" /> PDF Report Generator
                     </TabsTrigger>
                 </TabsList>

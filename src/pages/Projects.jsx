@@ -29,7 +29,6 @@ export default function Projects() {
   const filterAudits = useCallback(() => {
     let filtered = [...audits];
 
-    // Search filter
     if (searchTerm) {
       filtered = filtered.filter(audit =>
         audit.project_name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -38,12 +37,10 @@ export default function Projects() {
       );
     }
 
-    // Status filter
     if (filters.status !== "all") {
       filtered = filtered.filter(audit => audit.status === filters.status);
     }
 
-    // Building type filter
     if (filters.buildingType !== "all") {
       filtered = filtered.filter(audit => audit.building_type === filters.buildingType);
     }
@@ -72,7 +69,6 @@ export default function Projects() {
   const handleDeleteAudit = async (auditId) => {
     try {
       await EnergyAudit.delete(auditId);
-      // Refresh the audits list
       loadAudits();
     } catch (error) {
       console.error("Error deleting audit:", error);
@@ -80,16 +76,21 @@ export default function Projects() {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-50 to-green-50 p-6">
+    <div className="min-h-screen p-6">
       <div className="max-w-7xl mx-auto space-y-8">
         {/* Header */}
         <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-6">
           <div>
-            <h1 className="text-4xl font-bold text-gray-900 mb-2">Energy Audit Projects</h1>
-            <p className="text-lg text-gray-600">Manage and track all your building assessments</p>
+            <h1 className="text-4xl font-bold text-white mb-2 drop-shadow-lg">Energy Audit Projects</h1>
+            <p className="text-lg text-white/80 drop-shadow">Manage and track all your building assessments</p>
           </div>
           <Link to={createPageUrl("NewAudit")}>
-            <Button className="bg-gradient-to-r from-green-600 to-emerald-600 hover:from-green-700 hover:to-emerald-700 text-white shadow-lg">
+            <Button className="shadow-xl hover:shadow-2xl transition-all duration-300 hover:scale-105 rounded-2xl px-6 py-3" style={{
+              background: 'linear-gradient(135deg, rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0.7))',
+              color: '#667eea',
+              border: '1px solid rgba(255, 255, 255, 0.3)',
+              backdropFilter: 'blur(10px)'
+            }}>
               <Plus className="w-5 h-5 mr-2" />
               New Energy Audit
             </Button>
@@ -100,12 +101,16 @@ export default function Projects() {
         <div className="flex flex-col lg:flex-row gap-4">
           <div className="flex-1">
             <div className="relative">
-              <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-4 h-4" />
+              <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-white/60 w-4 h-4" />
               <Input
                 placeholder="Search projects by name, building, or client..."
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                className="pl-10 bg-white/80 backdrop-blur-sm"
+                className="pl-10 rounded-xl text-white placeholder:text-white/50 border-0" style={{
+                  background: 'rgba(255, 255, 255, 0.15)',
+                  backdropFilter: 'blur(10px)',
+                  border: '1px solid rgba(255, 255, 255, 0.18)'
+                }}
               />
             </div>
           </div>
@@ -117,7 +122,7 @@ export default function Projects() {
 
         {/* Results Summary */}
         <div className="flex items-center justify-between">
-          <p className="text-gray-600">
+          <p className="text-white/80 drop-shadow">
             Showing {filteredAudits.length} of {audits.length} projects
           </p>
         </div>

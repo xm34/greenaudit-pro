@@ -1,3 +1,4 @@
+
 import React from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -19,9 +20,12 @@ export default function WorkflowProgress({ currentStep, steps, completionStatus,
   };
   
   return (
-    <Card className="shadow-lg bg-white/90 backdrop-blur-sm sticky top-6">
+    <Card className="shadow-lg border-0 rounded-2xl backdrop-blur-xl sticky top-6" style={{
+      background: 'linear-gradient(135deg, rgba(255, 255, 255, 0.15), rgba(255, 255, 255, 0.05))',
+      border: '1px solid rgba(255, 255, 255, 0.18)'
+    }}>
       <CardHeader>
-        <CardTitle>Audit Progress</CardTitle>
+        <CardTitle className="text-white">Audit Progress</CardTitle>
       </CardHeader>
       <CardContent>
         <nav className="space-y-2">
@@ -36,20 +40,32 @@ export default function WorkflowProgress({ currentStep, steps, completionStatus,
                 onClick={() => setCurrentStep(index)}
                 className={`w-full text-left p-4 rounded-lg transition-all duration-200 flex items-start gap-4 ${
                   isActive
-                    ? 'bg-green-100 border-l-4 border-green-500'
-                    : 'hover:bg-gray-100/70'
+                    ? 'border-l-4'
+                    : ''
                 }`}
+                style={isActive ? {
+                  background: 'linear-gradient(135deg, rgba(34, 197, 94, 0.2), rgba(16, 185, 129, 0.1))',
+                  borderLeftColor: 'rgba(34, 197, 94, 0.8)'
+                } : {
+                  background: 'rgba(255, 255, 255, 0.05)'
+                }}
               >
                 <div className={`mt-1 w-8 h-8 rounded-full flex-shrink-0 flex items-center justify-center ${
-                  isActive ? 'bg-green-500 text-white' : 'bg-gray-200 text-gray-600'
-                }`}>
+                  isActive 
+                    ? 'text-white' 
+                    : 'text-white/60'
+                }`} style={isActive ? {
+                  background: 'linear-gradient(135deg, rgba(34, 197, 94, 0.6), rgba(16, 185, 129, 0.6))'
+                } : {
+                  background: 'rgba(255, 255, 255, 0.1)'
+                }}>
                   <step.icon className="w-5 h-5" />
                 </div>
                 <div className="flex-1">
-                  <p className={`font-medium ${isActive ? 'text-green-800' : 'text-gray-800'}`}>
+                  <p className={`font-medium ${isActive ? 'text-white' : 'text-white/80'}`}>
                     {step.title}
                   </p>
-                  <p className="text-xs text-gray-500">
+                  <p className="text-xs text-white/50">
                     {step.description}
                   </p>
                 </div>

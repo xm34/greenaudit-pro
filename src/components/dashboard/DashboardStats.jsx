@@ -1,31 +1,27 @@
 import React from 'react';
 import { Card, CardContent } from "@/components/ui/card";
-import { TrendingUp, TrendingDown } from "lucide-react";
+import { TrendingUp } from "lucide-react";
 
 const colorVariants = {
   blue: {
-    bg: "from-blue-500 to-blue-600",
-    light: "bg-blue-50",
-    text: "text-blue-600",
-    border: "border-blue-200"
+    gradient: 'linear-gradient(135deg, rgba(59, 130, 246, 0.6), rgba(37, 99, 235, 0.4))',
+    light: 'rgba(59, 130, 246, 0.15)',
+    glow: 'rgba(59, 130, 246, 0.5)'
   },
   green: {
-    bg: "from-green-500 to-green-600",
-    light: "bg-green-50", 
-    text: "text-green-600",
-    border: "border-green-200"
+    gradient: 'linear-gradient(135deg, rgba(34, 197, 94, 0.6), rgba(16, 185, 129, 0.4))',
+    light: 'rgba(34, 197, 94, 0.15)',
+    glow: 'rgba(34, 197, 94, 0.5)'
   },
   emerald: {
-    bg: "from-emerald-500 to-emerald-600",
-    light: "bg-emerald-50",
-    text: "text-emerald-600",
-    border: "border-emerald-200"
+    gradient: 'linear-gradient(135deg, rgba(16, 185, 129, 0.6), rgba(5, 150, 105, 0.4))',
+    light: 'rgba(16, 185, 129, 0.15)',
+    glow: 'rgba(16, 185, 129, 0.5)'
   },
   orange: {
-    bg: "from-orange-500 to-orange-600",
-    light: "bg-orange-50",
-    text: "text-orange-600",
-    border: "border-orange-200"
+    gradient: 'linear-gradient(135deg, rgba(249, 115, 22, 0.6), rgba(234, 88, 12, 0.4))',
+    light: 'rgba(249, 115, 22, 0.15)',
+    glow: 'rgba(249, 115, 22, 0.5)'
   }
 };
 
@@ -33,34 +29,48 @@ export default function DashboardStats({ title, value, icon: Icon, color, trend 
   const colors = colorVariants[color] || colorVariants.blue;
   
   return (
-    <Card className={`relative overflow-hidden bg-white border-0 card-shadow-lg hover:shadow-xl transition-all duration-300 ${colors.border}`}>
-      {/* Gradient Background Element */}
-      <div className={`absolute top-0 right-0 w-32 h-32 bg-gradient-to-br ${colors.bg} rounded-full opacity-5 transform translate-x-16 -translate-y-16`} />
+    <Card className="relative overflow-hidden border-0 rounded-2xl shadow-xl backdrop-blur-xl transition-all duration-300 hover:scale-105 hover:shadow-2xl group" style={{
+      background: 'linear-gradient(135deg, rgba(255, 255, 255, 0.15), rgba(255, 255, 255, 0.05))',
+      border: '1px solid rgba(255, 255, 255, 0.18)'
+    }}>
+      {/* Animated background element */}
+      <div className="absolute top-0 right-0 w-32 h-32 rounded-full opacity-20 transform translate-x-16 -translate-y-16 group-hover:scale-150 transition-transform duration-500" style={{
+        background: colors.gradient
+      }} />
       
       <CardContent className="p-6 relative">
         {/* Icon and Value */}
         <div className="flex items-start justify-between mb-4">
-          <div className={`p-3 rounded-2xl ${colors.light} ${colors.border} border`}>
-            <Icon className={`w-6 h-6 ${colors.text}`} />
+          <div className="p-3 rounded-2xl shadow-lg backdrop-blur-sm" style={{
+            background: colors.light,
+            border: '1px solid rgba(255, 255, 255, 0.25)',
+            boxShadow: `0 0 20px ${colors.glow}`
+          }}>
+            <Icon className="w-6 h-6 text-white drop-shadow-lg" />
           </div>
           <div className="text-right">
-            <p className="text-3xl font-bold text-gray-900 mb-1">{value}</p>
+            <p className="text-4xl font-bold text-white mb-1 drop-shadow-lg">{value}</p>
           </div>
         </div>
         
         {/* Title and Trend */}
         <div className="space-y-2">
-          <p className="font-semibold text-gray-700">{title}</p>
+          <p className="font-semibold text-white/90">{title}</p>
           {trend && (
-            <div className="flex items-center text-sm text-gray-500">
-              <TrendingUp className="w-4 h-4 mr-2 text-green-500" />
-              <span className="font-medium">{trend}</span>
+            <div className="flex items-center text-sm backdrop-blur-sm rounded-lg px-2 py-1 inline-flex" style={{
+              background: 'rgba(255, 255, 255, 0.1)',
+              border: '1px solid rgba(255, 255, 255, 0.15)'
+            }}>
+              <TrendingUp className="w-4 h-4 mr-2 text-green-300" />
+              <span className="font-medium text-white/80">{trend}</span>
             </div>
           )}
         </div>
         
-        {/* Bottom accent line */}
-        <div className={`absolute bottom-0 left-0 right-0 h-1 bg-gradient-to-r ${colors.bg}`} />
+        {/* Bottom accent line with gradient */}
+        <div className="absolute bottom-0 left-0 right-0 h-1 opacity-75" style={{
+          background: colors.gradient
+        }} />
       </CardContent>
     </Card>
   );

@@ -16,7 +16,8 @@ import {
   ArrowRight,
   BarChart3,
   Users,
-  Calendar
+  Calendar,
+  Sparkles
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { format } from "date-fns";
@@ -61,28 +62,70 @@ export default function Dashboard() {
   const stats = getStats();
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-50 via-white to-green-50">
-      {/* Hero Section */}
-      <div className="bg-gradient-to-r from-green-600 via-green-500 to-emerald-500 text-white">
-        <div className="max-w-7xl mx-auto px-6 py-12">
+    <div className="min-h-screen p-6">
+      {/* Hero Section with Glassmorphism */}
+      <div className="mb-8 relative overflow-hidden rounded-3xl" style={{
+        background: 'linear-gradient(135deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.05))',
+        backdropFilter: 'blur(20px)',
+        WebkitBackdropFilter: 'blur(20px)',
+        border: '1px solid rgba(255, 255, 255, 0.18)'
+      }}>
+        {/* Animated Background Elements */}
+        <div className="absolute inset-0 overflow-hidden">
+          <div className="absolute w-96 h-96 -top-48 -right-48 rounded-full" style={{
+            background: 'radial-gradient(circle, rgba(102, 126, 234, 0.15) 0%, transparent 70%)',
+            animation: 'float 6s ease-in-out infinite'
+          }}></div>
+          <div className="absolute w-96 h-96 -bottom-48 -left-48 rounded-full" style={{
+            background: 'radial-gradient(circle, rgba(118, 75, 162, 0.15) 0%, transparent 70%)',
+            animation: 'float 8s ease-in-out infinite reverse'
+          }}></div>
+        </div>
+
+        <style>{`
+          @keyframes float {
+            0%, 100% { transform: translateY(0px); }
+            50% { transform: translateY(-20px); }
+          }
+        `}</style>
+
+        <div className="relative z-10 p-8 lg:p-12">
           <div className="flex flex-col lg:flex-row items-center justify-between gap-8">
             <div className="flex-1 text-center lg:text-left">
-              <h1 className="text-5xl lg:text-6xl font-bold mb-4 leading-tight">
+              <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full mb-4" style={{
+                background: 'rgba(255, 255, 255, 0.15)',
+                border: '1px solid rgba(255, 255, 255, 0.2)'
+              }}>
+                <Sparkles className="w-4 h-4 text-white" />
+                <span className="text-sm font-medium text-white">Professional Energy Management</span>
+              </div>
+              <h1 className="text-5xl lg:text-6xl font-bold mb-4 leading-tight text-white drop-shadow-lg">
                 Energy Audit
-                <span className="block text-green-100">Dashboard</span>
+                <span className="block bg-gradient-to-r from-blue-200 to-purple-200 bg-clip-text text-transparent">
+                  Dashboard
+                </span>
               </h1>
-              <p className="text-xl text-green-100 mb-8 max-w-2xl">
+              <p className="text-xl text-white/80 mb-8 max-w-2xl drop-shadow">
                 Professional building performance analysis and energy optimization solutions
               </p>
               <div className="flex flex-col sm:flex-row gap-4 justify-center lg:justify-start">
                 <Link to={createPageUrl("NewAudit")}>
-                  <Button size="lg" className="bg-white text-green-600 hover:bg-green-50 font-semibold px-8 py-4 text-lg rounded-xl shadow-lg">
+                  <Button size="lg" className="font-semibold px-8 py-4 text-lg rounded-2xl shadow-xl hover:shadow-2xl transition-all duration-300 hover:scale-105" style={{
+                    background: 'linear-gradient(135deg, rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0.7))',
+                    color: '#667eea',
+                    border: '1px solid rgba(255, 255, 255, 0.3)',
+                    backdropFilter: 'blur(10px)'
+                  }}>
                     <Plus className="w-6 h-6 mr-3" />
                     Start New Audit
                   </Button>
                 </Link>
                 <Link to={createPageUrl("Projects")}>
-                  <Button size="lg" variant="outline" className="border-white/30 text-white hover:bg-white/10 font-semibold px-8 py-4 text-lg rounded-xl backdrop-blur-sm">
+                  <Button size="lg" variant="outline" className="font-semibold px-8 py-4 text-lg rounded-2xl text-white hover:bg-white/10 transition-all duration-300 hover:scale-105" style={{
+                    background: 'rgba(255, 255, 255, 0.1)',
+                    border: '1px solid rgba(255, 255, 255, 0.3)',
+                    backdropFilter: 'blur(10px)'
+                  }}>
                     <Building2 className="w-6 h-6 mr-3" />
                     View All Projects
                   </Button>
@@ -93,19 +136,31 @@ export default function Dashboard() {
             {/* Quick Stats Preview */}
             <div className="flex-shrink-0">
               <div className="grid grid-cols-2 gap-4">
-                <div className="bg-white/20 backdrop-blur-sm rounded-2xl p-6 text-center">
-                  <div className="w-12 h-12 bg-white/20 rounded-xl flex items-center justify-center mx-auto mb-3">
+                <div className="rounded-2xl p-6 text-center backdrop-blur-xl" style={{
+                  background: 'linear-gradient(135deg, rgba(255, 255, 255, 0.25), rgba(255, 255, 255, 0.1))',
+                  border: '1px solid rgba(255, 255, 255, 0.3)'
+                }}>
+                  <div className="w-12 h-12 rounded-xl flex items-center justify-center mx-auto mb-3" style={{
+                    background: 'rgba(255, 255, 255, 0.3)',
+                    backdropFilter: 'blur(10px)'
+                  }}>
                     <Building2 className="w-6 h-6 text-white" />
                   </div>
-                  <p className="text-3xl font-bold text-white">{stats.totalProjects}</p>
-                  <p className="text-green-100 text-sm font-medium">Total Projects</p>
+                  <p className="text-3xl font-bold text-white drop-shadow">{stats.totalProjects}</p>
+                  <p className="text-white/80 text-sm font-medium">Total Projects</p>
                 </div>
-                <div className="bg-white/20 backdrop-blur-sm rounded-2xl p-6 text-center">
-                  <div className="w-12 h-12 bg-white/20 rounded-xl flex items-center justify-center mx-auto mb-3">
+                <div className="rounded-2xl p-6 text-center backdrop-blur-xl" style={{
+                  background: 'linear-gradient(135deg, rgba(255, 255, 255, 0.25), rgba(255, 255, 255, 0.1))',
+                  border: '1px solid rgba(255, 255, 255, 0.3)'
+                }}>
+                  <div className="w-12 h-12 rounded-xl flex items-center justify-center mx-auto mb-3" style={{
+                    background: 'rgba(255, 255, 255, 0.3)',
+                    backdropFilter: 'blur(10px)'
+                  }}>
                     <DollarSign className="w-6 h-6 text-white" />
                   </div>
-                  <p className="text-3xl font-bold text-white">${(stats.totalSavings/1000).toFixed(0)}K</p>
-                  <p className="text-green-100 text-sm font-medium">Annual Savings</p>
+                  <p className="text-3xl font-bold text-white drop-shadow">${(stats.totalSavings/1000).toFixed(0)}K</p>
+                  <p className="text-white/80 text-sm font-medium">Annual Savings</p>
                 </div>
               </div>
             </div>
@@ -113,9 +168,9 @@ export default function Dashboard() {
         </div>
       </div>
 
-      <div className="max-w-7xl mx-auto px-6 -mt-8 relative z-10">
+      <div className="max-w-7xl mx-auto space-y-8">
         {/* Main Stats Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-12">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
           <DashboardStats 
             title="Total Projects" 
             value={stats.totalProjects}
@@ -147,8 +202,8 @@ export default function Dashboard() {
         </div>
 
         {/* Main Content Grid */}
-        <div className="grid lg:grid-cols-3 gap-8 mb-12">
-          {/* Recent Projects - Takes 2 columns */}
+        <div className="grid lg:grid-cols-3 gap-8">
+          {/* Recent Projects */}
           <div className="lg:col-span-2">
             <RecentProjects 
               audits={audits} 
@@ -159,17 +214,24 @@ export default function Dashboard() {
 
           {/* Quick Actions Sidebar */}
           <div className="space-y-6">
-            {/* Quick Actions Card */}
-            <Card className="card-shadow-lg bg-gradient-to-br from-blue-50 to-indigo-50 border-0">
+            {/* Quick Actions */}
+            <Card className="border-0 rounded-2xl shadow-xl backdrop-blur-xl" style={{
+              background: 'linear-gradient(135deg, rgba(59, 130, 246, 0.15), rgba(37, 99, 235, 0.1))',
+              border: '1px solid rgba(255, 255, 255, 0.18)'
+            }}>
               <CardHeader className="pb-4">
-                <CardTitle className="flex items-center gap-3 text-blue-900">
+                <CardTitle className="flex items-center gap-3 text-white">
                   <Zap className="w-6 h-6" />
                   Quick Actions
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-3">
                 <Link to={createPageUrl("NewAudit")} className="block">
-                  <Button className="w-full justify-between bg-blue-600 hover:bg-blue-700 rounded-xl py-3" size="lg">
+                  <Button className="w-full justify-between rounded-xl py-6 text-white font-medium shadow-lg hover:shadow-xl transition-all duration-300 hover:scale-105" size="lg" style={{
+                    background: 'linear-gradient(135deg, rgba(255, 255, 255, 0.25), rgba(255, 255, 255, 0.15))',
+                    border: '1px solid rgba(255, 255, 255, 0.3)',
+                    backdropFilter: 'blur(10px)'
+                  }}>
                     <span className="flex items-center gap-2">
                       <FileText className="w-5 h-5" />
                       New Energy Audit
@@ -179,7 +241,11 @@ export default function Dashboard() {
                 </Link>
                 
                 <Link to={createPageUrl("Projects")} className="block">
-                  <Button variant="outline" className="w-full justify-between border-blue-200 text-blue-700 hover:bg-blue-50 rounded-xl py-3" size="lg">
+                  <Button variant="outline" className="w-full justify-between rounded-xl py-6 text-white font-medium hover:bg-white/10 transition-all duration-300" size="lg" style={{
+                    background: 'rgba(255, 255, 255, 0.1)',
+                    border: '1px solid rgba(255, 255, 255, 0.2)',
+                    backdropFilter: 'blur(10px)'
+                  }}>
                     <span className="flex items-center gap-2">
                       <Building2 className="w-5 h-5" />
                       Manage Projects
@@ -189,7 +255,11 @@ export default function Dashboard() {
                 </Link>
                 
                 <Link to={createPageUrl("Reports")} className="block">
-                  <Button variant="outline" className="w-full justify-between border-blue-200 text-blue-700 hover:bg-blue-50 rounded-xl py-3" size="lg">
+                  <Button variant="outline" className="w-full justify-between rounded-xl py-6 text-white font-medium hover:bg-white/10 transition-all duration-300" size="lg" style={{
+                    background: 'rgba(255, 255, 255, 0.1)',
+                    border: '1px solid rgba(255, 255, 255, 0.2)',
+                    backdropFilter: 'blur(10px)'
+                  }}>
                     <span className="flex items-center gap-2">
                       <BarChart3 className="w-5 h-5" />
                       View Reports
@@ -200,37 +270,55 @@ export default function Dashboard() {
               </CardContent>
             </Card>
 
-            {/* Tips Card */}
-            <Card className="card-shadow-lg bg-gradient-to-br from-green-50 to-emerald-50 border-0">
+            {/* Pro Tips */}
+            <Card className="border-0 rounded-2xl shadow-xl backdrop-blur-xl" style={{
+              background: 'linear-gradient(135deg, rgba(34, 197, 94, 0.15), rgba(16, 185, 129, 0.1))',
+              border: '1px solid rgba(255, 255, 255, 0.18)'
+            }}>
               <CardHeader className="pb-4">
-                <CardTitle className="flex items-center gap-3 text-green-900">
+                <CardTitle className="flex items-center gap-3 text-white">
                   <CheckCircle className="w-6 h-6" />
                   Pro Tips
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-4">
                 <div className="space-y-3">
-                  <div className="flex items-start gap-3 p-3 bg-white/60 rounded-lg">
-                    <div className="w-2 h-2 bg-green-500 rounded-full mt-2 flex-shrink-0" />
+                  <div className="flex items-start gap-3 p-4 rounded-xl backdrop-blur-sm" style={{
+                    background: 'rgba(255, 255, 255, 0.15)',
+                    border: '1px solid rgba(255, 255, 255, 0.2)'
+                  }}>
+                    <div className="w-2 h-2 bg-green-400 rounded-full mt-2 flex-shrink-0 shadow-lg" style={{
+                      boxShadow: '0 0 10px rgba(34, 197, 94, 0.8)'
+                    }} />
                     <div>
-                      <p className="font-medium text-green-900 text-sm">Upload utility bills</p>
-                      <p className="text-green-700 text-xs">For automatic data extraction</p>
+                      <p className="font-medium text-white text-sm">Upload utility bills</p>
+                      <p className="text-white/70 text-xs">For automatic data extraction</p>
                     </div>
                   </div>
                   
-                  <div className="flex items-start gap-3 p-3 bg-white/60 rounded-lg">
-                    <div className="w-2 h-2 bg-blue-500 rounded-full mt-2 flex-shrink-0" />
+                  <div className="flex items-start gap-3 p-4 rounded-xl backdrop-blur-sm" style={{
+                    background: 'rgba(255, 255, 255, 0.15)',
+                    border: '1px solid rgba(255, 255, 255, 0.2)'
+                  }}>
+                    <div className="w-2 h-2 bg-blue-400 rounded-full mt-2 flex-shrink-0 shadow-lg" style={{
+                      boxShadow: '0 0 10px rgba(59, 130, 246, 0.8)'
+                    }} />
                     <div>
-                      <p className="font-medium text-blue-900 text-sm">Take system photos</p>
-                      <p className="text-blue-700 text-xs">Document equipment nameplates</p>
+                      <p className="font-medium text-white text-sm">Take system photos</p>
+                      <p className="text-white/70 text-xs">Document equipment nameplates</p>
                     </div>
                   </div>
                   
-                  <div className="flex items-start gap-3 p-3 bg-white/60 rounded-lg">
-                    <div className="w-2 h-2 bg-purple-500 rounded-full mt-2 flex-shrink-0" />
+                  <div className="flex items-start gap-3 p-4 rounded-xl backdrop-blur-sm" style={{
+                    background: 'rgba(255, 255, 255, 0.15)',
+                    border: '1px solid rgba(255, 255, 255, 0.2)'
+                  }}>
+                    <div className="w-2 h-2 bg-purple-400 rounded-full mt-2 flex-shrink-0 shadow-lg" style={{
+                      boxShadow: '0 0 10px rgba(168, 85, 247, 0.8)'
+                    }} />
                     <div>
-                      <p className="font-medium text-purple-900 text-sm">Use interval data</p>
-                      <p className="text-purple-700 text-xs">For detailed load analysis</p>
+                      <p className="font-medium text-white text-sm">Use interval data</p>
+                      <p className="text-white/70 text-xs">For detailed load analysis</p>
                     </div>
                   </div>
                 </div>

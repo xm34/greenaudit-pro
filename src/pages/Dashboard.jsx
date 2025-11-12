@@ -1,3 +1,4 @@
+
 import React, { useState, useEffect } from "react";
 import { EnergyAudit } from "@/entities/EnergyAudit";
 import { Link } from "react-router-dom";
@@ -63,21 +64,22 @@ export default function Dashboard() {
 
   return (
     <div className="min-h-screen p-6">
-      {/* Hero Section with Glassmorphism */}
+      {/* Hero Section with Enhanced Contrast */}
       <div className="mb-8 relative overflow-hidden rounded-3xl" style={{
-        background: 'linear-gradient(135deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.05))',
+        background: 'linear-gradient(135deg, rgba(30, 41, 59, 0.85), rgba(51, 65, 85, 0.75))',
         backdropFilter: 'blur(20px)',
         WebkitBackdropFilter: 'blur(20px)',
-        border: '1px solid rgba(255, 255, 255, 0.18)'
+        border: '2px solid rgba(255, 255, 255, 0.25)',
+        boxShadow: '0 20px 60px rgba(0, 0, 0, 0.3)'
       }}>
         {/* Animated Background Elements */}
         <div className="absolute inset-0 overflow-hidden">
           <div className="absolute w-96 h-96 -top-48 -right-48 rounded-full" style={{
-            background: 'radial-gradient(circle, rgba(102, 126, 234, 0.15) 0%, transparent 70%)',
+            background: 'radial-gradient(circle, rgba(102, 126, 234, 0.25) 0%, transparent 70%)',
             animation: 'float 6s ease-in-out infinite'
           }}></div>
           <div className="absolute w-96 h-96 -bottom-48 -left-48 rounded-full" style={{
-            background: 'radial-gradient(circle, rgba(118, 75, 162, 0.15) 0%, transparent 70%)',
+            background: 'radial-gradient(circle, rgba(118, 75, 162, 0.25) 0%, transparent 70%)',
             animation: 'float 8s ease-in-out infinite reverse'
           }}></div>
         </div>
@@ -93,38 +95,42 @@ export default function Dashboard() {
           <div className="flex flex-col lg:flex-row items-center justify-between gap-8">
             <div className="flex-1 text-center lg:text-left">
               <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full mb-4" style={{
-                background: 'rgba(255, 255, 255, 0.15)',
-                border: '1px solid rgba(255, 255, 255, 0.2)'
+                background: 'rgba(255, 255, 255, 0.25)',
+                border: '2px solid rgba(255, 255, 255, 0.35)',
+                boxShadow: '0 4px 12px rgba(0, 0, 0, 0.2)'
               }}>
-                <Sparkles className="w-4 h-4 text-white" />
-                <span className="text-sm font-medium text-white">Professional Energy Management</span>
+                <Sparkles className="w-4 h-4 text-white drop-shadow" />
+                <span className="text-sm font-bold text-white" style={{textShadow: '0 2px 4px rgba(0,0,0,0.3)'}}>Professional Energy Management</span>
               </div>
-              <h1 className="text-5xl lg:text-6xl font-bold mb-4 leading-tight text-white drop-shadow-lg">
+              <h1 className="text-5xl lg:text-6xl font-bold mb-4 leading-tight text-white" style={{textShadow: '0 4px 12px rgba(0,0,0,0.5)'}}>
                 Energy Audit
-                <span className="block bg-gradient-to-r from-blue-200 to-purple-200 bg-clip-text text-transparent">
+                <span className="block bg-gradient-to-r from-blue-300 to-purple-300 bg-clip-text text-transparent">
                   Dashboard
                 </span>
               </h1>
-              <p className="text-xl text-white/80 mb-8 max-w-2xl drop-shadow">
+              <p className="text-xl text-white font-medium mb-8 max-w-2xl" style={{textShadow: '0 2px 8px rgba(0,0,0,0.4)'}}>
                 Professional building performance analysis and energy optimization solutions
               </p>
               <div className="flex flex-col sm:flex-row gap-4 justify-center lg:justify-start">
                 <Link to={createPageUrl("NewAudit")}>
-                  <Button size="lg" className="font-semibold px-8 py-4 text-lg rounded-2xl shadow-xl hover:shadow-2xl transition-all duration-300 hover:scale-105" style={{
-                    background: 'linear-gradient(135deg, rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0.7))',
-                    color: '#667eea',
-                    border: '1px solid rgba(255, 255, 255, 0.3)',
-                    backdropFilter: 'blur(10px)'
+                  <Button size="lg" className="font-bold px-8 py-4 text-lg rounded-2xl hover:scale-105 shadow-2xl transition-all duration-300" style={{
+                    background: 'linear-gradient(135deg, rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0.85))',
+                    color: '#4338ca',
+                    border: '2px solid rgba(255, 255, 255, 0.5)',
+                    backdropFilter: 'blur(10px)',
+                    boxShadow: '0 8px 24px rgba(0, 0, 0, 0.3)'
                   }}>
                     <Plus className="w-6 h-6 mr-3" />
                     Start New Audit
                   </Button>
                 </Link>
                 <Link to={createPageUrl("Projects")}>
-                  <Button size="lg" variant="outline" className="font-semibold px-8 py-4 text-lg rounded-2xl text-white hover:bg-white/10 transition-all duration-300 hover:scale-105" style={{
-                    background: 'rgba(255, 255, 255, 0.1)',
-                    border: '1px solid rgba(255, 255, 255, 0.3)',
-                    backdropFilter: 'blur(10px)'
+                  <Button size="lg" variant="outline" className="font-bold px-8 py-4 text-lg rounded-2xl text-white hover:bg-white/20 transition-all duration-300 hover:scale-105" style={{
+                    background: 'rgba(255, 255, 255, 0.15)',
+                    border: '2px solid rgba(255, 255, 255, 0.4)',
+                    backdropFilter: 'blur(10px)',
+                    boxShadow: '0 8px 24px rgba(0, 0, 0, 0.2)',
+                    textShadow: '0 2px 4px rgba(0,0,0,0.3)'
                   }}>
                     <Building2 className="w-6 h-6 mr-3" />
                     View All Projects
@@ -133,34 +139,38 @@ export default function Dashboard() {
               </div>
             </div>
             
-            {/* Quick Stats Preview */}
+            {/* Enhanced Quick Stats Preview */}
             <div className="flex-shrink-0">
               <div className="grid grid-cols-2 gap-4">
                 <div className="rounded-2xl p-6 text-center backdrop-blur-xl" style={{
-                  background: 'linear-gradient(135deg, rgba(255, 255, 255, 0.25), rgba(255, 255, 255, 0.1))',
-                  border: '1px solid rgba(255, 255, 255, 0.3)'
+                  background: 'linear-gradient(135deg, rgba(255, 255, 255, 0.35), rgba(255, 255, 255, 0.2))',
+                  border: '2px solid rgba(255, 255, 255, 0.4)',
+                  boxShadow: '0 8px 24px rgba(0, 0, 0, 0.2)'
                 }}>
-                  <div className="w-12 h-12 rounded-xl flex items-center justify-center mx-auto mb-3" style={{
-                    background: 'rgba(255, 255, 255, 0.3)',
-                    backdropFilter: 'blur(10px)'
+                  <div className="w-12 h-12 rounded-xl flex items-center justify-center mx-auto mb-3 border-2 border-white/40" style={{
+                    background: 'rgba(255, 255, 255, 0.4)',
+                    backdropFilter: 'blur(10px)',
+                    boxShadow: '0 4px 12px rgba(0, 0, 0, 0.15)'
                   }}>
-                    <Building2 className="w-6 h-6 text-white" />
+                    <Building2 className="w-6 h-6 text-slate-800 drop-shadow" />
                   </div>
-                  <p className="text-3xl font-bold text-white drop-shadow">{stats.totalProjects}</p>
-                  <p className="text-white/80 text-sm font-medium">Total Projects</p>
+                  <p className="text-3xl font-bold text-white mb-1" style={{textShadow: '0 2px 8px rgba(0,0,0,0.5)'}}>{stats.totalProjects}</p>
+                  <p className="text-white font-semibold text-sm" style={{textShadow: '0 2px 4px rgba(0,0,0,0.3)'}}>Total Projects</p>
                 </div>
                 <div className="rounded-2xl p-6 text-center backdrop-blur-xl" style={{
-                  background: 'linear-gradient(135deg, rgba(255, 255, 255, 0.25), rgba(255, 255, 255, 0.1))',
-                  border: '1px solid rgba(255, 255, 255, 0.3)'
+                  background: 'linear-gradient(135deg, rgba(255, 255, 255, 0.35), rgba(255, 255, 255, 0.2))',
+                  border: '2px solid rgba(255, 255, 255, 0.4)',
+                  boxShadow: '0 8px 24px rgba(0, 0, 0, 0.2)'
                 }}>
-                  <div className="w-12 h-12 rounded-xl flex items-center justify-center mx-auto mb-3" style={{
-                    background: 'rgba(255, 255, 255, 0.3)',
-                    backdropFilter: 'blur(10px)'
+                  <div className="w-12 h-12 rounded-xl flex items-center justify-center mx-auto mb-3 border-2 border-white/40" style={{
+                    background: 'rgba(255, 255, 255, 0.4)',
+                    backdropFilter: 'blur(10px)',
+                    boxShadow: '0 4px 12px rgba(0, 0, 0, 0.15)'
                   }}>
-                    <DollarSign className="w-6 h-6 text-white" />
+                    <DollarSign className="w-6 h-6 text-green-700 drop-shadow" />
                   </div>
-                  <p className="text-3xl font-bold text-white drop-shadow">${(stats.totalSavings/1000).toFixed(0)}K</p>
-                  <p className="text-white/80 text-sm font-medium">Annual Savings</p>
+                  <p className="text-3xl font-bold text-white mb-1" style={{textShadow: '0 2px 8px rgba(0,0,0,0.5)'}}>${(stats.totalSavings/1000).toFixed(0)}K</p>
+                  <p className="text-white font-semibold text-sm" style={{textShadow: '0 2px 4px rgba(0,0,0,0.3)'}}>Annual Savings</p>
                 </div>
               </div>
             </div>
@@ -215,25 +225,27 @@ export default function Dashboard() {
           {/* Quick Actions Sidebar */}
           <div className="space-y-6">
             {/* Quick Actions */}
-            <Card className="border-0 rounded-2xl shadow-xl backdrop-blur-xl" style={{
-              background: 'linear-gradient(135deg, rgba(59, 130, 246, 0.15), rgba(37, 99, 235, 0.1))',
-              border: '1px solid rgba(255, 255, 255, 0.18)'
+            <Card className="border-0 rounded-2xl shadow-2xl backdrop-blur-xl" style={{
+              background: 'linear-gradient(135deg, rgba(30, 41, 59, 0.85), rgba(51, 65, 85, 0.75))',
+              border: '2px solid rgba(255, 255, 255, 0.25)'
             }}>
               <CardHeader className="pb-4">
-                <CardTitle className="flex items-center gap-3 text-white">
-                  <Zap className="w-6 h-6" />
+                <CardTitle className="flex items-center gap-3 text-white" style={{textShadow: '0 2px 4px rgba(0,0,0,0.3)'}}>
+                  <Zap className="w-6 h-6 drop-shadow" />
                   Quick Actions
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-3">
                 <Link to={createPageUrl("NewAudit")} className="block">
-                  <Button className="w-full justify-between rounded-xl py-6 text-white font-medium shadow-lg hover:shadow-xl transition-all duration-300 hover:scale-105" size="lg" style={{
-                    background: 'linear-gradient(135deg, rgba(255, 255, 255, 0.25), rgba(255, 255, 255, 0.15))',
-                    border: '1px solid rgba(255, 255, 255, 0.3)',
-                    backdropFilter: 'blur(10px)'
+                  <Button className="w-full justify-between rounded-xl py-6 font-bold shadow-xl hover:shadow-2xl transition-all duration-300 hover:scale-105" size="lg" style={{
+                    background: 'linear-gradient(135deg, rgba(255, 255, 255, 0.3), rgba(255, 255, 255, 0.2))',
+                    border: '2px solid rgba(255, 255, 255, 0.4)',
+                    backdropFilter: 'blur(10px)',
+                    color: 'white',
+                    textShadow: '0 2px 4px rgba(0,0,0,0.3)'
                   }}>
                     <span className="flex items-center gap-2">
-                      <FileText className="w-5 h-5" />
+                      <FileText className="w-5 h-5 drop-shadow" />
                       New Energy Audit
                     </span>
                     <ArrowRight className="w-4 h-4" />
@@ -241,13 +253,15 @@ export default function Dashboard() {
                 </Link>
                 
                 <Link to={createPageUrl("Projects")} className="block">
-                  <Button variant="outline" className="w-full justify-between rounded-xl py-6 text-white font-medium hover:bg-white/10 transition-all duration-300" size="lg" style={{
-                    background: 'rgba(255, 255, 255, 0.1)',
-                    border: '1px solid rgba(255, 255, 255, 0.2)',
-                    backdropFilter: 'blur(10px)'
+                  <Button variant="outline" className="w-full justify-between rounded-xl py-6 text-white font-bold hover:bg-white/20 transition-all duration-300" size="lg" style={{
+                    background: 'rgba(255, 255, 255, 0.15)',
+                    border: '2px solid rgba(255, 255, 255, 0.4)',
+                    backdropFilter: 'blur(10px)',
+                    boxShadow: '0 8px 24px rgba(0, 0, 0, 0.2)',
+                    textShadow: '0 2px 4px rgba(0,0,0,0.3)'
                   }}>
                     <span className="flex items-center gap-2">
-                      <Building2 className="w-5 h-5" />
+                      <Building2 className="w-5 h-5 drop-shadow" />
                       Manage Projects
                     </span>
                     <ArrowRight className="w-4 h-4" />
@@ -255,13 +269,15 @@ export default function Dashboard() {
                 </Link>
                 
                 <Link to={createPageUrl("Reports")} className="block">
-                  <Button variant="outline" className="w-full justify-between rounded-xl py-6 text-white font-medium hover:bg-white/10 transition-all duration-300" size="lg" style={{
-                    background: 'rgba(255, 255, 255, 0.1)',
-                    border: '1px solid rgba(255, 255, 255, 0.2)',
-                    backdropFilter: 'blur(10px)'
+                  <Button variant="outline" className="w-full justify-between rounded-xl py-6 text-white font-bold hover:bg-white/20 transition-all duration-300" size="lg" style={{
+                    background: 'rgba(255, 255, 255, 0.15)',
+                    border: '2px solid rgba(255, 255, 255, 0.4)',
+                    backdropFilter: 'blur(10px)',
+                    boxShadow: '0 8px 24px rgba(0, 0, 0, 0.2)',
+                    textShadow: '0 2px 4px rgba(0,0,0,0.3)'
                   }}>
                     <span className="flex items-center gap-2">
-                      <BarChart3 className="w-5 h-5" />
+                      <BarChart3 className="w-5 h-5 drop-shadow" />
                       View Reports
                     </span>
                     <ArrowRight className="w-4 h-4" />
@@ -270,14 +286,14 @@ export default function Dashboard() {
               </CardContent>
             </Card>
 
-            {/* Pro Tips */}
-            <Card className="border-0 rounded-2xl shadow-xl backdrop-blur-xl" style={{
-              background: 'linear-gradient(135deg, rgba(34, 197, 94, 0.15), rgba(16, 185, 129, 0.1))',
-              border: '1px solid rgba(255, 255, 255, 0.18)'
+            {/* Enhanced Pro Tips */}
+            <Card className="border-0 rounded-2xl shadow-2xl backdrop-blur-xl" style={{
+              background: 'linear-gradient(135deg, rgba(30, 41, 59, 0.85), rgba(51, 65, 85, 0.75))',
+              border: '2px solid rgba(255, 255, 255, 0.25)'
             }}>
               <CardHeader className="pb-4">
-                <CardTitle className="flex items-center gap-3 text-white">
-                  <CheckCircle className="w-6 h-6" />
+                <CardTitle className="flex items-center gap-3 text-white" style={{textShadow: '0 2px 4px rgba(0,0,0,0.3)'}}>
+                  <CheckCircle className="w-6 h-6 drop-shadow" />
                   Pro Tips
                 </CardTitle>
               </CardHeader>

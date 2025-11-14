@@ -1,4 +1,3 @@
-
 import React, { useState, useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { EnergyAudit } from '@/entities/EnergyAudit';
@@ -56,23 +55,23 @@ export default function ProjectAnalysis() {
     
     if (isLoading) {
         return (
-          <div className="min-h-screen bg-gradient-to-br from-slate-50 to-green-50 p-6 space-y-8">
-            <Skeleton className="h-12 w-1/3" />
-            <Skeleton className="h-10 w-full" />
-            <Skeleton className="h-[600px] w-full" />
+          <div className="min-h-screen bg-slate-50 p-6 space-y-8">
+            <Skeleton className="h-12 w-1/3 bg-slate-200" />
+            <Skeleton className="h-10 w-full bg-slate-200" />
+            <Skeleton className="h-[600px] w-full bg-slate-200" />
           </div>
         );
     }
 
     if (error || !audit) {
         return (
-          <div className="min-h-screen bg-gradient-to-br from-slate-50 to-green-50 p-6 flex items-center justify-center">
-            <Card className="w-full max-w-md">
+          <div className="min-h-screen bg-slate-50 p-6 flex items-center justify-center">
+            <Card className="w-full max-w-md bg-white border border-slate-200">
               <CardContent className="p-8 text-center">
                 <AlertCircle className="w-16 h-16 text-red-500 mx-auto mb-4" />
-                <h2 className="text-xl font-semibold text-gray-900 mb-2">Error Loading Project</h2>
-                <p className="text-gray-600 mb-6">{error}</p>
-                <Button onClick={() => navigate(createPageUrl("Projects"))} className="bg-green-600 hover:bg-green-700">
+                <h2 className="text-xl font-semibold text-slate-900 mb-2">Error Loading Project</h2>
+                <p className="text-slate-600 mb-6">{error}</p>
+                <Button onClick={() => navigate(createPageUrl("Projects"))} className="bg-gradient-to-r from-green-500 to-emerald-600 hover:from-green-600 hover:to-emerald-700 text-white">
                   <ArrowLeft className="w-4 h-4 mr-2" />
                   Back to All Projects
                 </Button>
@@ -83,20 +82,21 @@ export default function ProjectAnalysis() {
     }
 
     return (
-      <div className="min-h-screen p-6">
+      <div className="min-h-screen bg-slate-50 p-6">
         <div className="max-w-7xl mx-auto space-y-8">
             <div className="flex items-center justify-between gap-4">
                 <div className="flex items-center gap-4">
-                    <Button variant="outline" size="icon" onClick={() => navigate(createPageUrl(`AuditDetails?id=${auditId}`))} className="text-white hover:bg-white/10 rounded-xl" style={{
-                      background: 'rgba(255, 255, 255, 0.1)',
-                      border: '1px solid rgba(255, 255, 255, 0.2)',
-                      backdropFilter: 'blur(10px)'
-                    }}>
+                    <Button 
+                      variant="outline" 
+                      size="icon" 
+                      onClick={() => navigate(createPageUrl(`AuditDetails?id=${auditId}`))} 
+                      className="border-2 border-slate-200 text-slate-900 hover:bg-slate-50"
+                    >
                         <ArrowLeft className="w-4 h-4" />
                     </Button>
                     <div>
-                        <h1 className="text-4xl font-bold text-white mb-2 drop-shadow-lg">Project Analysis Suite</h1>
-                        <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-white/80 drop-shadow">
+                        <h1 className="text-4xl font-bold text-slate-900 mb-2">Project Analysis Suite</h1>
+                        <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-slate-600">
                             <div className="flex items-center gap-2">
                                 <Building2 className="w-5 h-5" />
                                 <span>{audit.project_name} - {audit.building_name}</span>
@@ -112,17 +112,23 @@ export default function ProjectAnalysis() {
             </div>
 
             <Tabs defaultValue={defaultTab} className="w-full">
-                <TabsList className="grid w-full grid-cols-3 p-1 rounded-2xl backdrop-blur-xl" style={{
-                  background: 'rgba(255, 255, 255, 0.15)',
-                  border: '1px solid rgba(255, 255, 255, 0.18)'
-                }}>
-                    <TabsTrigger value="analysis" className="flex items-center gap-2 data-[state=active]:bg-white/20 data-[state=active]:text-white text-white/70 rounded-xl">
+                <TabsList className="grid w-full grid-cols-3 p-1 bg-white border border-slate-200 rounded-xl">
+                    <TabsTrigger 
+                      value="analysis" 
+                      className="flex items-center gap-2 data-[state=active]:bg-gradient-to-r data-[state=active]:from-green-500 data-[state=active]:to-emerald-600 data-[state=active]:text-white text-slate-700 rounded-lg"
+                    >
                         <BrainCircuit className="w-4 h-4" /> Analysis & Recommendations
                     </TabsTrigger>
-                    <TabsTrigger value="export" className="flex items-center gap-2 data-[state=active]:bg-white/20 data-[state=active]:text-white text-white/70 rounded-xl">
+                    <TabsTrigger 
+                      value="export" 
+                      className="flex items-center gap-2 data-[state=active]:bg-gradient-to-r data-[state=active]:from-green-500 data-[state=active]:to-emerald-600 data-[state=active]:text-white text-slate-700 rounded-lg"
+                    >
                         <FileCode className="w-4 h-4" /> EnergyPlus Export
                     </TabsTrigger>
-                    <TabsTrigger value="report" className="flex items-center gap-2 data-[state=active]:bg-white/20 data-[state=active]:text-white text-white/70 rounded-xl">
+                    <TabsTrigger 
+                      value="report" 
+                      className="flex items-center gap-2 data-[state=active]:bg-gradient-to-r data-[state=active]:from-green-500 data-[state=active]:to-emerald-600 data-[state=active]:text-white text-slate-700 rounded-lg"
+                    >
                         <FileText className="w-4 h-4" /> PDF Report Generator
                     </TabsTrigger>
                 </TabsList>

@@ -90,9 +90,9 @@ export default function AnalysisDashboard({ audit, onAuditUpdate }) {
 
   if (!audit) {
     return (
-      <Card>
+      <Card className="bg-white border border-slate-200">
         <CardContent className="p-6 text-center">
-          <p>No audit data available for analysis.</p>
+          <p className="text-slate-900">No audit data available for analysis.</p>
         </CardContent>
       </Card>
     );
@@ -111,17 +111,17 @@ export default function AnalysisDashboard({ audit, onAuditUpdate }) {
       {audit.advanced_analysis_results ? (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
           {audit.advanced_analysis_results.bin_analysis ? (
-            <Card className="shadow-lg bg-white/90 backdrop-blur-sm">
+            <Card className="shadow-lg bg-white border border-slate-200">
               <CardHeader>
-                <CardTitle className="flex items-center gap-2">
+                <CardTitle className="flex items-center gap-2 text-slate-900">
                   <Thermometer className="w-5 h-5 text-blue-600" />
                   Bin Method Energy Analysis
                 </CardTitle>
-                <p className="text-gray-600 text-sm">More accurate HVAC consumption based on hourly temperature data.</p>
+                <p className="text-slate-600 text-sm">More accurate HVAC consumption based on hourly temperature data.</p>
               </CardHeader>
               <CardContent>
                 <div className="grid grid-cols-2 gap-4 text-center">
-                  <div className="p-4 bg-blue-50 rounded-lg">
+                  <div className="p-4 bg-blue-50 rounded-lg border border-blue-200">
                     <p className="font-semibold text-blue-800">Heating Energy</p>
                     <p className="text-xl font-bold text-blue-600">
                       {formatNumber(audit.advanced_analysis_results.bin_analysis?.heating_kwh)} kWh
@@ -130,19 +130,19 @@ export default function AnalysisDashboard({ audit, onAuditUpdate }) {
                       {formatNumber(audit.advanced_analysis_results.bin_analysis?.heating_therms)} Therms
                     </p>
                   </div>
-                  <div className="p-4 bg-red-50 rounded-lg">
+                  <div className="p-4 bg-red-50 rounded-lg border border-red-200">
                     <p className="font-semibold text-red-800">Cooling Energy</p>
                     <p className="text-xl font-bold text-red-600">
                       {formatNumber(audit.advanced_analysis_results.bin_analysis?.cooling_kwh)} kWh
                     </p>
                   </div>
                 </div>
-                <div className="text-center mt-4 text-sm text-gray-500 flex items-center justify-center gap-2">
+                <div className="text-center mt-4 text-sm text-slate-600 flex items-center justify-center gap-2">
                   <span>Building Balance Point: {audit.advanced_analysis_results.bin_analysis?.balance_point_f ? `${audit.advanced_analysis_results.bin_analysis.balance_point_f}°F` : 'N/A'}</span>
                   <TooltipProvider>
                     <UiTooltip>
                       <TooltipTrigger asChild>
-                        <Info className="w-4 h-4 cursor-pointer text-gray-400 hover:text-gray-600" />
+                        <Info className="w-4 h-4 cursor-pointer text-slate-400 hover:text-slate-600" />
                       </TooltipTrigger>
                       <TooltipContent className="max-w-xs">
                         <p className="font-semibold mb-2">What is a Balance Point?</p>
@@ -160,23 +160,23 @@ export default function AnalysisDashboard({ audit, onAuditUpdate }) {
               </CardContent>
             </Card>
           ) : (
-            <Card className="flex items-center justify-center bg-gray-50/50 shadow-lg backdrop-blur-sm">
+            <Card className="flex items-center justify-center bg-slate-50 border border-slate-200 shadow-lg">
                 <CardContent className="text-center p-6">
-                  <Thermometer className="w-12 h-12 text-gray-300 mx-auto mb-4" />
-                  <h3 className="font-semibold text-gray-700">Bin Analysis Not Available</h3>
-                  <p className="text-sm text-gray-500">Requires floor area and basic envelope data in the audit.</p>
+                  <Thermometer className="w-12 h-12 text-slate-400 mx-auto mb-4" />
+                  <h3 className="font-semibold text-slate-900">Bin Analysis Not Available</h3>
+                  <p className="text-sm text-slate-600">Requires floor area and basic envelope data in the audit.</p>
                 </CardContent>
             </Card>
           )}
 
           {audit.advanced_analysis_results.interval_analysis ? (
-            <Card className="shadow-lg bg-white/90 backdrop-blur-sm">
+            <Card className="shadow-lg bg-white border border-slate-200">
               <CardHeader>
-                <CardTitle className="flex items-center gap-2">
+                <CardTitle className="flex items-center gap-2 text-slate-900">
                   <LineChart className="w-5 h-5 text-purple-600" />
                   Load Profile Analysis
                 </CardTitle>
-                <p className="text-gray-600 text-sm">Analysis of 15-minute interval data to identify demand patterns.</p>
+                <p className="text-slate-600 text-sm">Analysis of 15-minute interval data to identify demand patterns.</p>
               </CardHeader>
               <CardContent>
                 <ResponsiveContainer width="100%" height={200}>
@@ -189,11 +189,11 @@ export default function AnalysisDashboard({ audit, onAuditUpdate }) {
                   </BarChart>
                 </ResponsiveContainer>
                 <div className="grid grid-cols-2 gap-4 mt-4 text-center">
-                    <div className="p-2 bg-purple-50 rounded-lg">
+                    <div className="p-2 bg-purple-50 rounded-lg border border-purple-200">
                       <p className="text-sm font-semibold text-purple-800">Peak Demand</p>
                       <p className="text-lg font-bold text-purple-600">{formatNumber(audit.advanced_analysis_results.interval_analysis.peak_demand_kw)} kW</p>
                     </div>
-                    <div className="p-2 bg-indigo-50 rounded-lg">
+                    <div className="p-2 bg-indigo-50 rounded-lg border border-indigo-200">
                       <p className="text-sm font-semibold text-indigo-800">Load Factor</p>
                       <p className="text-lg font-bold text-indigo-600">{audit.advanced_analysis_results.interval_analysis.load_factor_percent ? `${formatPercent(audit.advanced_analysis_results.interval_analysis.load_factor_percent)}` : 'N/A'}</p>
                     </div>
@@ -201,24 +201,24 @@ export default function AnalysisDashboard({ audit, onAuditUpdate }) {
               </CardContent>
             </Card>
           ) : (
-             <Card className="flex items-center justify-center bg-gray-50/50 shadow-lg backdrop-blur-sm">
+             <Card className="flex items-center justify-center bg-slate-50 border border-slate-200 shadow-lg">
                 <CardContent className="text-center p-6">
-                  <LineChart className="w-12 h-12 text-gray-300 mx-auto mb-4" />
-                  <h3 className="font-semibold text-gray-700">No Interval Data</h3>
-                  <p className="text-sm text-gray-500">Upload 15-min data in the audit to enable load profile analysis.</p>
+                  <LineChart className="w-12 h-12 text-slate-400 mx-auto mb-4" />
+                  <h3 className="font-semibold text-slate-900">No Interval Data</h3>
+                  <p className="text-sm text-slate-600">Upload 15-min data in the audit to enable load profile analysis.</p>
                   {isAnalyzing && (
-                      <p className="text-sm text-gray-500 mt-2">Analysis in progress...</p>
+                      <p className="text-sm text-slate-600 mt-2">Analysis in progress...</p>
                   )}
                 </CardContent>
              </Card>
           )}
         </div>
       ) : (isAnalyzing && (
-        <Card>
+        <Card className="bg-white border border-slate-200">
             <CardContent className="p-6 text-center">
                 <div className="flex items-center justify-center gap-3">
                     <Loader2 className="w-6 h-6 animate-spin text-blue-600"/>
-                    <p className="text-lg font-medium text-gray-700">Running advanced analysis...</p>
+                    <p className="text-lg font-medium text-slate-900">Running advanced analysis...</p>
                 </div>
             </CardContent>
         </Card>
@@ -230,17 +230,17 @@ export default function AnalysisDashboard({ audit, onAuditUpdate }) {
       )}
 
       {/* ECMs Section */}
-      <Card className="shadow-lg bg-white/90 backdrop-blur-sm">
+      <Card className="shadow-lg bg-white border border-slate-200">
         <CardHeader>
           <div className="flex justify-between items-center">
             <div>
-              <CardTitle className="flex items-center gap-2">
+              <CardTitle className="flex items-center gap-2 text-slate-900">
                 <TrendingUp className="w-5 h-5 text-orange-600" />
                 Energy Conservation Measures (ECMs)
               </CardTitle>
-              <p className="text-gray-600">Detailed implementation recommendations with financial analysis</p>
+              <p className="text-slate-600">Detailed implementation recommendations with financial analysis</p>
               {!audit.energy_data?.interval_data_file_uri && (
-                  <p className="text-xs text-gray-500 mt-1">
+                  <p className="text-xs text-slate-500 mt-1">
                     Upload interval data for complete analysis (e.g., Load Profile, Bin Analysis)
                   </p>
                 )}
@@ -248,7 +248,7 @@ export default function AnalysisDashboard({ audit, onAuditUpdate }) {
             <Button
               onClick={handleRunAnalysis}
               disabled={isAnalyzing}
-              className="bg-blue-600 hover:bg-blue-700"
+              className="bg-gradient-to-r from-blue-500 to-blue-600 hover:from-blue-600 hover:to-blue-700 text-white"
             >
               <BrainCircuit className={`w-4 h-4 mr-2 ${isAnalyzing ? 'animate-spin' : ''}`} />
               {isAnalyzing ? 'Analyzing...' : 'Run Advanced Analysis'}
@@ -258,9 +258,9 @@ export default function AnalysisDashboard({ audit, onAuditUpdate }) {
         <CardContent>
           {recommendations.length > 0 && (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
-              <Card>
+              <Card className="bg-white border border-slate-200">
                 <CardHeader className="pb-2">
-                  <CardTitle className="text-sm font-medium flex items-center gap-2 text-gray-600">
+                  <CardTitle className="text-sm font-medium flex items-center gap-2 text-slate-600">
                     <DollarSign className="w-4 h-4" /> Total Annual Savings
                   </CardTitle>
                 </CardHeader>
@@ -268,9 +268,9 @@ export default function AnalysisDashboard({ audit, onAuditUpdate }) {
                   <p className="text-3xl font-bold text-green-600">{formatCurrency(summaryStats.totalSavings)}</p>
                 </CardContent>
               </Card>
-              <Card>
+              <Card className="bg-white border border-slate-200">
                 <CardHeader className="pb-2">
-                  <CardTitle className="text-sm font-medium flex items-center gap-2 text-gray-600">
+                  <CardTitle className="text-sm font-medium flex items-center gap-2 text-slate-600">
                     <Leaf className="w-4 h-4" /> CO₂ Reduction (Tons/yr)
                   </CardTitle>
                 </CardHeader>
@@ -278,9 +278,9 @@ export default function AnalysisDashboard({ audit, onAuditUpdate }) {
                   <p className="text-3xl font-bold text-emerald-600">{formatNumber(summaryStats.totalCO2.toFixed(1))}</p>
                 </CardContent>
               </Card>
-              <Card>
+              <Card className="bg-white border border-slate-200">
                 <CardHeader className="pb-2">
-                  <CardTitle className="text-sm font-medium flex items-center gap-2 text-gray-600">
+                  <CardTitle className="text-sm font-medium flex items-center gap-2 text-slate-600">
                     <TrendingUp className="w-4 h-4" /> Implementation Cost
                   </CardTitle>
                 </CardHeader>
@@ -288,9 +288,9 @@ export default function AnalysisDashboard({ audit, onAuditUpdate }) {
                   <p className="text-3xl font-bold text-orange-600">{formatCurrency(summaryStats.totalCost)}</p>
                 </CardContent>
               </Card>
-              <Card>
+              <Card className="bg-white border border-slate-200">
                 <CardHeader className="pb-2">
-                  <CardTitle className="text-sm font-medium flex items-center gap-2 text-gray-600">
+                  <CardTitle className="text-sm font-medium flex items-center gap-2 text-slate-600">
                     <Clock className="w-4 h-4" /> Portfolio Payback
                   </CardTitle>
                 </CardHeader>
@@ -304,13 +304,13 @@ export default function AnalysisDashboard({ audit, onAuditUpdate }) {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Recommendation</TableHead>
-                <TableHead>Category</TableHead>
-                <TableHead>Priority</TableHead>
-                <TableHead className="text-right">Annual Savings</TableHead>
-                <TableHead className="text-right">Cost</TableHead>
-                <TableHead className="text-right">Payback (yrs)</TableHead>
-                <TableHead className="text-right">NPV</TableHead>
+                <TableHead className="text-slate-900">Recommendation</TableHead>
+                <TableHead className="text-slate-900">Category</TableHead>
+                <TableHead className="text-slate-900">Priority</TableHead>
+                <TableHead className="text-right text-slate-900">Annual Savings</TableHead>
+                <TableHead className="text-right text-slate-900">Cost</TableHead>
+                <TableHead className="text-right text-slate-900">Payback (yrs)</TableHead>
+                <TableHead className="text-right text-slate-900">NPV</TableHead>
                 <TableHead className="text-right font-semibold text-blue-600">IRR</TableHead>
               </TableRow>
             </TableHeader>
@@ -319,9 +319,9 @@ export default function AnalysisDashboard({ audit, onAuditUpdate }) {
                 <TableRow>
                   <TableCell colSpan="8" className="text-center h-24">
                     <div className="flex flex-col items-center justify-center space-y-2">
-                      <Lightbulb className="w-8 h-8 text-gray-300" />
-                      <p className="text-gray-500">No recommendations have been generated yet.</p>
-                      <p className="text-sm text-gray-400">Click "Run Advanced Analysis" to generate ECMs.</p>
+                      <Lightbulb className="w-8 h-8 text-slate-400" />
+                      <p className="text-slate-600">No recommendations have been generated yet.</p>
+                      <p className="text-sm text-slate-500">Click "Run Advanced Analysis" to generate ECMs.</p>
                     </div>
                   </TableCell>
                 </TableRow>
@@ -329,8 +329,8 @@ export default function AnalysisDashboard({ audit, onAuditUpdate }) {
                 recommendations.map((rec, index) => (
                   <TableRow key={index}>
                     <TableCell className="font-medium">
-                      <p className="font-semibold text-gray-800">{rec.title}</p>
-                      <p className="text-sm text-gray-500">{rec.description}</p>
+                      <p className="font-semibold text-slate-900">{rec.title}</p>
+                      <p className="text-sm text-slate-600">{rec.description}</p>
                       {rec.specificModel && (
                         <p className="text-xs text-blue-600 font-mono mt-1">
                           Model: {rec.specificModel}
@@ -338,25 +338,25 @@ export default function AnalysisDashboard({ audit, onAuditUpdate }) {
                       )}
                     </TableCell>
                     <TableCell>
-                      <Badge variant="outline" className="flex items-center gap-1">
+                      <Badge variant="outline" className="flex items-center gap-1 border-slate-300 text-slate-900">
                         {categoryIcons[rec.category]} {rec.category}
                       </Badge>
                     </TableCell>
                     <TableCell>
-                      <Badge className={`${priorityColors[rec.priority]}`}>
+                      <Badge className={`${priorityColors[rec.priority]} border`}>
                         {rec.priority}
                       </Badge>
                     </TableCell>
                     <TableCell className="text-right font-semibold text-green-600">
                       {formatCurrency(rec.estimated_savings)}
                     </TableCell>
-                    <TableCell className="text-right">
+                    <TableCell className="text-right text-slate-900">
                       {formatCurrency(rec.implementation_cost)}
                     </TableCell>
-                    <TableCell className="text-right">
+                    <TableCell className="text-right text-slate-900">
                       {rec.simple_payback_years?.toFixed(1)}
                     </TableCell>
-                     <TableCell className="text-right">
+                     <TableCell className="text-right text-slate-900">
                       {formatCurrency(rec.npv)}
                     </TableCell>
                      <TableCell className="text-right font-semibold text-blue-600">

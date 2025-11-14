@@ -76,21 +76,16 @@ export default function Projects() {
   };
 
   return (
-    <div className="min-h-screen p-6">
+    <div className="min-h-screen bg-slate-50 p-6">
       <div className="max-w-7xl mx-auto space-y-8">
         {/* Header */}
         <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-6">
           <div>
-            <h1 className="text-4xl font-bold text-white mb-2 drop-shadow-lg">Energy Audit Projects</h1>
-            <p className="text-lg text-white/80 drop-shadow">Manage and track all your building assessments</p>
+            <h1 className="text-4xl font-bold text-slate-900 mb-2">Energy Audit Projects</h1>
+            <p className="text-lg text-slate-600">Manage and track all your building assessments</p>
           </div>
           <Link to={createPageUrl("NewAudit")}>
-            <Button className="shadow-xl hover:shadow-2xl transition-all duration-300 hover:scale-105 rounded-2xl px-6 py-3" style={{
-              background: 'linear-gradient(135deg, rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0.7))',
-              color: '#667eea',
-              border: '1px solid rgba(255, 255, 255, 0.3)',
-              backdropFilter: 'blur(10px)'
-            }}>
+            <Button className="bg-gradient-to-r from-green-500 to-emerald-600 hover:from-green-600 hover:to-emerald-700 text-white shadow-lg px-6 py-3">
               <Plus className="w-5 h-5 mr-2" />
               New Energy Audit
             </Button>
@@ -101,16 +96,12 @@ export default function Projects() {
         <div className="flex flex-col lg:flex-row gap-4">
           <div className="flex-1">
             <div className="relative">
-              <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-white/60 w-4 h-4" />
+              <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-slate-400 w-4 h-4" />
               <Input
                 placeholder="Search projects by name, building, or client..."
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                className="pl-10 rounded-xl text-white placeholder:text-white/50 border-0" style={{
-                  background: 'rgba(255, 255, 255, 0.15)',
-                  backdropFilter: 'blur(10px)',
-                  border: '1px solid rgba(255, 255, 255, 0.18)'
-                }}
+                className="pl-10 bg-white border-slate-300 text-slate-900 placeholder:text-slate-400"
               />
             </div>
           </div>
@@ -122,7 +113,7 @@ export default function Projects() {
 
         {/* Results Summary */}
         <div className="flex items-center justify-between">
-          <p className="text-white/80 drop-shadow">
+          <p className="text-slate-600">
             Showing {filteredAudits.length} of {audits.length} projects
           </p>
         </div>

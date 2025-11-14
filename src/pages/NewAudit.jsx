@@ -56,132 +56,132 @@ const steps = [
     title: 'Project Information',
     icon: FileText,
     description: 'Basic project details and audit scope',
-    component: BasicInfoStep,
     tips: [
       'Use descriptive project names for easy identification',
       'Include client information for professional reports',
       'Set audit date to track project timeline'
-    ]
+    ],
+    component: BasicInfoStep,
   },
   {
     key: 'building_details',
     title: 'Building Details',
     icon: Building2,
     description: 'Physical characteristics and location',
-    component: BuildingDetailsStep,
     tips: [
       'Accurate floor area is critical for per-square-foot calculations',
       'City/state enables automatic utility rate lookup',
       'Building age affects equipment recommendations'
-    ]
+    ],
+    component: BuildingDetailsStep,
   },
   {
     key: 'energy_data',
     title: 'Energy Usage',
     icon: Zap,
     description: 'Utility bills and consumption data',
-    component: EnergyDataStep,
     tips: [
       'Upload utility bills for automatic data extraction',
       'Monthly data provides better analysis than annual totals',
       'Use the "Fetch Rates" button for local utility pricing'
-    ]
+    ],
+    component: EnergyDataStep,
   },
   {
     key: 'hvac_systems',
     title: 'HVAC Systems',
     icon: Thermometer,
     description: 'Heating, ventilation, and cooling equipment',
-    component: HVACSystemsStep,
     tips: [
       'Include all heating and cooling equipment',
       'Equipment age determines replacement recommendations',
       'Take photos of nameplates for accurate model information'
-    ]
+    ],
+    component: HVACSystemsStep,
   },
   {
     key: 'lighting_systems',
     title: 'Lighting Systems',
     icon: Lightbulb,
     description: 'Light fixtures and controls throughout the building',
-    component: LightingSystemsStep,
     tips: [
       'Group similar fixtures to speed data entry',
       'Include operating hours for accurate savings calculations',
       'Document existing controls (switches, sensors, dimmers)'
-    ]
+    ],
+    component: LightingSystemsStep,
   },
   {
     key: 'building_envelope',
     title: 'Building Envelope',
     icon: Layers,
     description: 'Insulation, windows, doors, and air sealing',
-    component: BuildingEnvelopeStep,
     tips: [
       'Check insulation R-values in attics and walls',
       'Note window types and conditions',
       'Look for air leaks around doors and windows'
-    ]
+    ],
+    component: BuildingEnvelopeStep,
   },
   {
     key: 'equipment_appliances',
     title: 'Equipment & Appliances',
     icon: Settings,
     description: 'Other energy-consuming equipment',
-    component: EquipmentAppliancesStep,
     tips: [
       'Include major plug loads and process equipment',
       'Look for ENERGY STAR labels',
       'Note equipment that runs 24/7'
-    ]
+    ],
+    component: EquipmentAppliancesStep,
   },
   {
     key: 'code_compliance',
     title: 'Code Compliance',
     icon: FileCheck,
     description: 'Applicable building energy codes',
-    component: BuildingCodeComplianceStep,
     tips: [
       'Select all codes that apply to your jurisdiction',
       'Include local amendments and requirements',
       'Code compliance analysis helps prioritize ECMs'
-    ]
+    ],
+    component: BuildingCodeComplianceStep,
   },
   {
     key: 'solar_potential',
     title: 'Solar Analysis',
     icon: Sun,
     description: 'Renewable energy potential assessment',
-    component: SolarCalculator,
     tips: [
       'Consider roof condition and shading',
       'Check local solar incentives and net metering policies',
       'Evaluate both rooftop and ground-mount options'
-    ]
+    ],
+    component: SolarCalculator,
   },
   {
     key: 'financial_assumptions',
     title: 'Financial Parameters',
     icon: DollarSign,
     description: 'Economic analysis assumptions',
-    component: FinancialAssumptionsStep,
     tips: [
       'Use organization\'s standard discount rate',
       'Consider energy price escalation trends',
       'Match analysis period to decision-making timeframe'
-    ]
+    ],
+    component: FinancialAssumptionsStep,
   },
   {
     key: 'review',
     title: 'Review & Submit',
     icon: CheckCircle,
     description: 'Final review of all audit information',
-    component: ReviewStep,
     tips: [
       'Review all sections for completeness',
       'Verify critical data like floor area and energy usage',
       'Add final notes or observations'
-    ]
+    ],
+    component: ReviewStep,
   }
 ];
 
@@ -585,11 +585,11 @@ export default function NewAudit() {
   // The `isLoading` conditional render block is now using `isSubmitting`
   if (isSubmitting && (isEditMode || isDuplicating)) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-slate-50 to-green-50 p-6">
+      <div className="min-h-screen bg-slate-50 p-6">
         <div className="max-w-6xl mx-auto">
           <div className="animate-pulse space-y-6">
-            <div className="h-8 bg-gray-200 rounded w-1/3"></div>
-            <div className="h-64 bg-gray-200 rounded"></div>
+            <div className="h-8 bg-slate-200 rounded w-1/3"></div>
+            <div className="h-64 bg-slate-200 rounded"></div>
           </div>
         </div>
       </div>
@@ -597,7 +597,7 @@ export default function NewAudit() {
   }
 
   return (
-    <div className="min-h-screen p-6">
+    <div className="min-h-screen bg-slate-50 p-6">
       <div className="max-w-7xl mx-auto">
         {/* Enhanced Header */}
         <div className="mb-8">
@@ -606,37 +606,27 @@ export default function NewAudit() {
               <Button
                 variant="outline"
                 onClick={() => navigate(createPageUrl(isEditMode ? `AuditDetails?id=${editingId}` : "Dashboard"))}
-                className="mb-4 text-white hover:bg-white/10 rounded-xl" style={{
-                  background: 'rgba(255, 255, 255, 0.1)',
-                  border: '1px solid rgba(255, 255, 255, 0.2)',
-                  backdropFilter: 'blur(10px)'
-                }}
+                className="mb-4 border-2 border-slate-200 text-slate-900 hover:bg-slate-50"
               >
                 <ArrowLeft className="w-4 h-4 mr-2" /> Back
               </Button>
-              <h1 className="text-4xl font-bold text-white drop-shadow-lg">
+              <h1 className="text-4xl font-bold text-slate-900">
                 {isEditMode ? 'Edit Energy Audit' : (isDuplicating ? 'Duplicate Energy Audit' : 'Create New Energy Audit')}
               </h1>
-              <p className="text-white/80 mt-2 drop-shadow">
+              <p className="text-slate-600 mt-2">
                 {steps[currentStep]?.title} - {steps[currentStep]?.description}
               </p>
             </div>
             <div className="text-right">
-              <p className="text-sm text-white/70">Step {currentStep + 1} of {steps.length}</p>
+              <p className="text-sm text-slate-600">Step {currentStep + 1} of {steps.length}</p>
               <div className="flex items-center gap-2 mt-1">
-                <div className="w-32 rounded-full h-2" style={{
-                  background: 'rgba(255, 255, 255, 0.2)',
-                  backdropFilter: 'blur(5px)'
-                }}>
+                <div className="w-32 rounded-full h-2 bg-slate-200">
                   <div
-                    className="h-2 rounded-full transition-all duration-300"
-                    style={{ 
-                      width: `${((currentStep + 1) / steps.length) * 100}%`,
-                      background: 'linear-gradient(135deg, rgba(34, 197, 94, 0.8), rgba(16, 185, 129, 0.8))'
-                    }}
+                    className="h-2 rounded-full transition-all duration-300 bg-gradient-to-r from-green-500 to-emerald-600"
+                    style={{ width: `${((currentStep + 1) / steps.length) * 100}%` }}
                   />
                 </div>
-                <span className="text-sm font-medium text-white drop-shadow">
+                <span className="text-sm font-medium text-slate-900">
                   {Math.round(((currentStep + 1) / steps.length) * 100)}%
                 </span>
               </div>
@@ -660,27 +650,21 @@ export default function NewAudit() {
           {/* Main Content */}
           <div className="lg:col-span-3 space-y-6">
             {/* Step Content */}
-            <Card className="shadow-xl border-0 rounded-2xl backdrop-blur-xl" style={{
-              background: 'linear-gradient(135deg, rgba(255, 255, 255, 0.15), rgba(255, 255, 255, 0.05))',
-              border: '1px solid rgba(255, 255, 255, 0.18)'
-            }}>
-              <CardHeader className="border-b border-white/10 pb-6">
+            <Card className="shadow-lg border border-slate-200 bg-white">
+              <CardHeader className="border-b border-slate-100 pb-6">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-3">
-                    <div className="w-8 h-8 rounded-full flex items-center justify-center" style={{
-                      background: 'linear-gradient(135deg, rgba(34, 197, 94, 0.6), rgba(16, 185, 129, 0.6))',
-                      backdropFilter: 'blur(10px)'
-                    }}>
-                      <span className="text-white font-bold text-sm">{currentStep + 1}</span>
+                    <div className="w-8 h-8 rounded-full flex items-center justify-center bg-gradient-to-br from-green-500 to-emerald-600 text-white font-bold text-sm">
+                      {currentStep + 1}
                     </div>
                     <div>
-                      <CardTitle className="text-2xl text-white drop-shadow">
+                      <CardTitle className="text-2xl text-slate-900">
                         {steps[currentStep]?.title}
                       </CardTitle>
-                      <p className="text-white/70">{steps[currentStep]?.description}</p>
+                      <p className="text-slate-600">{steps[currentStep]?.description}</p>
                     </div>
                   </div>
-                  
+
                   {isEditMode && (
                     <div className="flex items-center gap-2">
                       <Button
@@ -688,11 +672,7 @@ export default function NewAudit() {
                         size="sm"
                         onClick={() => setCurrentStep(Math.max(0, currentStep - 1))}
                         disabled={currentStep === 0}
-                        className="text-xs text-white hover:bg-white/10 rounded-lg" style={{
-                          background: 'rgba(255, 255, 255, 0.1)',
-                          border: '1px solid rgba(255, 255, 255, 0.2)',
-                          backdropFilter: 'blur(10px)'
-                        }}
+                        className="text-xs border-2 border-slate-200 text-slate-900 hover:bg-slate-50"
                       >
                         ← Previous
                       </Button>
@@ -701,11 +681,7 @@ export default function NewAudit() {
                         size="sm"
                         onClick={() => setCurrentStep(Math.min(steps.length - 1, currentStep + 1))}
                         disabled={currentStep === steps.length - 1}
-                        className="text-xs text-white hover:bg-white/10 rounded-lg" style={{
-                          background: 'rgba(255, 255, 255, 0.1)',
-                          border: '1px solid rgba(255, 255, 255, 0.2)',
-                          backdropFilter: 'blur(10px)'
-                        }}
+                        className="text-xs border-2 border-slate-200 text-slate-900 hover:bg-slate-50"
                       >
                         Next →
                       </Button>
@@ -737,21 +713,14 @@ export default function NewAudit() {
             )}
 
             {/* Navigation */}
-            <Card className="border-0 rounded-2xl shadow-lg backdrop-blur-xl" style={{
-              background: 'linear-gradient(135deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.05))',
-              border: '1px solid rgba(255, 255, 255, 0.18)'
-            }}>
+            <Card className="border border-slate-200 shadow-lg bg-white">
               <CardContent className="p-6">
                 <div className="flex justify-between items-center">
                   <Button
                     variant="outline"
                     onClick={goToPreviousStep}
                     disabled={currentStep === 0 || isSubmitting}
-                    className="px-6 text-white hover:bg-white/10 rounded-xl" style={{
-                      background: 'rgba(255, 255, 255, 0.1)',
-                      border: '1px solid rgba(255, 255, 255, 0.2)',
-                      backdropFilter: 'blur(10px)'
-                    }}
+                    className="px-6 border-2 border-slate-200 text-slate-900 hover:bg-slate-50"
                   >
                     <ArrowLeft className="w-4 h-4 mr-2" />
                     Previous
@@ -764,7 +733,7 @@ export default function NewAudit() {
                           variant="ghost"
                           size="sm"
                           onClick={() => setCurrentStep(steps.length - 1)}
-                          className="text-blue-200 hover:text-blue-100 hover:bg-white/10"
+                          className="text-blue-600 hover:text-blue-700 hover:bg-blue-50"
                         >
                           Skip to Review
                         </Button>
@@ -772,7 +741,7 @@ export default function NewAudit() {
                     )}
 
                     {validationErrors[steps[currentStep]?.key]?.length > 0 && (
-                      <div className="flex items-center gap-2 text-orange-300">
+                      <div className="flex items-center gap-2 text-orange-600">
                         <AlertCircle className="w-4 h-4" />
                         <span className="text-sm">
                           {validationErrors[steps[currentStep]?.key]?.length} issue(s) to resolve
@@ -784,11 +753,7 @@ export default function NewAudit() {
                       <Button
                         onClick={handleSubmit}
                         disabled={isSubmitting}
-                        className="px-6 rounded-xl shadow-xl hover:shadow-2xl transition-all duration-300 hover:scale-105" style={{
-                          background: 'linear-gradient(135deg, rgba(34, 197, 94, 0.9), rgba(16, 185, 129, 0.9))',
-                          border: '1px solid rgba(255, 255, 255, 0.3)',
-                          color: 'white'
-                        }}
+                        className="px-6 bg-gradient-to-r from-green-500 to-emerald-600 hover:from-green-600 hover:to-emerald-700 text-white shadow-lg"
                       >
                         {isSubmitting ? (
                           <>
@@ -806,11 +771,7 @@ export default function NewAudit() {
                       <Button
                         onClick={goToNextStep}
                         disabled={isSubmitting}
-                        className="px-6 rounded-xl shadow-xl hover:shadow-2xl transition-all duration-300 hover:scale-105" style={{
-                          background: 'linear-gradient(135deg, rgba(59, 130, 246, 0.9), rgba(37, 99, 235, 0.9))',
-                          border: '1px solid rgba(255, 255, 255, 0.3)',
-                          color: 'white'
-                        }}
+                        className="px-6 bg-gradient-to-r from-blue-500 to-blue-600 hover:from-blue-600 hover:to-blue-700 text-white shadow-lg"
                       >
                         Next
                         <ArrowRight className="w-4 h-4 ml-2" />

@@ -1,3 +1,4 @@
+
 import React, { useState, useEffect, useCallback } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -312,35 +313,35 @@ export default function SolarCalculator({ data, updateData }) {
   return (
     <div className="space-y-6">
       {/* Configuration */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
+      <Card className="bg-white border border-slate-200 shadow-lg">
+        <CardHeader className="border-b border-slate-100">
+          <CardTitle className="flex items-center gap-2 text-slate-900">
             <Sun className="w-6 h-6 text-yellow-500" />
             Solar PV System Configuration
           </CardTitle>
         </CardHeader>
-        <CardContent className="space-y-6">
+        <CardContent className="space-y-6 pt-6">
           <div className="space-y-2">
-            <Label>Electricity Usage to Offset ({electricityOffset}%)</Label>
+            <Label className="text-slate-900 font-semibold">Electricity Usage to Offset ({electricityOffset}%)</Label>
             <Slider
               value={[electricityOffset]}
               onValueChange={(value) => setElectricityOffset(value[0])}
               max={100}
               step={5}
             />
-            <p className="text-sm text-gray-600">
+            <p className="text-sm text-slate-600">
               Offsetting {((parseFloat(data?.energy_data?.annual_electricity_kwh) || 0) * (electricityOffset/100)).toLocaleString()} kWh / year
             </p>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="space-y-2">
-              <Label>Panel Tracking System</Label>
+              <Label className="text-slate-900 font-semibold">Panel Tracking System</Label>
               <Select
                 value={data?.solar_potential?.tracking_type || 'fixed'}
                 onValueChange={(value) => updateSolarData('tracking_type', value)}
               >
-                <SelectTrigger className="bg-white">
+                <SelectTrigger className="bg-white border-slate-300 text-slate-900">
                   <SelectValue placeholder="Select tracking type" />
                 </SelectTrigger>
                 <SelectContent>
@@ -352,26 +353,27 @@ export default function SolarCalculator({ data, updateData }) {
             </div>
 
             <div className="space-y-2">
-              <Label>System Cost ($/Watt)</Label>
+              <Label className="text-slate-900 font-semibold">System Cost ($/Watt)</Label>
               <Input
                 type="number"
                 value={currentSystemCostPerWatt}
                 readOnly
-                className="bg-gray-100 font-semibold"
+                className="bg-slate-100 border-slate-300 text-slate-900 font-semibold"
               />
-              <p className="text-xs text-gray-500">Cost varies by system size (economies of scale).</p>
+              <p className="text-xs text-slate-500">Cost varies by system size (economies of scale).</p>
             </div>
           </div>
 
-          <div className="space-y-4 border-t pt-4">
+          <div className="space-y-4 border-t border-slate-200 pt-4">
             <div className="flex items-center justify-between">
-              <Label>Data Source</Label>
+              <Label className="text-slate-900 font-semibold">Data Source</Label>
               <div className="flex gap-2">
                 <Button
                   variant={useNRELData ? "default" : "outline"}
                   size="sm"
                   onClick={() => setUseNRELData(true)}
                   disabled={isCalculating}
+                  className={useNRELData ? "bg-gradient-to-r from-blue-500 to-blue-600 text-white" : "border-2 border-slate-200 text-slate-900"}
                 >
                   {isCalculating && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
                   NREL PVWatts (Accurate)
@@ -380,13 +382,14 @@ export default function SolarCalculator({ data, updateData }) {
                   variant={!useNRELData ? "default" : "outline"}
                   size="sm"
                   onClick={() => setUseNRELData(false)}
+                  className={!useNRELData ? "bg-gradient-to-r from-blue-500 to-blue-600 text-white" : "border-2 border-slate-200 text-slate-900"}
                 >
                   Simple Calculation
                 </Button>
               </div>
             </div>
 
-            <div className="flex items-center gap-2 text-sm text-gray-600">
+            <div className="flex items-center gap-2 text-sm text-slate-600">
               <MapPin className="w-4 h-4" />
               <span>
                 Location: {data?.location?.city || 'Unknown'} 
@@ -401,7 +404,7 @@ export default function SolarCalculator({ data, updateData }) {
                   checked={useManualLocation}
                   onChange={(e) => setUseManualLocation(e.target.checked)}
                 />
-                <Label className="text-sm">Override location coordinates</Label>
+                <Label className="text-sm text-slate-900">Override location coordinates</Label>
               </div>
               
               {useManualLocation && (
@@ -412,7 +415,7 @@ export default function SolarCalculator({ data, updateData }) {
                     placeholder="Latitude"
                     value={manualLat}
                     onChange={(e) => setManualLat(e.target.value)}
-                    className="bg-white text-sm"
+                    className="bg-white border-slate-300 text-slate-900 text-sm"
                   />
                   <Input
                     type="number"
@@ -420,7 +423,7 @@ export default function SolarCalculator({ data, updateData }) {
                     placeholder="Longitude"
                     value={manualLon}
                     onChange={(e) => setManualLon(e.target.value)}
-                    className="bg-white text-sm"
+                    className="bg-white border-slate-300 text-slate-900 text-sm"
                   />
                 </div>
               )}
@@ -441,8 +444,8 @@ export default function SolarCalculator({ data, updateData }) {
       </Card>
 
       {/* Results */}
-      <Card className="bg-green-50 border-green-200">
-        <CardHeader>
+      <Card className="bg-green-50 border border-green-200 shadow-lg">
+        <CardHeader className="border-b border-green-200">
           <CardTitle className="flex items-center gap-2 text-green-800">
             <Zap className="w-5 h-5" />
             System Sizing & Production
@@ -451,46 +454,46 @@ export default function SolarCalculator({ data, updateData }) {
             </span>
           </CardTitle>
         </CardHeader>
-        <CardContent className="grid grid-cols-1 md:grid-cols-4 gap-6">
-          <div className="text-center p-4 bg-white rounded-lg">
-            <p className="text-sm text-gray-600">System Size</p>
+        <CardContent className="grid grid-cols-1 md:grid-cols-4 gap-6 pt-6">
+          <div className="text-center p-4 bg-white border border-green-200 rounded-lg">
+            <p className="text-sm text-slate-600">System Size</p>
             <p className="text-2xl font-bold text-green-600">{system_size_kw.toLocaleString()} kW</p>
           </div>
-          <div className="text-center p-4 bg-white rounded-lg">
-            <p className="text-sm text-gray-600">Required Area</p>
+          <div className="text-center p-4 bg-white border border-green-200 rounded-lg">
+            <p className="text-sm text-slate-600">Required Area</p>
             <p className="text-2xl font-bold text-green-600">{panel_area_sqft.toLocaleString()} sq ft</p>
           </div>
-          <div className="text-center p-4 bg-white rounded-lg">
-            <p className="text-sm text-gray-600">Annual Production</p>
+          <div className="text-center p-4 bg-white border border-green-200 rounded-lg">
+            <p className="text-sm text-slate-600">Annual Production</p>
             <p className="text-2xl font-bold text-green-600">{annual_production_kwh.toLocaleString()} kWh</p>
           </div>
           {capacity_factor_percent > 0 && (
-            <div className="text-center p-4 bg-white rounded-lg">
-              <p className="text-sm text-gray-600">Capacity Factor</p>
+            <div className="text-center p-4 bg-white border border-green-200 rounded-lg">
+              <p className="text-sm text-slate-600">Capacity Factor</p>
               <p className="text-2xl font-bold text-green-600">{capacity_factor_percent}%</p>
             </div>
           )}
         </CardContent>
       </Card>
       
-      <Card className="bg-blue-50 border-blue-200">
-        <CardHeader>
+      <Card className="bg-blue-50 border border-blue-200 shadow-lg">
+        <CardHeader className="border-b border-blue-200">
           <CardTitle className="flex items-center gap-2 text-blue-800">
             <DollarSign className="w-5 h-5" />
             Financial Analysis (25-Year Lifespan)
           </CardTitle>
         </CardHeader>
-        <CardContent className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          <div className="text-center p-4 bg-white rounded-lg">
-            <p className="text-sm text-gray-600">Estimated Cost</p>
+        <CardContent className="grid grid-cols-1 md:grid-cols-3 gap-6 pt-6">
+          <div className="text-center p-4 bg-white border border-blue-200 rounded-lg">
+            <p className="text-sm text-slate-600">Estimated Cost</p>
             <p className="text-2xl font-bold text-blue-600">${estimated_cost.toLocaleString()}</p>
           </div>
-          <div className="text-center p-4 bg-white rounded-lg">
-            <p className="text-sm text-gray-600">Payback Period</p>
+          <div className="text-center p-4 bg-white border border-blue-200 rounded-lg">
+            <p className="text-sm text-slate-600">Payback Period</p>
             <p className="text-2xl font-bold text-blue-600">{payback_period_years.toLocaleString()} years</p>
           </div>
-          <div className="text-center p-4 bg-white rounded-lg">
-            <p className="text-sm text-gray-600">Lifetime Savings</p>
+          <div className="text-center p-4 bg-white border border-blue-200 rounded-lg">
+            <p className="text-sm text-slate-600">Lifetime Savings</p>
             <p className="text-2xl font-bold text-blue-600">${lifetime_savings.toLocaleString()}</p>
           </div>
         </CardContent>
@@ -498,30 +501,30 @@ export default function SolarCalculator({ data, updateData }) {
 
       {/* Additional NREL Data Display */}
       {pvwattsData && useNRELData && (
-        <Card className="bg-yellow-50 border-yellow-200">
-          <CardHeader>
+        <Card className="bg-yellow-50 border border-yellow-200 shadow-lg">
+          <CardHeader className="border-b border-yellow-200">
             <CardTitle className="flex items-center gap-2 text-yellow-800">
               <Settings className="w-5 h-5" />
               NREL PVWatts Detailed Results
             </CardTitle>
           </CardHeader>
-          <CardContent>
+          <CardContent className="pt-6">
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
               <div>
-                <p className="text-gray-600">Annual POA Irradiance</p>
-                <p className="font-semibold">{pvwattsData.pvwatts_data.annual_poa_irradiance?.toFixed(0)} kWh/m²</p>
+                <p className="text-slate-600">Annual POA Irradiance</p>
+                <p className="font-semibold text-slate-900">{pvwattsData.pvwatts_data.annual_poa_irradiance?.toFixed(0)} kWh/m²</p>
               </div>
               <div>
-                <p className="text-gray-600">Solar Radiation</p>
-                <p className="font-semibold">{pvwattsData.pvwatts_data.solrad_annual?.toFixed(1)} kWh/m²/day</p>
+                <p className="text-slate-600">Solar Radiation</p>
+                <p className="font-semibold text-slate-900">{pvwattsData.pvwatts_data.solrad_annual?.toFixed(1)} kWh/m²/day</p>
               </div>
               <div>
-                <p className="text-gray-600">Location</p>
-                <p className="font-semibold">{pvwattsData.inputs_used.latitude.toFixed(2)}°, {pvwattsData.inputs_used.longitude.toFixed(2)}°</p>
+                <p className="text-slate-600">Location</p>
+                <p className="font-semibold text-slate-900">{pvwattsData.inputs_used.latitude.toFixed(2)}°, {pvwattsData.inputs_used.longitude.toFixed(2)}°</p>
               </div>
               <div>
-                <p className="text-gray-600">System Losses</p>
-                <p className="font-semibold">{pvwattsData.inputs_used.losses}%</p>
+                <p className="text-slate-600">System Losses</p>
+                <p className="font-semibold text-slate-900">{pvwattsData.inputs_used.losses}%</p>
               </div>
             </div>
           </CardContent>

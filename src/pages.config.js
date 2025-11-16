@@ -7,7 +7,10 @@ import AuditRecommendations from './pages/AuditRecommendations';
 import EditSystems from './pages/EditSystems';
 import Reports from './pages/Reports';
 import ProjectAnalysis from './pages/ProjectAnalysis';
-import Layout from './Layout.jsx';
+import MeasurementVerification from './pages/MeasurementVerification';
+import NewMVPlan from './pages/NewMVPlan';
+import MVPlanDetails from './pages/MVPlanDetails';
+import __Layout from './Layout.jsx';
 
 
 export const PAGES = {
@@ -20,10 +23,13 @@ export const PAGES = {
     "EditSystems": EditSystems,
     "Reports": Reports,
     "ProjectAnalysis": ProjectAnalysis,
+    "MeasurementVerification": MeasurementVerification,
+    "NewMVPlan": NewMVPlan,
+    "MVPlanDetails": MVPlanDetails,
 }
 
 export const pagesConfig = {
     mainPage: "Dashboard",
     Pages: PAGES,
-    Layout: Layout,
+    Layout: __Layout,
 };

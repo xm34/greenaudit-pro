@@ -1,3 +1,4 @@
+
 import React, { useState, useEffect } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { createPageUrl } from "@/utils";
@@ -53,9 +54,15 @@ const navigationItems = [
     description: "Create project"
   },
   {
+    title: "M&V Tracking",
+    url: createPageUrl("MeasurementVerification"),
+    icon: BarChart3,
+    description: "Measure performance"
+  },
+  {
     title: "Reports",
     url: createPageUrl("Reports"),
-    icon: BarChart3,
+    icon: FileText,
     description: "Analysis & insights"
   },
 ];

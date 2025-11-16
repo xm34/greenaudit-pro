@@ -10,6 +10,7 @@ import ProjectAnalysis from './pages/ProjectAnalysis';
 import MeasurementVerification from './pages/MeasurementVerification';
 import NewMVPlan from './pages/NewMVPlan';
 import MVPlanDetails from './pages/MVPlanDetails';
+import BuildingEnvelopeAnalysis from './pages/BuildingEnvelopeAnalysis';
 import __Layout from './Layout.jsx';
 
 
@@ -26,6 +27,7 @@ export const PAGES = {
     "MeasurementVerification": MeasurementVerification,
     "NewMVPlan": NewMVPlan,
     "MVPlanDetails": MVPlanDetails,
+    "BuildingEnvelopeAnalysis": BuildingEnvelopeAnalysis,
 }
 
 export const pagesConfig = {

@@ -1,19 +1,16 @@
 import React, { useState, useEffect } from "react";
-import { base44 } from "@/api/base44Client";
 import { useNavigate } from "react-router-dom";
 import { createPageUrl } from "@/utils";
+import { base44 } from "@/api/base44Client";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
+import { Card, CardContent } from "@/components/ui/card";
 import {
   Plus,
-  TrendingUp,
-  Activity,
-  CheckCircle2,
   Clock,
-  AlertTriangle,
-  BarChart3,
-  FileText
+  Activity,
+  TrendingUp,
+  CheckCircle2,
+  AlertTriangle
 } from "lucide-react";
 
 import MVPlansList from "../components/mv/MVPlansList";
@@ -59,7 +56,6 @@ export default function MeasurementVerification() {
   return (
     <div className="min-h-screen bg-slate-50 p-6">
       <div className="max-w-7xl mx-auto space-y-8">
-        {/* Header */}
         <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-6">
           <div>
             <h1 className="text-4xl font-bold text-slate-900 mb-2">Measurement & Verification</h1>
@@ -74,10 +70,8 @@ export default function MeasurementVerification() {
           </Button>
         </div>
 
-        {/* Summary Stats */}
         <MVSummaryStats plans={mvPlans} />
 
-        {/* Filter Tabs */}
         <Card className="bg-white border border-slate-200 shadow-lg">
           <CardContent className="p-6">
             <div className="flex flex-wrap gap-2">
@@ -105,7 +99,6 @@ export default function MeasurementVerification() {
           </CardContent>
         </Card>
 
-        {/* M&V Plans List */}
         <MVPlansList 
           plans={filteredPlans}
           audits={audits}

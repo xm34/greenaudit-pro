@@ -1,18 +1,16 @@
 import React, { useState, useEffect } from "react";
-import { base44 } from "@/api/base44Client";
 import { useNavigate } from "react-router-dom";
 import { createPageUrl } from "@/utils";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { base44 } from "@/api/base44Client";
+import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   ArrowLeft,
-  Edit,
   TrendingUp,
   Activity,
   FileText,
-  Plus,
   BarChart3
 } from "lucide-react";
 
@@ -110,7 +108,6 @@ export default function MVPlanDetails() {
   return (
     <div className="min-h-screen bg-slate-50 p-6">
       <div className="max-w-6xl mx-auto space-y-6">
-        {/* Header */}
         <div className="flex items-center justify-between">
           <div>
             <Button
@@ -132,7 +129,6 @@ export default function MVPlanDetails() {
           </div>
         </div>
 
-        {/* Summary Cards */}
         <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
           <Card className="bg-white border border-slate-200">
             <CardContent className="p-6">
@@ -199,7 +195,6 @@ export default function MVPlanDetails() {
           </Card>
         </div>
 
-        {/* Tabbed Content */}
         <Tabs defaultValue="data" className="w-full">
           <TabsList className="grid w-full grid-cols-4 bg-slate-100">
             <TabsTrigger value="data" className="text-slate-700 data-[state=active]:bg-white data-[state=active]:text-slate-900">

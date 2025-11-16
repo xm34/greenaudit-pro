@@ -1,3 +1,4 @@
+
 import React, { useState, useEffect, useCallback } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -69,6 +70,7 @@ export default function SolarCalculator({ data, updateData }) {
           annual_production_kwh: 0,
           payback_period_years: 0,
           lifetime_savings: 0,
+          capacity_factor_percent: 0, // Added capacity_factor_percent
           data_source: 'Enter annual electricity usage'
         }
       });
@@ -83,6 +85,10 @@ export default function SolarCalculator({ data, updateData }) {
 
     const panelEfficiency = 0.20;
     const systemSizeKw = targetProduction / (dailyIrradiance * 365 * panelEfficiency * trackingFactor * 0.85);
+    
+    // Calculate capacity factor: (Annual Production kWh) / (System Size kW × 8760 hours)
+    const capacityFactor = (systemSizeKw > 0) ? (targetProduction / (systemSizeKw * 8760)) * 100 : 0; // Avoid division by zero
+    
     const costPerWatt = getCostPerWatt(systemSizeKw);
     const panelAreaSqFt = (systemSizeKw * 1000) / (1000 * panelEfficiency) * 10.764;
     const estimatedCost = systemSizeKw * 1000 * costPerWatt;
@@ -97,6 +103,7 @@ export default function SolarCalculator({ data, updateData }) {
         panel_area_sqft: parseFloat(panelAreaSqFt.toFixed(0)),
         estimated_cost: parseFloat(estimatedCost.toFixed(0)),
         annual_production_kwh: parseFloat(targetProduction.toFixed(0)),
+        capacity_factor_percent: parseFloat(capacityFactor.toFixed(1)), // Added capacity_factor_percent
         payback_period_years: parseFloat(paybackPeriodYears.toFixed(1)),
         lifetime_savings: parseFloat(lifetimeSavings.toFixed(0)),
         tracking_type: trackingType,
@@ -119,6 +126,7 @@ export default function SolarCalculator({ data, updateData }) {
           annual_production_kwh: 0,
           payback_period_years: 0,
           lifetime_savings: 0,
+          capacity_factor_percent: 0, // Ensure capacity_factor_percent is zero
           data_source: 'Enter annual electricity usage'
         }
       });
@@ -126,9 +134,9 @@ export default function SolarCalculator({ data, updateData }) {
     }
 
     const targetProduction = annualConsumption * (electricityOffset / 100);
-    const estimatedSystemSize = targetProduction / 1400;
+    const estimatedSystemSize = targetProduction / 1400; // Heuristic for initial PVWatts call
 
-    if (estimatedSystemSize < 0.5) {
+    if (estimatedSystemSize < 0.5) { // PVWatts might struggle with very small systems
       calculateWithFallback();
       return;
     }

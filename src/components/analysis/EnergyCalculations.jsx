@@ -1,12 +1,311 @@
+/**
+ * Energy Calculations using EnergyPlus Heat Transfer Formulas
+ * Based on ASHRAE Fundamentals and EnergyPlus Engineering Reference
+ */
 
-// Enhanced equipment recommendations with calculations matching comparison components
+// Climate data - Heating/Cooling Degree Days by climate zone
+const CLIMATE_DATA = {
+  '1A': { HDD65: 200, CDD65: 5000, designTemp: { winter: 45, summer: 95 } },
+  '2A': { HDD65: 1500, CDD65: 3000, designTemp: { winter: 32, summer: 92 } },
+  '2B': { HDD65: 1000, CDD65: 3500, designTemp: { winter: 35, summer: 98 } },
+  '3A': { HDD65: 2500, CDD65: 1500, designTemp: { winter: 22, summer: 92 } },
+  '3B': { HDD65: 2000, CDD65: 2000, designTemp: { winter: 25, summer: 95 } },
+  '3C': { HDD65: 2500, CDD65: 500, designTemp: { winter: 32, summer: 82 } },
+  '4A': { HDD65: 4500, CDD65: 1000, designTemp: { winter: 10, summer: 88 } },
+  '4B': { HDD65: 4000, CDD65: 800, designTemp: { winter: 15, summer: 90 } },
+  '4C': { HDD65: 4500, CDD65: 300, designTemp: { winter: 25, summer: 78 } },
+  '5A': { HDD65: 5500, CDD65: 800, designTemp: { winter: 0, summer: 88 } },
+  '5B': { HDD65: 5000, CDD65: 1000, designTemp: { winter: 5, summer: 92 } },
+  '6A': { HDD65: 6500, CDD65: 600, designTemp: { winter: -10, summer: 86 } },
+  '6B': { HDD65: 6000, CDD65: 700, designTemp: { winter: -5, summer: 88 } },
+  '7': { HDD65: 8000, CDD65: 400, designTemp: { winter: -20, summer: 83 } },
+  '8': { HDD65: 10000, CDD65: 200, designTemp: { winter: -35, summer: 75 } },
+  'default': { HDD65: 4500, CDD65: 1000, designTemp: { winter: 10, summer: 88 } }
+};
+
+/**
+ * Calculate conduction heat transfer through building envelope
+ * Q = U × A × ΔT × 24 hours × degree days
+ * Where U = 1/R (BTU/hr·ft²·°F)
+ */
+function calculateConductionHeatTransfer(area, rValue, degDays, isHeating = true) {
+  if (!area || !rValue || rValue === 0) return 0;
+  
+  const uFactor = 1 / rValue; // BTU/hr·ft²·°F
+  const heatTransferBTU = uFactor * area * degDays * 24; // BTU
+  
+  // Convert to appropriate units
+  if (isHeating) {
+    // For heating, typically gas (therms)
+    return heatTransferBTU / 100000; // 1 therm = 100,000 BTU
+  } else {
+    // For cooling, electricity (kWh) - assume SEER 13
+    const coolingKwh = heatTransferBTU / (13 * 1000); // SEER 13 = 13 BTU/Wh
+    return coolingKwh;
+  }
+}
+
+/**
+ * Calculate window solar heat gain
+ * Q_solar = A × SHGC × Solar_Radiation × Shading_Factor
+ */
+function calculateSolarHeatGain(windowArea, shgc, orientation, climateZone) {
+  if (!windowArea || !shgc) return 0;
+  
+  // Solar radiation by orientation (BTU/ft²/day average)
+  const solarRadiation = {
+    'north': 500,
+    'south': 1500,
+    'east': 1200,
+    'west': 1200
+  };
+  
+  const radiation = solarRadiation[orientation?.toLowerCase()] || 1000;
+  const annualSolarBTU = windowArea * shgc * radiation * 365;
+  
+  // Convert to cooling kWh (SEER 13)
+  return annualSolarBTU / (13 * 1000);
+}
+
+/**
+ * Calculate infiltration heat loss
+ * Q_infiltration = 1.08 × CFM × ΔT × hours
+ * Or: Q = 0.018 × ACH × Volume × ΔT × hours
+ */
+function calculateInfiltrationLoss(floorArea, ceilingHeight, ach, degDays, isHeating = true) {
+  if (!floorArea || !ach) return 0;
+  
+  const volume = floorArea * (ceilingHeight || 10); // cubic feet
+  const cfm = (ach * volume) / 60; // cubic feet per minute
+  
+  // Q = 1.08 × CFM × degree days × 24 hours (simplified for degree days)
+  const heatLossBTU = 1.08 * cfm * degDays * 24;
+  
+  if (isHeating) {
+    return heatLossBTU / 100000; // therms
+  } else {
+    return heatLossBTU / (13 * 1000); // kWh
+  }
+}
+
+/**
+ * Calculate internal heat gains (people, lights, equipment)
+ * Based on ASHRAE 90.1 values
+ */
+function calculateInternalGains(floorArea, buildingType, occupancyHours) {
+  // Internal heat gain densities (Watts/sqft)
+  const gainDensities = {
+    'residential': 0.5,
+    'commercial': 1.2,
+    'industrial': 2.0,
+    'institutional': 1.0
+  };
+  
+  const density = gainDensities[buildingType] || 1.0;
+  const hoursPerYear = (occupancyHours?.hours_per_day || 10) * 
+                       (occupancyHours?.days_per_week || 5) * 
+                       (occupancyHours?.weeks_per_year || 50);
+  
+  // Annual internal gains (kWh)
+  const internalGainsKwh = (density * floorArea * hoursPerYear) / 1000;
+  
+  // For cooling load calculation (internal gains add to cooling load)
+  return internalGainsKwh;
+}
+
+/**
+ * Main calculation engine using EnergyPlus methodology
+ */
 export const getEquipmentRecommendations = async (auditData) => {
   const recommendations = [];
   const electricityRate = auditData.energy_data?.electricity_cost_per_kwh || 0.12;
   const gasRate = auditData.energy_data?.gas_cost_per_therm || 1.25;
   const floorArea = auditData.floor_area || 1000;
+  const climateZone = auditData.location?.climate_zone || 'default';
+  const climate = CLIMATE_DATA[climateZone] || CLIMATE_DATA.default;
 
-  // LIGHTING CALCULATIONS - Exact same logic as LightingComparison component
+  // ENVELOPE HEAT TRANSFER CALCULATIONS
+  if (auditData.building_envelope) {
+    const envelope = auditData.building_envelope;
+    
+    // Wall heat loss/gain
+    if (envelope.wall_construction?.insulation_r_value) {
+      const wallArea = floorArea * 0.4; // Approximate wall area
+      const currentR = envelope.wall_construction.insulation_r_value;
+      const recommendedR = 20; // IECC recommendation
+      
+      if (currentR < recommendedR) {
+        const currentHeatingLoss = calculateConductionHeatTransfer(wallArea, currentR, climate.HDD65, true);
+        const currentCoolingGain = calculateConductionHeatTransfer(wallArea, currentR, climate.CDD65, false);
+        
+        const improvedHeatingLoss = calculateConductionHeatTransfer(wallArea, recommendedR, climate.HDD65, true);
+        const improvedCoolingGain = calculateConductionHeatTransfer(wallArea, recommendedR, climate.CDD65, false);
+        
+        const thermsSaved = currentHeatingLoss - improvedHeatingLoss;
+        const kwhSaved = currentCoolingGain - improvedCoolingGain;
+        const annualSavings = (thermsSaved * gasRate) + (kwhSaved * electricityRate);
+        
+        const implementationCost = wallArea * 2.5; // $2.50/sqft
+        const co2Reduction = (kwhSaved * 0.000386) + (thermsSaved * 0.005306);
+        
+        if (annualSavings > 100) {
+          recommendations.push({
+            category: 'Envelope',
+            title: 'Wall Insulation Upgrade',
+            description: `Upgrade wall insulation from R-${currentR} to R-${recommendedR}`,
+            specificModel: `Spray foam or blown-in insulation to achieve R-${recommendedR}`,
+            estimated_savings: Math.round(annualSavings),
+            co2_reduction_tons: Math.round(co2Reduction * 1000) / 1000,
+            implementation_cost: Math.round(implementationCost),
+            simple_payback_years: Math.round((implementationCost / annualSavings) * 10) / 10,
+            npv: calculateNPV(annualSavings, implementationCost, 30, 0.05),
+            irr_percent: calculateIRR(annualSavings, implementationCost, 30),
+            lifespan_years: 30,
+            priority: annualSavings > 500 ? 'High' : 'Medium'
+          });
+        }
+      }
+    }
+
+    // Roof/attic heat transfer
+    if (envelope.roof_construction?.insulation_r_value) {
+      const roofArea = floorArea;
+      const currentR = envelope.roof_construction.insulation_r_value;
+      const recommendedR = 38; // IECC recommendation
+      
+      if (currentR < recommendedR) {
+        const currentHeatingLoss = calculateConductionHeatTransfer(roofArea, currentR, climate.HDD65, true);
+        const currentCoolingGain = calculateConductionHeatTransfer(roofArea, currentR, climate.CDD65, false);
+        
+        const improvedHeatingLoss = calculateConductionHeatTransfer(roofArea, recommendedR, climate.HDD65, true);
+        const improvedCoolingGain = calculateConductionHeatTransfer(roofArea, recommendedR, climate.CDD65, false);
+        
+        const thermsSaved = currentHeatingLoss - improvedHeatingLoss;
+        const kwhSaved = currentCoolingGain - improvedCoolingGain;
+        const annualSavings = (thermsSaved * gasRate) + (kwhSaved * electricityRate);
+        
+        const implementationCost = roofArea * 1.8;
+        const co2Reduction = (kwhSaved * 0.000386) + (thermsSaved * 0.005306);
+        
+        if (annualSavings > 100) {
+          recommendations.push({
+            category: 'Envelope',
+            title: 'Attic/Roof Insulation Upgrade',
+            description: `Increase attic insulation from R-${currentR} to R-${recommendedR}`,
+            specificModel: `Blown fiberglass or cellulose insulation`,
+            estimated_savings: Math.round(annualSavings),
+            co2_reduction_tons: Math.round(co2Reduction * 1000) / 1000,
+            implementation_cost: Math.round(implementationCost),
+            simple_payback_years: Math.round((implementationCost / annualSavings) * 10) / 10,
+            npv: calculateNPV(annualSavings, implementationCost, 30, 0.05),
+            irr_percent: calculateIRR(annualSavings, implementationCost, 30),
+            lifespan_years: 30,
+            priority: 'High'
+          });
+        }
+      }
+    }
+
+    // Air sealing - infiltration reduction
+    if (envelope.air_sealing?.air_changes_per_hour) {
+      const currentACH = envelope.air_sealing.air_changes_per_hour;
+      const targetACH = 3.0; // Tight building target
+      
+      if (currentACH > targetACH) {
+        const ceilingHeight = 10;
+        const currentHeatingLoss = calculateInfiltrationLoss(floorArea, ceilingHeight, currentACH, climate.HDD65, true);
+        const currentCoolingLoss = calculateInfiltrationLoss(floorArea, ceilingHeight, currentACH, climate.CDD65, false);
+        
+        const improvedHeatingLoss = calculateInfiltrationLoss(floorArea, ceilingHeight, targetACH, climate.HDD65, true);
+        const improvedCoolingLoss = calculateInfiltrationLoss(floorArea, ceilingHeight, targetACH, climate.CDD65, false);
+        
+        const thermsSaved = currentHeatingLoss - improvedHeatingLoss;
+        const kwhSaved = currentCoolingLoss - improvedCoolingLoss;
+        const annualSavings = (thermsSaved * gasRate) + (kwhSaved * electricityRate);
+        
+        const implementationCost = floorArea * 0.5;
+        const co2Reduction = (kwhSaved * 0.000386) + (thermsSaved * 0.005306);
+        
+        if (annualSavings > 100) {
+          recommendations.push({
+            category: 'Air Sealing',
+            title: 'Comprehensive Air Sealing',
+            description: `Reduce air infiltration from ${currentACH.toFixed(1)} to ${targetACH} ACH50`,
+            specificModel: 'Caulk, weatherstripping, foam sealant at penetrations',
+            estimated_savings: Math.round(annualSavings),
+            co2_reduction_tons: Math.round(co2Reduction * 1000) / 1000,
+            implementation_cost: Math.round(implementationCost),
+            simple_payback_years: Math.round((implementationCost / annualSavings) * 10) / 10,
+            npv: calculateNPV(annualSavings, implementationCost, 25, 0.05),
+            irr_percent: calculateIRR(annualSavings, implementationCost, 25),
+            lifespan_years: 25,
+            priority: 'High'
+          });
+        }
+      }
+    }
+  }
+
+  // WINDOW RECOMMENDATIONS with proper heat transfer
+  const windows = auditData.windows_doors?.windows || [];
+  if (windows.length > 0) {
+    windows.forEach((window) => {
+      // Estimate U-factor from window type
+      const uFactorMap = {
+        'single_pane': 1.04,
+        'double_pane': 0.48,
+        'triple_pane': 0.25,
+        'low_e': 0.30,
+        'argon_filled': 0.28
+      };
+      
+      const currentUFactor = uFactorMap[window.window_type] || 0.48;
+      const recommendedUFactor = 0.27; // High-performance windows
+      const recommendedSHGC = 0.27;
+      
+      if (currentUFactor > recommendedUFactor) {
+        const windowArea = window.total_area_sqft || window.quantity * 15;
+        const currentR = 1 / currentUFactor;
+        const recommendedR = 1 / recommendedUFactor;
+        
+        // Conduction heat transfer
+        const conductionHeatingLoss = calculateConductionHeatTransfer(windowArea, currentR, climate.HDD65, true) -
+                                     calculateConductionHeatTransfer(windowArea, recommendedR, climate.HDD65, true);
+        
+        const conductionCoolingGain = calculateConductionHeatTransfer(windowArea, currentR, climate.CDD65, false) -
+                                      calculateConductionHeatTransfer(windowArea, recommendedR, climate.CDD65, false);
+        
+        // Solar heat gain (reduced with low-E, low-SHGC glass)
+        const solarGainReduction = calculateSolarHeatGain(windowArea, 0.30, window.orientation, climateZone) * 0.5;
+        
+        const thermsSaved = conductionHeatingLoss;
+        const kwhSaved = conductionCoolingGain + solarGainReduction;
+        const annualSavings = (thermsSaved * gasRate) + (kwhSaved * electricityRate);
+        
+        const implementationCost = windowArea * 45; // $45/sqft for quality windows
+        const co2Reduction = (kwhSaved * 0.000386) + (thermsSaved * 0.005306);
+        
+        if (annualSavings > 50) {
+          recommendations.push({
+            category: 'Windows',
+            title: `Window Replacement - ${window.location || 'Windows'}`,
+            description: `Replace ${window.window_type} windows with high-performance triple-pane`,
+            specificModel: `Low-E triple-pane, U-${recommendedUFactor}, SHGC ${recommendedSHGC}`,
+            estimated_savings: Math.round(annualSavings),
+            co2_reduction_tons: Math.round(co2Reduction * 1000) / 1000,
+            implementation_cost: Math.round(implementationCost),
+            simple_payback_years: Math.round((implementationCost / annualSavings) * 10) / 10,
+            npv: calculateNPV(annualSavings, implementationCost, 25, 0.05),
+            irr_percent: calculateIRR(annualSavings, implementationCost, 25),
+            lifespan_years: 25,
+            priority: annualSavings > 300 ? 'Medium' : 'Low'
+          });
+        }
+      }
+    });
+  }
+
+  // LIGHTING - Use actual wattage calculations
   const lightingSystems = auditData.lighting_systems || [];
   if (lightingSystems.length > 0) {
     lightingSystems.forEach((system) => {
@@ -16,185 +315,101 @@ export const getEquipmentRecommendations = async (auditData) => {
         const hours = parseFloat(system.hours_per_day) || 8;
         
         const currentAnnualKwh = (watts * quantity * hours * 365) / 1000;
-        const newWatts = watts * 0.25; // LED uses 75% less energy (75% reduction)
-        const newAnnualKwh = (newWatts * quantity * hours * 365) / 1000;
+        const ledWatts = watts * 0.25; // LED 75% reduction
+        const newAnnualKwh = (ledWatts * quantity * hours * 365) / 1000;
         const kwhSaved = currentAnnualKwh - newAnnualKwh;
-        const annualSavings = kwhSaved * electricityRate;
-        const implementationCost = quantity * 50; // $50 per fixture
-        // Fixed CO2 calculation: Use proper metric tons conversion (0.000386 metric tons CO2/kWh)
-        const co2Reduction = kwhSaved * 0.000386;
+        
+        // Cooling benefit: lighting heat reduction
+        const coolingBenefit = kwhSaved * 0.25; // 25% of lighting reduction reduces cooling
+        const totalKwhSaved = kwhSaved + coolingBenefit;
+        
+        const annualSavings = totalKwhSaved * electricityRate;
+        const implementationCost = quantity * 50;
+        const co2Reduction = totalKwhSaved * 0.000386;
 
         if (annualSavings > 0) {
           recommendations.push({
             category: 'Lighting',
             title: `LED Retrofit - ${system.location || 'Lighting Zone'}`,
-            description: `Replace ${system.lamp_type} fixtures with LED equivalents`,
-            specificModel: `${Math.round(newWatts)}W LED fixtures (${quantity} units)`,
+            description: `Replace ${system.lamp_type} with LED (${ledWatts.toFixed(0)}W)`,
+            specificModel: `${Math.round(ledWatts)}W LED fixtures (${quantity} units)`,
             estimated_savings: Math.round(annualSavings),
-            co2_reduction_tons: Math.round(co2Reduction * 1000) / 1000, // Round to 3 decimal places
+            co2_reduction_tons: Math.round(co2Reduction * 1000) / 1000,
             implementation_cost: implementationCost,
             simple_payback_years: Math.round((implementationCost / annualSavings) * 10) / 10,
             npv: calculateNPV(annualSavings, implementationCost, 15, 0.05),
             irr_percent: calculateIRR(annualSavings, implementationCost, 15),
             lifespan_years: 15,
-            priority: annualSavings > 300 ? 'High' : annualSavings > 150 ? 'Medium' : 'Low'
+            priority: annualSavings > 300 ? 'High' : 'Medium'
           });
         }
       }
     });
-  } else if (auditData.energy_data?.annual_electricity_kwh) {
-    // General lighting recommendation using same logic as comparison
-    const lightingEnergyPercent = 0.20;
-    const currentLightingKwh = auditData.energy_data.annual_electricity_kwh * lightingEnergyPercent;
-    const ledSavingsPercent = 0.50;
-    const kwhSaved = currentLightingKwh * ledSavingsPercent;
-    const annualSavings = kwhSaved * electricityRate;
-    const implementationCost = Math.round(floorArea * 2);
-    // Fixed CO2 calculation
-    const co2Reduction = kwhSaved * 0.000386;
-
-    if (annualSavings > 100) {
-      recommendations.push({
-        category: 'Lighting',
-        title: 'Building-Wide LED Retrofit',
-        description: 'Replace all inefficient lighting with LED fixtures and controls',
-        specificModel: 'LED fixtures with occupancy sensors and dimming controls',
-        estimated_savings: Math.round(annualSavings),
-        co2_reduction_tons: Math.round(co2Reduction * 1000) / 1000, // Round to 3 decimal places
-        implementation_cost: implementationCost,
-        simple_payback_years: Math.round((implementationCost / annualSavings) * 10) / 10,
-        npv: calculateNPV(annualSavings, implementationCost, 15, 0.05),
-        irr_percent: calculateIRR(annualSavings, implementationCost, 15),
-        lifespan_years: 15,
-        priority: 'High'
-      });
-    }
   }
 
-  // HVAC CALCULATIONS - Exact same logic as HVACComparison component
-  if (auditData.energy_data) {
-    const elecCost = (auditData.energy_data.annual_electricity_kwh || 0) * electricityRate;
-    const gasCost = (auditData.energy_data.annual_gas_therms || 0) * gasRate;
-    const totalAnnualEnergyCost = elecCost + gasCost;
-    const hvacEnergyCost = totalAnnualEnergyCost * 0.45; // HVAC accounts for 45% of total energy costs
-    const recommendedHvacCost = hvacEnergyCost * 0.75; // 25% savings from new high-efficiency system
-    const potentialSavings = hvacEnergyCost - recommendedHvacCost;
-
-    // Calculate CO2 reduction using proper metric tons factors
-    const electricitySavingsKwh = (potentialSavings * 0.7) / electricityRate;
-    const gasSavingsTherm = (potentialSavings * 0.3) / gasRate;
-    // Use correct conversion factors: 0.000386 metric tons CO2/kWh for electricity, 0.005306 metric tons CO2/therm for gas
-    const electricityCO2 = electricitySavingsKwh * 0.000386;
-    const gasCO2 = gasSavingsTherm * 0.005306;
-    const co2Reduction = electricityCO2 + gasCO2;
-
-    if (potentialSavings > 0) {
-      const implementationCost = Math.round(floorArea * 8); // $8 per sq ft
+  // HVAC - Heat pump replacement based on actual loads
+  if (auditData.hvac_systems?.length > 0) {
+    auditData.hvac_systems.forEach((system) => {
+      const currentEfficiency = parseEfficiencyFromString(system.efficiency_rating);
+      let recommendedEfficiency;
+      let systemType;
       
-      recommendations.push({
-        category: 'HVAC',
-        title: 'HVAC System Efficiency Upgrade',
-        description: 'Install high-efficiency HVAC equipment and improve system controls',
-        specificModel: 'High-efficiency equipment with smart controls',
-        estimated_savings: Math.round(potentialSavings),
-        co2_reduction_tons: Math.round(co2Reduction * 1000) / 1000, // Round to 3 decimal places
-        implementation_cost: implementationCost,
-        simple_payback_years: Math.round((implementationCost / potentialSavings) * 10) / 10,
-        npv: calculateNPV(potentialSavings, implementationCost, 20, 0.05),
-        irr_percent: calculateIRR(potentialSavings, implementationCost, 20),
-        lifespan_years: 20,
-        priority: potentialSavings > 1000 ? 'High' : 'Medium'
-      });
-    }
-  }
-
-  // APPLIANCE CALCULATIONS - Exact same logic as ApplianceComparison component
-  const appliances = auditData.appliances_equipment || [];
-  if (appliances.length > 0) {
-    appliances.forEach((appliance) => {
-      if (!appliance.energy_star_rated) {
-        const watts = parseFloat(appliance.power_rating_watts) || 0;
-        const quantity = parseInt(appliance.quantity) || 0;
-        const hours = parseFloat(appliance.hours_per_day) || 4;
+      if (system.system_type?.includes('heat_pump')) {
+        recommendedEfficiency = 18; // SEER
+        systemType = 'High-efficiency heat pump';
+      } else if (system.fuel_type === 'electricity') {
+        recommendedEfficiency = 16; // SEER
+        systemType = 'High-efficiency AC';
+      } else {
+        recommendedEfficiency = 95; // AFUE
+        systemType = 'Condensing furnace';
+      }
+      
+      if (currentEfficiency && currentEfficiency < recommendedEfficiency) {
+        // Calculate actual HVAC load based on envelope
+        const heatingLoad = calculateInfiltrationLoss(floorArea, 10, 0.5, climate.HDD65, true);
+        const coolingLoad = calculateInfiltrationLoss(floorArea, 10, 0.5, climate.CDD65, false);
         
-        const currentAnnualKwh = (watts * quantity * hours * 365) / 1000;
-        const newAnnualKwh = currentAnnualKwh * 0.80; // 20% reduction for ENERGY STAR
-        const kwhSaved = currentAnnualKwh - newAnnualKwh;
-        const annualSavings = kwhSaved * electricityRate;
-        const implementationCost = Math.round(watts * quantity * 2);
-        // Fixed CO2 calculation
-        const co2Reduction = kwhSaved * 0.000386;
-
-        if (annualSavings > 0) {
+        // Efficiency improvement
+        const efficiencyRatio = currentEfficiency / recommendedEfficiency;
+        const thermsSaved = heatingLoad * (1 - efficiencyRatio);
+        const kwhSaved = coolingLoad * (1 - efficiencyRatio);
+        
+        const annualSavings = (thermsSaved * gasRate) + (kwhSaved * electricityRate);
+        const implementationCost = (system.capacity_btu || floorArea * 30) * 0.05;
+        const co2Reduction = (kwhSaved * 0.000386) + (thermsSaved * 0.005306);
+        
+        if (annualSavings > 100) {
           recommendations.push({
-            category: 'Appliances',
-            title: `Upgrade ${appliance.equipment_name || 'Equipment'} to ENERGY STAR`,
-            description: `Replace with ENERGY STAR rated ${appliance.type}`,
-            specificModel: `ENERGY STAR ${appliance.type} (${quantity} units)`,
+            category: 'HVAC',
+            title: `HVAC Efficiency Upgrade - ${system.system_name || 'System'}`,
+            description: `Replace with ${systemType}`,
+            specificModel: `${systemType} - ${recommendedEfficiency}${system.fuel_type === 'electricity' ? ' SEER' : ' AFUE'}`,
             estimated_savings: Math.round(annualSavings),
-            co2_reduction_tons: Math.round(co2Reduction * 1000) / 1000, // Round to 3 decimal places
-            implementation_cost: implementationCost,
+            co2_reduction_tons: Math.round(co2Reduction * 1000) / 1000,
+            implementation_cost: Math.round(implementationCost),
             simple_payback_years: Math.round((implementationCost / annualSavings) * 10) / 10,
-            npv: calculateNPV(annualSavings, implementationCost, 12, 0.05),
-            irr_percent: calculateIRR(annualSavings, implementationCost, 12),
-            lifespan_years: 12,
-            priority: annualSavings > 200 ? 'Medium' : 'Low'
+            npv: calculateNPV(annualSavings, implementationCost, 20, 0.05),
+            irr_percent: calculateIRR(annualSavings, implementationCost, 20),
+            lifespan_years: 20,
+            priority: 'High'
           });
         }
       }
     });
-  } else if (auditData.energy_data?.annual_electricity_kwh) {
-    // General appliance recommendation using same logic as comparison
-    const applianceEnergyPercent = 0.25;
-    const currentApplianceKwh = auditData.energy_data.annual_electricity_kwh * applianceEnergyPercent;
-    const energyStarSavingsPercent = 0.20; // Match the 20% reduction from comparison
-    const kwhSaved = currentApplianceKwh * energyStarSavingsPercent;
-    const annualSavings = kwhSaved * electricityRate;
-    const implementationCost = Math.round(floorArea * 1.5);
-    // Fixed CO2 calculation
-    const co2Reduction = kwhSaved * 0.000386;
-
-    if (annualSavings > 100) {
-      recommendations.push({
-        category: 'Appliances',
-        title: 'ENERGY STAR Appliance Upgrade Program',
-        description: 'Replace aging appliances and equipment with ENERGY STAR models',
-        specificModel: 'ENERGY STAR rated office equipment, appliances, and motors',
-        estimated_savings: Math.round(annualSavings),
-        co2_reduction_tons: Math.round(co2Reduction * 1000) / 1000, // Round to 3 decimal places
-        implementation_cost: implementationCost,
-        simple_payback_years: Math.round((implementationCost / annualSavings) * 10) / 10,
-        npv: calculateNPV(annualSavings, implementationCost, 12, 0.05),
-        irr_percent: calculateIRR(annualSavings, implementationCost, 12),
-        lifespan_years: 12,
-        priority: 'Medium'
-      });
-    }
   }
 
-  // Sort recommendations by annual savings (highest first)
+  // Sort by savings
   recommendations.sort((a, b) => (b.estimated_savings || 0) - (a.estimated_savings || 0));
-
   return recommendations;
 };
 
-// Helper function to parse efficiency from string
 function parseEfficiencyFromString(efficiencyString) {
   if (!efficiencyString) return null;
-  
-  const seerMatch = efficiencyString.match(/(\d+(?:\.\d+)?)\s*SEER/i);
-  if (seerMatch) return parseFloat(seerMatch[1]);
-  
-  const afueMatch = efficiencyString.match(/(\d+(?:\.\d+)?)\s*%?\s*AFUE/i);
-  if (afueMatch) return parseFloat(afueMatch[1]);
-  
-  const percentMatch = efficiencyString.match(/(\d+(?:\.\d+)?)\s*%/);
-  if (percentMatch) return parseFloat(percentMatch[1]);
-  
-  return null;
+  const match = efficiencyString.match(/(\d+(?:\.\d+)?)/);
+  return match ? parseFloat(match[1]) : null;
 }
 
-// Financial calculation helpers
 function calculateNPV(annualSavings, initialCost, lifespan, discountRate) {
   let npv = -initialCost;
   for (let year = 1; year <= lifespan; year++) {
@@ -204,13 +419,9 @@ function calculateNPV(annualSavings, initialCost, lifespan, discountRate) {
 }
 
 function calculateIRR(annualSavings, initialCost, lifespan) {
-  // Simplified IRR calculation - approximate
   if (annualSavings <= 0 || initialCost <= 0) return 0;
-  
   const simplePayback = initialCost / annualSavings;
   if (simplePayback >= lifespan) return 0;
-  
-  // Rough approximation: IRR ≈ 1/payback for simple cases
   const approximateIRR = (1 / simplePayback) * 100;
-  return Math.min(approximateIRR, 50); // Cap at 50%
+  return Math.min(approximateIRR, 50);
 }

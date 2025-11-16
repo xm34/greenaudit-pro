@@ -15,59 +15,70 @@ Deno.serve(async (req) => {
             return Response.json({ error: 'Missing envelope_data' }, { status: 400 });
         }
 
-        // Get audit data if available
+        // Get audit context
         let auditContext = "";
+        let floorArea = 1000;
+        let climateZone = "4A";
+        
         if (audit_id) {
             const audits = await base44.asServiceRole.entities.EnergyAudit.list();
             const audit = audits.find(a => a.id === audit_id);
             if (audit) {
-                auditContext = `Building Context: ${audit.building_type}, ${audit.floor_area} sq ft, Built ${audit.year_built}, Climate Zone: ${audit.location?.climate_zone || 'Unknown'}`;
+                floorArea = audit.floor_area || 1000;
+                climateZone = audit.location?.climate_zone || "4A";
+                auditContext = `Building: ${audit.building_type}, ${floorArea} sq ft, Climate Zone: ${climateZone}`;
             }
         }
 
-        const prompt = `You are a certified building science consultant and thermal envelope specialist. Analyze this building envelope data and provide detailed, actionable recommendations.
+        const prompt = `You are a certified building science consultant. Analyze this building envelope using EnergyPlus heat transfer formulas and ASHRAE standards.
 
 ${auditContext}
 
-**Building Envelope Data:**
+**Envelope Data:**
 ${JSON.stringify(envelope_data, null, 2)}
 
-**Analysis Requirements:**
-1. Assess current thermal performance and identify weaknesses
-2. Compare current R-values and U-factors to code requirements (IECC, ASHRAE 90.1)
-3. Calculate estimated heat loss/gain through each envelope component
-4. Prioritize improvements based on:
-   - Energy savings potential
-   - Cost-effectiveness
-   - Code compliance gaps
-   - Moisture/durability risks
+**Analysis using EnergyPlus Heat Transfer Formulas:**
 
-**Recommendations Format:**
-For each recommendation provide:
-- Specific insulation types/products with R-values (e.g., "Owens Corning R-30 blown fiberglass")
-- Window specifications (e.g., "Andersen 400 Series, U-0.27, SHGC 0.27")
-- Air sealing products and techniques
-- Implementation cost estimates (materials + labor)
-- Annual energy savings in kWh and dollars
-- Simple payback period
-- Comfort improvements
+1. **Conduction Heat Transfer** - Calculate using Q = U × A × ΔT × hours
+   - U-factor = 1/R-value (BTU/hr·ft²·°F)
+   - Use actual R-values provided
+   - Compare to IECC/ASHRAE 90.1 requirements for climate zone ${climateZone}
 
-**Response as JSON:**
+2. **Window Heat Transfer:**
+   - Conduction: Q = U_window × A_window × ΔT
+   - Solar gain: Q_solar = A × SHGC × Solar_Radiation
+   - Use actual U-factors and SHGC values
+
+3. **Infiltration Heat Loss:**
+   - Q = 1.08 × CFM × ΔT or 0.018 × ACH × Volume × ΔT
+   - Use actual blower door test results (ACH50 provided)
+   - Calculate for floor area: ${floorArea} sq ft
+
+4. **Calculate Annual Energy Impact:**
+   - Use heating/cooling degree days for zone ${climateZone}
+   - Separate heating (therms) and cooling (kWh) loads
+   - Include real cost analysis
+
+**Provide accurate calculations with these formulas in JSON format:**
 {
-  "summary": "<HTML formatted executive summary with key findings>",
+  "summary": "<HTML with actual calculated heat loss/gain in BTU, kWh, therms>",
   "recommendations": [
     {
-      "title": "Recommendation title",
+      "title": "Specific improvement",
       "category": "insulation|windows|air_sealing|roof",
-      "description": "Detailed description",
-      "specific_products": "<HTML formatted list of specific products>",
-      "estimated_cost": 5000,
-      "annual_savings": 800,
-      "payback_years": 6.3,
+      "description": "Technical details with calculations",
+      "specific_products": "<HTML list with R-values, U-factors, specs>",
+      "estimated_cost": <materials + labor per sqft>,
+      "annual_savings": <based on actual heat transfer calculations>,
+      "kwh_saved": <cooling energy reduction>,
+      "therms_saved": <heating energy reduction>,
+      "payback_years": <cost / annual_savings>,
       "priority": "high|medium|low"
     }
   ]
-}`;
+}
+
+Base all calculations on real heat transfer physics, not estimates.`;
 
         const analysisResult = await base44.asServiceRole.integrations.Core.InvokeLLM({
             prompt: prompt,
@@ -86,6 +97,8 @@ For each recommendation provide:
                                 specific_products: { type: "string" },
                                 estimated_cost: { type: "number" },
                                 annual_savings: { type: "number" },
+                                kwh_saved: { type: "number" },
+                                therms_saved: { type: "number" },
                                 payback_years: { type: "number" },
                                 priority: { type: "string" }
                             }

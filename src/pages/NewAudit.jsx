@@ -43,6 +43,7 @@ import ImageUploadSection from "../components/audit/ImageUploadSection";
 import WorkflowProgress from "../components/audit/WorkflowProgress";
 import { validateAuditStep, getAuditCompletionStatus } from "../components/audit/ValidationHelper";
 import BuildingCodeComplianceStep from "../components/audit/BuildingCodeComplianceStep"; // New component import
+import BenchmarkingStep from "../components/audit/BenchmarkingStep"; // New component import
 
 const months = [
   "January", "February", "March", "April", "May", "June",
@@ -86,6 +87,18 @@ const steps = [
       'Use the "Fetch Rates" button for local utility pricing'
     ],
     component: EnergyDataStep,
+  },
+  {
+    key: 'benchmarking',
+    title: 'Energy Benchmarking',
+    icon: DollarSign,
+    description: 'Compare against industry standards',
+    tips: [
+      'ENERGY STAR scores help identify savings potential',
+      'Lower EUI indicates better energy performance',
+      'Benchmarking validates improvement opportunities'
+    ],
+    component: BenchmarkingStep,
   },
   {
     key: 'hvac_systems',
@@ -234,6 +247,12 @@ export default function NewAudit() {
         peak_demand_kw: ""
       }))
     },
+    benchmarking: { // NEW FIELD
+      energy_star_score: "",
+      eui_kbtu_sqft: "",
+      source_eui_kbtu_sqft: "",
+      comparison_data: [],
+    },
     hvac_systems: [],
     lighting_systems: [],
     windows_doors: {
@@ -352,6 +371,12 @@ export default function NewAudit() {
             water_heating_fuel: dataToLoad.energy_data?.water_heating_fuel || "",
             monthly_utility_data: formattedMonthlyData
           },
+          benchmarking: { // NEW FIELD: Ensure it's initialized and formatted
+            energy_star_score: dataToLoad.benchmarking?.energy_star_score?.toString() || "",
+            eui_kbtu_sqft: dataToLoad.benchmarking?.eui_kbtu_sqft?.toString() || "",
+            source_eui_kbtu_sqft: dataToLoad.benchmarking?.source_eui_kbtu_sqft?.toString() || "",
+            comparison_data: dataToLoad.benchmarking?.comparison_data || [],
+          },
           hvac_systems: dataToLoad.hvac_systems || [],
           lighting_systems: dataToLoad.lighting_systems || [],
           windows_doors: dataToLoad.windows_doors || { windows: [], doors: [] },
@@ -401,9 +426,10 @@ export default function NewAudit() {
         'occupancy_hours',
         'location',
         'energy_data',
+        'benchmarking', // ADDED for deep merge
         'windows_doors',
         'building_envelope',
-        'building_code_compliance', // Added for deep merge
+        'building_code_compliance',
         'solar_potential',
         'financial_assumptions',
         'step_images'
@@ -488,6 +514,13 @@ export default function NewAudit() {
             water_gallons: parseFloat(m.water_gallons) || undefined,
             peak_demand_kw: parseFloat(m.peak_demand_kw) || undefined,
           })),
+        },
+        benchmarking: { // NEW FIELD: Parse numerical values
+          ...auditData.benchmarking,
+          energy_star_score: parseFloat(auditData.benchmarking.energy_star_score) || undefined,
+          eui_kbtu_sqft: parseFloat(auditData.benchmarking.eui_kbtu_sqft) || undefined,
+          source_eui_kbtu_sqft: parseFloat(auditData.benchmarking.source_eui_kbtu_sqft) || undefined,
+          comparison_data: auditData.benchmarking.comparison_data || [],
         },
         hvac_systems: (auditData.hvac_systems || []).map(sys => ({
           ...sys,

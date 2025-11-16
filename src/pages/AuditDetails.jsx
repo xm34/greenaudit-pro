@@ -34,6 +34,7 @@ import {
   Trash2,
   BrainCircuit
 } from "lucide-react";
+import BenchmarkingCard from "../components/benchmarking/BenchmarkingCard";
 
 const statusConfig = {
   draft: { label: "Draft", color: "bg-gray-100 text-gray-800", icon: FileText },
@@ -400,6 +401,8 @@ export default function AuditDetails() {
                 </CardContent>
               </Card>
             )}
+
+            <BenchmarkingCard audit={audit} />
 
             <Card className="border-0 rounded-2xl backdrop-blur-xl" style={{
               background: 'rgba(255, 255, 255, 0.05)',

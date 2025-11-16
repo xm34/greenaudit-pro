@@ -1,3 +1,4 @@
+
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.4';
 
 Deno.serve(async (req) => {
@@ -78,23 +79,25 @@ Deno.serve(async (req) => {
         
         structureSections.push('- **Facility Overview:** Building characteristics (type, size, age, occupancy), location and climate zone, current energy profile with EUI calculation, and operational schedule');
         
+        structureSections.push('- **Energy Benchmarking & Comparative Analysis:** ENERGY STAR score and rating, Site EUI vs. Source EUI with calculations, Comparison to peer median and top performers (75th percentile), Building archetype classification, Performance percentile ranking, Gap analysis showing improvement potential to reach median and top performer levels, Visual charts showing this building vs. benchmarks');
+        
         structureSections.push('- **Baseline Energy Analysis:** Detailed utility usage tables (electricity, gas, water) with monthly breakdowns, cost analysis including demand charges, energy consumption patterns and trends, benchmarking against similar facilities, and energy end-use breakdown pie chart');
         
         structureSections.push('- **Equipment Inventory:** Complete cataloging of: HVAC systems with capacities and efficiency ratings, Lighting systems by fixture type and location, Major appliances and equipment, Building envelope details (insulation, windows, doors), and condition assessments for all equipment');
         
-        structureSections.push('- **Energy Conservation Measures (ECMs):** For each recommendation provide: clear description and technical specifications, baseline vs. proposed comparison, detailed savings calculations (kWh, therms, cost), implementation cost breakdown, simple payback period and ROI, NPV and IRR calculations, lifetime savings projection, maintenance impacts, and code compliance benefits');
+        structureSections.push('- **Energy Conservation Measures (ECMs):** For each recommendation provide: clear description and technical specifications, baseline vs. proposed comparison, detailed savings calculations (kWh, therms, cost), implementation cost breakdown, simple payback period and ROI, NPV and IRR calculations, lifetime savings projection, maintenance impacts, code compliance benefits, and impact on ENERGY STAR score and EUI');
         
         if (options.includeFinancialAnalysis) {
-            structureSections.push('- **Financial Summary:** Comprehensive financial analysis table with all ECMs ranked by priority, total investment required, total annual savings, portfolio simple payback, cash flow analysis over analysis period, sensitivity analysis, and utility incentives/rebates information');
+            structureSections.push('- **Financial Summary:** Comprehensive financial analysis table with all ECMs ranked by priority, total investment required, total annual savings, portfolio simple payback, cash flow analysis over analysis period, sensitivity analysis, utility incentives/rebates information, and projected ENERGY STAR score after improvements');
         }
         
         if (options.includeImplementationPlan) {
             structureSections.push('- **Implementation Roadmap:** Phased implementation plan (Immediate/Quick Wins, Short-term (0-12 months), Medium-term (1-3 years), Long-term (3+ years)), resource requirements, critical path considerations, and ongoing measurement & verification plan');
         }
         
-        structureSections.push('- **Methodology & Assumptions:** Audit approach and standards followed, calculation methods and formulas used, financial assumptions (discount rate, energy escalation), and data sources and limitations');
+        structureSections.push('- **Methodology & Assumptions:** Audit approach and standards followed, calculation methods and formulas used, financial assumptions (discount rate, energy escalation), benchmarking data sources (CBECS, ENERGY STAR), and data sources and limitations');
         
-        structureSections.push('- **Appendices:** Equipment specifications and photos, utility bill analysis, calculation worksheets, and relevant code requirements');
+        structureSections.push('- **Appendices:** Equipment specifications and photos, utility bill analysis, calculation worksheets, benchmarking methodology, and relevant code requirements');
 
         promptSections.push(structureSections.join('\n'));
 

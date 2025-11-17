@@ -11,6 +11,7 @@ import MeasurementVerification from './pages/MeasurementVerification';
 import NewMVPlan from './pages/NewMVPlan';
 import MVPlanDetails from './pages/MVPlanDetails';
 import BuildingEnvelopeAnalysis from './pages/BuildingEnvelopeAnalysis';
+import FieldDataCollection from './pages/FieldDataCollection';
 import __Layout from './Layout.jsx';
 
 
@@ -28,6 +29,7 @@ export const PAGES = {
     "NewMVPlan": NewMVPlan,
     "MVPlanDetails": MVPlanDetails,
     "BuildingEnvelopeAnalysis": BuildingEnvelopeAnalysis,
+    "FieldDataCollection": FieldDataCollection,
 }
 
 export const pagesConfig = {

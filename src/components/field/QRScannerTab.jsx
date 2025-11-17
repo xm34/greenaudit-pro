@@ -4,11 +4,9 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Card } from "@/components/ui/card";
-import { QrCode, Plus, Trash2, Download } from "lucide-react";
-import QRCode from "qrcode";
+import { QrCode, Plus, Trash2, Tag } from "lucide-react";
 
 export default function QRScannerTab({ scans, onScansChange }) {
-  const [isGenerating, setIsGenerating] = useState(false);
   const [newEquipment, setNewEquipment] = useState({
     equipment_type: "",
     manufacturer: "",
@@ -17,59 +15,32 @@ export default function QRScannerTab({ scans, onScansChange }) {
     notes: ""
   });
 
-  const generateQRCode = async () => {
+  const addEquipment = () => {
     if (!newEquipment.equipment_type) {
       alert("Please enter equipment type");
       return;
     }
 
-    setIsGenerating(true);
-    try {
-      const qrData = JSON.stringify({
-        type: newEquipment.equipment_type,
-        manufacturer: newEquipment.manufacturer,
-        model: newEquipment.model,
-        serial: newEquipment.serial,
-        id: Date.now().toString()
-      });
+    const newScan = {
+      qr_code: `EQ-${Date.now()}`,
+      equipment_type: newEquipment.equipment_type,
+      manufacturer: newEquipment.manufacturer,
+      model: newEquipment.model,
+      serial: newEquipment.serial,
+      notes: newEquipment.notes,
+      photo_url: "",
+      timestamp: new Date().toISOString()
+    };
 
-      const qrCodeDataUrl = await QRCode.toDataURL(qrData, {
-        width: 300,
-        margin: 2
-      });
-
-      const newScan = {
-        qr_code: qrData,
-        qr_image: qrCodeDataUrl,
-        equipment_type: newEquipment.equipment_type,
-        manufacturer: newEquipment.manufacturer,
-        model: newEquipment.model,
-        serial: newEquipment.serial,
-        notes: newEquipment.notes,
-        photo_url: ""
-      };
-
-      onScansChange([...scans, newScan]);
-      
-      setNewEquipment({
-        equipment_type: "",
-        manufacturer: "",
-        model: "",
-        serial: "",
-        notes: ""
-      });
-    } catch (error) {
-      console.error("Error generating QR code:", error);
-      alert("Error generating QR code");
-    }
-    setIsGenerating(false);
-  };
-
-  const downloadQRCode = (qrImage, equipmentType) => {
-    const link = document.createElement('a');
-    link.download = `QR_${equipmentType}_${Date.now()}.png`;
-    link.href = qrImage;
-    link.click();
+    onScansChange([...scans, newScan]);
+    
+    setNewEquipment({
+      equipment_type: "",
+      manufacturer: "",
+      model: "",
+      serial: "",
+      notes: ""
+    });
   };
 
   const deleteScan = (index) => {
@@ -78,9 +49,9 @@ export default function QRScannerTab({ scans, onScansChange }) {
 
   return (
     <div className="space-y-6">
-      {/* QR Code Generator */}
+      {/* Equipment Entry Form */}
       <Card className="p-6 bg-gradient-to-br from-indigo-50 to-purple-50 border-2 border-indigo-200">
-        <h3 className="font-semibold text-slate-900 mb-4">Generate Equipment QR Code</h3>
+        <h3 className="font-semibold text-slate-900 mb-4">Register Equipment</h3>
         
         <div className="space-y-4">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -137,43 +108,33 @@ export default function QRScannerTab({ scans, onScansChange }) {
           </div>
 
           <Button
-            onClick={generateQRCode}
-            disabled={isGenerating || !newEquipment.equipment_type}
+            onClick={addEquipment}
+            disabled={!newEquipment.equipment_type}
             className="w-full bg-indigo-600 hover:bg-indigo-700 text-white"
           >
-            <QrCode className="w-4 h-4 mr-2" />
-            Generate QR Code
+            <Plus className="w-4 h-4 mr-2" />
+            Add Equipment
           </Button>
         </div>
       </Card>
 
-      {/* Scanned/Generated Equipment */}
+      {/* Equipment List */}
       <div className="space-y-3">
         <h3 className="font-semibold text-slate-900">Equipment Registry ({scans.length})</h3>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 gap-3">
           {scans.map((scan, index) => (
             <Card key={index} className="p-4">
               <div className="flex gap-4">
-                {/* QR Code Image */}
-                {scan.qr_image && (
-                  <div className="flex-shrink-0">
-                    <img
-                      src={scan.qr_image}
-                      alt="QR Code"
-                      className="w-24 h-24 border-2 border-slate-200 rounded"
-                    />
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="w-full mt-2"
-                      onClick={() => downloadQRCode(scan.qr_image, scan.equipment_type)}
-                    >
-                      <Download className="w-3 h-3 mr-1" />
-                      Download
-                    </Button>
+                {/* Equipment Tag */}
+                <div className="flex-shrink-0">
+                  <div className="w-20 h-20 rounded-lg border-2 border-indigo-200 bg-indigo-50 flex items-center justify-center">
+                    <div className="text-center">
+                      <Tag className="w-6 h-6 text-indigo-600 mx-auto mb-1" />
+                      <p className="text-xs font-mono text-indigo-700">{scan.qr_code}</p>
+                    </div>
                   </div>
-                )}
+                </div>
 
                 {/* Equipment Details */}
                 <div className="flex-1 space-y-2">
@@ -210,6 +171,12 @@ export default function QRScannerTab({ scans, onScansChange }) {
                   {scan.notes && (
                     <p className="text-xs text-slate-500 mt-2 italic">{scan.notes}</p>
                   )}
+
+                  {scan.timestamp && (
+                    <p className="text-xs text-slate-400">
+                      {new Date(scan.timestamp).toLocaleString()}
+                    </p>
+                  )}
                 </div>
               </div>
             </Card>
@@ -221,7 +188,7 @@ export default function QRScannerTab({ scans, onScansChange }) {
         <div className="text-center p-8 bg-slate-50 border-2 border-dashed border-slate-300 rounded-lg">
           <QrCode className="w-12 h-12 text-slate-400 mx-auto mb-3" />
           <p className="text-slate-600">No equipment registered yet</p>
-          <p className="text-sm text-slate-500">Generate QR codes to track equipment</p>
+          <p className="text-sm text-slate-500">Start tracking equipment in the field</p>
         </div>
       )}
     </div>

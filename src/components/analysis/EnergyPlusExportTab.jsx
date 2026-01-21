@@ -154,6 +154,7 @@ export default function EnergyPlusExportTab({ audit }) {
         setSimulationResults(response);
       } else {
         setSimulationError(response?.error || 'In-app simulation failed');
+        setSimulationResults(response); // Store response for suggestions
       }
     } catch (e) {
       console.error('Simulation error:', e);
@@ -291,7 +292,29 @@ export default function EnergyPlusExportTab({ audit }) {
             <Alert variant="destructive">
               <AlertCircle className="h-4 w-4" />
               <AlertDescription>
-                <strong>Error:</strong> {simulationError}
+                <div className="space-y-2">
+                  <div><strong>Error:</strong> {simulationError}</div>
+                  {simulationResults?.details?.length > 0 && (
+                    <ul className="list-disc list-inside text-sm mt-2">
+                      {simulationResults.details.map((detail, i) => (
+                        <li key={i}>{detail}</li>
+                      ))}
+                    </ul>
+                  )}
+                  {simulationResults?.suggestions?.length > 0 && (
+                    <div className="mt-3 pt-3 border-t border-red-300">
+                      <div className="font-semibold text-sm mb-1">How to fix:</div>
+                      <ul className="list-disc list-inside text-sm space-y-1">
+                        {simulationResults.suggestions.map((suggestion, i) => (
+                          <li key={i}>{suggestion}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                  <div className="mt-3 text-sm text-red-700 bg-red-50 p-2 rounded">
+                    💡 No credits used - you can fix the issue and retry as many times as needed!
+                  </div>
+                </div>
               </AlertDescription>
             </Alert>
           )}

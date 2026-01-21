@@ -329,15 +329,14 @@ export async function runSimulation(audit, weatherDataSource) {
       
       // Convert loads to energy consumption (accounting for equipment efficiency)
       const heatingEnergyBtu = heatingLoad / heatingEff;
-      const coolingEnergyBtu = coolingLoad / coolingCOP;
       
       // Gas heating (therms)
       const gasUsage = heatingEnergyBtu / BTU_PER_THERM;
       annualHeatingGas += gasUsage;
       monthlyData[monthIndex].gas += gasUsage;
       
-      // Electric cooling (kWh)
-      const coolingElec = coolingEnergyBtu / BTU_PER_KWH;
+      // Electric cooling (kWh): convert BTU/hr to kW, then divide by COP
+      const coolingElec = (coolingLoad / BTU_PER_KWH) / coolingCOP;
       annualCoolingElec += coolingElec;
       monthlyData[monthIndex].electricity += coolingElec;
       

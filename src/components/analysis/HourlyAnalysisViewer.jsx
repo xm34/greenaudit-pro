@@ -1,4 +1,3 @@
-
 import React from "react";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -46,9 +45,9 @@ export default function HourlyAnalysisViewer({ hourlyAnalysis }) {
         dayIdx += 1;
       }
       acc.count += 1;
-      acc.cool += h.cooling_load_btu_hr || 0;
-      acc.heat += h.heating_load_btu_hr || 0;
-      acc.temp += h.dry_bulb_f || 0;
+      acc.cool += h.cooling_load_btu || 0;
+      acc.heat += h.heating_load_btu || 0;
+      acc.temp += h.outdoor_temp_f || 0;
     });
     // last day
     pushDay();
@@ -68,19 +67,30 @@ export default function HourlyAnalysisViewer({ hourlyAnalysis }) {
   if (!hours || hours.length === 0) return null;
 
   const downloadCSV = () => {
-    const header = ["timestamp", "dry_bulb_f", "heating_load_btu_hr", "cooling_load_btu_hr"];
+    const header = ["hour", "month", "day", "hour_of_day", "outdoor_temp_f", "zone_temp_f", "heating_load_btu", "cooling_load_btu", "heating_energy_therms", "cooling_energy_kwh", "lighting_kwh", "equipment_kwh", "fans_kwh", "total_electricity_kwh", "total_gas_therms"];
     const rows = hours.map((h) => [
-      h.timestamp,
-      h.dry_bulb_f ?? "",
-      h.heating_load_btu_hr ?? "",
-      h.cooling_load_btu_hr ?? "",
+      h.hour ?? "",
+      h.month ?? "",
+      h.day ?? "",
+      h.hour_of_day ?? "",
+      h.outdoor_temp_f ?? "",
+      h.zone_temp_f ?? "",
+      h.heating_load_btu ?? "",
+      h.cooling_load_btu ?? "",
+      h.heating_energy_therms ?? "",
+      h.cooling_energy_kwh ?? "",
+      h.lighting_kwh ?? "",
+      h.equipment_kwh ?? "",
+      h.fans_kwh ?? "",
+      h.total_electricity_kwh ?? "",
+      h.total_gas_therms ?? ""
     ]);
     const csv = [header.join(","), ...rows.map((r) => r.join(","))].join("\n");
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
     const url = window.URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `hourly_analysis_${hourlyAnalysis?.year || "year"}.csv`;
+    a.download = `hourly_analysis.csv`;
     document.body.appendChild(a);
     a.click();
     window.URL.revokeObjectURL(url);
@@ -88,11 +98,11 @@ export default function HourlyAnalysisViewer({ hourlyAnalysis }) {
   };
 
   const downloadJSON = () => {
-    const blob = new Blob([JSON.stringify(hourlyAnalysis, null, 2)], { type: "application/json" });
+    const blob = new Blob([JSON.stringify(hours, null, 2)], { type: "application/json" });
     const url = window.URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `hourly_analysis_${hourlyAnalysis?.year || "year"}.json`;
+    a.download = `hourly_analysis.json`;
     document.body.appendChild(a);
     a.click();
     window.URL.revokeObjectURL(url);
@@ -106,7 +116,7 @@ export default function HourlyAnalysisViewer({ hourlyAnalysis }) {
       <CardHeader className="flex flex-col md:flex-row md:items-center md:justify-between">
         <CardTitle className="flex items-center gap-2">
           <BarChart3 className="w-5 h-5 text-emerald-600" />
-          8760-Hour Analysis ({hourlyAnalysis.year})
+          8760-Hour Analysis
         </CardTitle>
         <div className="flex gap-2 mt-3 md:mt-0">
           <Button variant="outline" onClick={downloadCSV} className="gap-2">
@@ -158,9 +168,9 @@ export default function HourlyAnalysisViewer({ hourlyAnalysis }) {
                 <SelectValue placeholder="Metric" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="cooling_load_btu_hr">Cooling Load (BTU/hr)</SelectItem>
-                <SelectItem value="heating_load_btu_hr">Heating Load (BTU/hr)</SelectItem>
-                <SelectItem value="dry_bulb_f">Dry-bulb Temp (F)</SelectItem>
+                <SelectItem value="cooling_load_btu">Cooling Load (BTU/hr)</SelectItem>
+                <SelectItem value="heating_load_btu">Heating Load (BTU/hr)</SelectItem>
+                <SelectItem value="outdoor_temp_f">Outdoor Temp (F)</SelectItem>
               </SelectContent>
             </Select>
           </div>
@@ -171,23 +181,29 @@ export default function HourlyAnalysisViewer({ hourlyAnalysis }) {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Timestamp</TableHead>
-                <TableHead className="text-right">Dry-bulb (F)</TableHead>
-                <TableHead className="text-right">Heating Load (BTU/hr)</TableHead>
-                <TableHead className="text-right">Cooling Load (BTU/hr)</TableHead>
+                <TableHead>Month/Day/Hour</TableHead>
+                <TableHead className="text-right">Outdoor (°F)</TableHead>
+                <TableHead className="text-right">Zone (°F)</TableHead>
+                <TableHead className="text-right">Heating (BTU/hr)</TableHead>
+                <TableHead className="text-right">Cooling (BTU/hr)</TableHead>
+                <TableHead className="text-right">Elec (kWh)</TableHead>
+                <TableHead className="text-right">Gas (therms)</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {previewRows.map((h, idx) => (
                 <TableRow key={idx} className={
-                  metric === "cooling_load_btu_hr" ? "hover:bg-red-50" :
-                  metric === "heating_load_btu_hr" ? "hover:bg-blue-50" :
+                  metric === "cooling_load_btu" ? "hover:bg-red-50" :
+                  metric === "heating_load_btu" ? "hover:bg-blue-50" :
                   "hover:bg-emerald-50"
                 }>
-                  <TableCell className="font-mono">{h.timestamp}</TableCell>
-                  <TableCell className="text-right">{h.dry_bulb_f ?? "-"}</TableCell>
-                  <TableCell className="text-right">{h.heating_load_btu_hr?.toLocaleString() ?? "-"}</TableCell>
-                  <TableCell className="text-right">{h.cooling_load_btu_hr?.toLocaleString() ?? "-"}</TableCell>
+                  <TableCell className="font-mono">{h.month}/{h.day} {h.hour_of_day}:00</TableCell>
+                  <TableCell className="text-right">{h.outdoor_temp_f ?? "-"}</TableCell>
+                  <TableCell className="text-right">{h.zone_temp_f ?? "-"}</TableCell>
+                  <TableCell className="text-right">{h.heating_load_btu?.toLocaleString() ?? "-"}</TableCell>
+                  <TableCell className="text-right">{h.cooling_load_btu?.toLocaleString() ?? "-"}</TableCell>
+                  <TableCell className="text-right">{h.total_electricity_kwh?.toFixed(3) ?? "-"}</TableCell>
+                  <TableCell className="text-right">{h.total_gas_therms?.toFixed(3) ?? "-"}</TableCell>
                 </TableRow>
               ))}
             </TableBody>

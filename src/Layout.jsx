@@ -61,37 +61,37 @@ export default function Layout({ children, currentPageName }) {
 
   return (
     <SidebarProvider>
-      <div className="min-h-screen flex w-full bg-slate-50">
-        <style>{`body { background: #f8fafc; }`}</style>
+      <div className="min-h-screen flex w-full bg-white">
+          <style>{`body { background: #ffffff; }`}</style>
         
-        <Sidebar className="border-r border-slate-200" style={{ background: '#0f172a' }}>
-          <SidebarHeader className="border-b border-slate-700 p-6">
+        <Sidebar className="border-r border-slate-300 bg-white">
+          <SidebarHeader className="border-b border-slate-300 p-6">
             <div className="flex items-center gap-3">
-              <div className="w-12 h-12 rounded-xl flex items-center justify-center bg-gradient-to-br from-green-500 to-emerald-600 shadow-lg">
+              <div className="w-12 h-12 rounded flex items-center justify-center bg-slate-700 border border-slate-400">
                 <Zap className="w-7 h-7 text-white" />
               </div>
               <div>
-                <h2 className="font-bold text-xl text-white">EnergyAudit Pro</h2>
-                <p className="text-xs text-emerald-400 font-semibold">Building Analytics</p>
+                <h2 className="font-bold text-xl text-slate-900">EnergyAudit Pro</h2>
+                <p className="text-xs text-slate-600">Building Analytics</p>
               </div>
             </div>
           </SidebarHeader>
           
           <SidebarContent className="p-4">
             <SidebarGroup>
-              <SidebarGroupLabel className="text-xs font-bold text-slate-400 uppercase tracking-wider px-3 py-4 mb-2">Navigation</SidebarGroupLabel>
+              <SidebarGroupLabel className="text-xs font-bold text-slate-700 uppercase tracking-wider px-3 py-4 mb-2">Navigation</SidebarGroupLabel>
               <SidebarGroupContent>
-                <SidebarMenu className="space-y-2">
+                <SidebarMenu className="space-y-1">
                   {navigationItems.map((item) => {
                     const isActive = location.pathname === item.url;
                     return (
                       <SidebarMenuItem key={item.title}>
-                        <SidebarMenuButton asChild className={`rounded-lg transition-all duration-200 ${isActive ? 'bg-gradient-to-r from-green-500 to-emerald-600 text-white shadow-lg' : 'text-slate-300 hover:bg-slate-800 hover:text-white'}`}>
-                          <Link to={item.url} className="flex items-center gap-4 px-4 py-3.5">
+                        <SidebarMenuButton asChild className={`rounded transition-all ${isActive ? 'bg-slate-200 text-slate-900 border border-slate-300' : 'text-slate-700 hover:bg-slate-100'}`}>
+                          <Link to={item.url} className="flex items-center gap-3 px-4 py-2.5">
                             <item.icon className="w-5 h-5" />
                             <div className="flex-1">
-                              <span className="font-semibold text-sm">{item.title}</span>
-                              <p className={`text-xs ${isActive ? 'text-white/90' : 'text-slate-400'}`}>{item.description}</p>
+                              <span className="font-medium text-sm">{item.title}</span>
+                              <p className="text-xs text-slate-500">{item.description}</p>
                             </div>
                           </Link>
                         </SidebarMenuButton>
@@ -103,25 +103,25 @@ export default function Layout({ children, currentPageName }) {
             </SidebarGroup>
 
             <SidebarGroup className="mt-8">
-              <SidebarGroupLabel className="text-xs font-bold text-slate-400 uppercase tracking-wider px-3 py-4 mb-2">Quick Stats</SidebarGroupLabel>
+              <SidebarGroupLabel className="text-xs font-bold text-slate-700 uppercase tracking-wider px-3 py-4 mb-2">Quick Stats</SidebarGroupLabel>
               <SidebarGroupContent>
-                <div className="px-4 space-y-4">
-                  <div className="bg-slate-800 border border-slate-700 flex items-center gap-3 p-4 rounded-lg">
-                    <div className="w-11 h-11 rounded-lg flex items-center justify-center bg-gradient-to-br from-green-500 to-emerald-600 shadow-lg">
+                <div className="px-4 space-y-3">
+                  <div className="bg-slate-50 border border-slate-300 flex items-center gap-3 p-3 rounded">
+                    <div className="w-10 h-10 rounded flex items-center justify-center bg-slate-700 border border-slate-400">
                       <Leaf className="w-5 h-5 text-white" />
                     </div>
                     <div>
-                      <p className="text-emerald-400 text-xs font-bold">Active Projects</p>
-                      <p className="font-black text-white text-xl">{stats.isLoading ? '...' : stats.activeProjects}</p>
+                      <p className="text-slate-600 text-xs font-medium">Active Projects</p>
+                      <p className="font-bold text-slate-900 text-lg">{stats.isLoading ? '...' : stats.activeProjects}</p>
                     </div>
                   </div>
-                  <div className="bg-slate-800 border border-slate-700 flex items-center gap-3 p-4 rounded-lg">
-                    <div className="w-11 h-11 rounded-lg flex items-center justify-center bg-gradient-to-br from-blue-500 to-blue-600 shadow-lg">
+                  <div className="bg-slate-50 border border-slate-300 flex items-center gap-3 p-3 rounded">
+                    <div className="w-10 h-10 rounded flex items-center justify-center bg-slate-700 border border-slate-400">
                       <BarChart3 className="w-5 h-5 text-white" />
                     </div>
                     <div>
-                      <p className="text-blue-400 text-xs font-bold">Total Audits</p>
-                      <p className="font-black text-white text-xl">{stats.isLoading ? '...' : stats.totalAudits}</p>
+                      <p className="text-slate-600 text-xs font-medium">Total Audits</p>
+                      <p className="font-bold text-slate-900 text-lg">{stats.isLoading ? '...' : stats.totalAudits}</p>
                     </div>
                   </div>
                 </div>
@@ -129,38 +129,38 @@ export default function Layout({ children, currentPageName }) {
             </SidebarGroup>
           </SidebarContent>
 
-          <SidebarFooter className="border-t border-slate-700 p-4">
-            <div className="bg-slate-800 border border-slate-700 flex items-center gap-3 p-3 rounded-lg">
-              <div className="w-10 h-10 rounded-full flex items-center justify-center bg-gradient-to-br from-orange-500 to-orange-600 shadow-lg">
+          <SidebarFooter className="border-t border-slate-300 p-4">
+            <div className="bg-slate-50 border border-slate-300 flex items-center gap-3 p-3 rounded">
+              <div className="w-10 h-10 rounded-full flex items-center justify-center bg-slate-700 border border-slate-400">
                 <User className="w-5 h-5 text-white" />
               </div>
               <div className="flex-1 min-w-0">
-                <p className="font-bold text-white text-sm truncate">Energy Professional</p>
-                <p className="text-xs text-orange-400 truncate font-semibold">Certified Auditor</p>
+                <p className="font-medium text-slate-900 text-sm truncate">Energy Professional</p>
+                <p className="text-xs text-slate-600 truncate">Certified Auditor</p>
               </div>
             </div>
           </SidebarFooter>
         </Sidebar>
 
-        <main className="flex-1 flex flex-col overflow-hidden bg-slate-50">
-          <header className="bg-white border-b border-slate-200 px-4 py-3 md:hidden shadow-sm">
+        <main className="flex-1 flex flex-col overflow-hidden bg-white">
+          <header className="bg-white border-b border-slate-300 px-4 py-3 md:hidden">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-3">
-                <SidebarTrigger className="p-2 rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200" />
+                <SidebarTrigger className="p-2 rounded bg-slate-100 text-slate-700 hover:bg-slate-200 border border-slate-300" />
                 <div className="flex items-center gap-2">
-                  <div className="w-8 h-8 rounded-lg flex items-center justify-center bg-gradient-to-br from-green-500 to-emerald-600">
+                  <div className="w-8 h-8 rounded flex items-center justify-center bg-slate-700 border border-slate-400">
                     <Zap className="w-5 h-5 text-white" />
                   </div>
                   <h1 className="text-lg font-bold text-slate-900">EnergyAudit Pro</h1>
                 </div>
               </div>
-              <Button variant="ghost" size="icon" className="relative bg-slate-100 text-slate-700 rounded-lg hover:bg-slate-200">
+              <Button variant="ghost" size="icon" className="relative bg-slate-100 text-slate-700 rounded hover:bg-slate-200 border border-slate-300">
                 <Bell className="w-5 h-5" />
-                <Badge className="absolute -top-1 -right-1 w-5 h-5 p-0 text-xs font-bold bg-gradient-to-br from-red-500 to-red-600 border-2 border-white">{stats.activeProjects}</Badge>
+                <Badge className="absolute -top-1 -right-1 w-5 h-5 p-0 text-xs font-bold bg-slate-700 text-white border-2 border-white">{stats.activeProjects}</Badge>
               </Button>
             </div>
           </header>
-          <div className="flex-1 overflow-auto">{children}</div>
+          <div className="flex-1 overflow-auto bg-slate-50">{children}</div>
         </main>
       </div>
     </SidebarProvider>

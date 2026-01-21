@@ -140,18 +140,24 @@ function calculateBuildingParams(audit) {
   const roofR = audit.building_envelope?.roof_construction?.insulation_r_value || 19;
   const windowU = 0.5; // Default U-factor for double pane
   
+  // Calculate gross wall area first
+  const perimeter = 4 * Math.sqrt(floorArea);
+  const wallHeight = 10;
+  const wallAreaGross = perimeter * wallHeight;
+  
   // Calculate window area (assume 20% of wall area if not specified)
   let windowArea = 0;
   if (audit.windows_doors?.windows?.length > 0) {
     windowArea = audit.windows_doors.windows.reduce((sum, w) => sum + (w.total_area_sqft || 0), 0);
   } else {
-    windowArea = floorArea * 0.2; // Default 20% window-to-wall ratio
+    windowArea = wallAreaGross * 0.2; // Default 20% window-to-wall ratio
   }
   
-  // Calculate wall area (perimeter * height - windows)
-  const perimeter = 4 * Math.sqrt(floorArea);
-  const wallHeight = 10;
-  const wallArea = perimeter * wallHeight - windowArea;
+  // Clamp window area to prevent negative wall area
+  windowArea = Math.min(windowArea, wallAreaGross * 0.9);
+  
+  // Calculate net wall area
+  const wallArea = wallAreaGross - windowArea;
   const roofArea = floorArea;
   
   // Infiltration

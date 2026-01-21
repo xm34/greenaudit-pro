@@ -239,7 +239,6 @@ export async function runSimulation(audit, weatherDataSource) {
     // Initialize accumulators
     let annualHeatingLoad = 0;
     let annualCoolingLoad = 0;
-    let annualHeatingElec = 0;
     let annualHeatingGas = 0;
     let annualCoolingElec = 0;
     let annualLightingElec = 0;
@@ -385,7 +384,7 @@ export async function runSimulation(audit, weatherDataSource) {
     }
     
     // Calculate EUI
-    const totalElecKwh = annualCoolingElec + annualLightingElec + annualEquipmentElec + annualFansElec + annualHeatingElec;
+    const totalElecKwh = annualCoolingElec + annualLightingElec + annualEquipmentElec + annualFansElec;
     const totalGasTherms = annualHeatingGas;
     const totalBtu = (totalElecKwh * BTU_PER_KWH) + (totalGasTherms * BTU_PER_THERM);
     const eui = totalBtu / building.floorArea / 1000; // kBtu/sqft
@@ -401,7 +400,6 @@ export async function runSimulation(audit, weatherDataSource) {
       },
       end_use_breakdown: {
         hvac_cooling_kwh: Math.round(annualCoolingElec),
-        hvac_heating_kwh: Math.round(annualHeatingElec),
         heating_gas_therms: Math.round(annualHeatingGas),
         lighting_kwh: Math.round(annualLightingElec),
         equipment_kwh: Math.round(annualEquipmentElec),

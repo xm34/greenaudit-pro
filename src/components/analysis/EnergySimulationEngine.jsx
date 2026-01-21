@@ -272,7 +272,9 @@ export async function runSimulation(audit, weatherDataSource) {
       const conductionLoss = wallLoss + roofLoss + windowLoss;
       
       // Infiltration losses based on ZONE temp (negative = heat loss)
-      const infiltrationLoss = -1.08 * (building.volume * building.ach_natural) * deltaT;
+      // Convert ACH to CFM: cfm = volume * ach / 60
+      const infiltrationCFM = (building.volume * building.ach_natural) / 60;
+      const infiltrationLoss = -1.08 * infiltrationCFM * deltaT;
       
       // Solar gains through windows (positive = heat gain)
       const solarRadiation = hour.directNormalRadiation + hour.diffuseHorizontalRadiation;

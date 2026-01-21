@@ -260,29 +260,35 @@ export async function runSimulation(audit, weatherDataSource) {
       const outdoorTemp = hour.dryBulbTemp * 9/5 + 32; // Convert C to F
       const monthIndex = hour.month - 1;
       
-      // Conduction losses
-      const wallLoss = (building.wallArea / building.wallR) * (outdoorTemp - 70);
-      const roofLoss = (building.roofArea / building.roofR) * (outdoorTemp - 70);
-      const windowLoss = (building.windowArea * building.windowU) * (outdoorTemp - 70);
+      // Conduction losses (negative = heat loss)
+      const deltaT = 70 - outdoorTemp;
+      const wallLoss = -(building.wallArea / building.wallR) * deltaT;
+      const roofLoss = -(building.roofArea / building.roofR) * deltaT;
+      const windowLoss = -(building.windowArea * building.windowU) * deltaT;
       const conductionLoss = wallLoss + roofLoss + windowLoss;
       
-      // Infiltration losses
-      const infiltrationLoss = 1.08 * (building.volume * building.ach_natural) * (outdoorTemp - 70);
+      // Infiltration losses (negative = heat loss)
+      const infiltrationLoss = -1.08 * (building.volume * building.ach_natural) * deltaT;
       
-      // Solar gains through windows (simplified)
-      const solarGain = building.windowArea * (hour.directNormalRadiation + hour.diffuseHorizontalRadiation) * 0.6 * 3.412; // Convert W to BTU/hr
+      // Solar gains through windows (positive = heat gain)
+      const solarRadiation = hour.directNormalRadiation + hour.diffuseHorizontalRadiation;
+      const solarGain = building.windowArea * solarRadiation * 0.6 * 3.412; // Convert W to BTU/hr
       
-      // Internal gains
-      const internalGainBtu = internalGains.totalWatts * 3.412;
+      // Internal gains (positive = heat gain)
+      const isOccupied = hour.hour >= 8 && hour.hour <= 18;
+      const occupancyFactor = isOccupied ? 1.0 : 0.3;
+      const internalGainBtu = internalGains.totalWatts * 3.412 * occupancyFactor;
       
-      // Net heat balance
-      const netHeat = conductionLoss + infiltrationLoss + internalGainBtu + solarGain;
+      // Net heat balance (positive = net heat gain, negative = net heat loss)
+      const netHeat = conductionLoss + infiltrationLoss + solarGain + internalGainBtu;
       
+      // EnergyPlus Ideal Loads approach
       let heatingLoad = 0;
       let coolingLoad = 0;
       
+      // Determine if heating or cooling is needed based on zone temperature
       if (netHeat < 0) {
-        // Need heating
+        // Net heat loss - need heating to maintain setpoint
         heatingLoad = Math.abs(netHeat);
         annualHeatingLoad += heatingLoad;
         monthlyData[monthIndex].heatingLoad += heatingLoad;
@@ -291,8 +297,8 @@ export async function runSimulation(audit, weatherDataSource) {
           peakHeatingLoad = heatingLoad;
           peakHeatingHour = { ...hour, temp: outdoorTemp, load: heatingLoad };
         }
-      } else if (outdoorTemp > coolingSetpoint) {
-        // Need cooling
+      } else if (netHeat > 0) {
+        // Net heat gain - need cooling to maintain setpoint
         coolingLoad = netHeat;
         annualCoolingLoad += coolingLoad;
         monthlyData[monthIndex].coolingLoad += coolingLoad;
@@ -303,7 +309,7 @@ export async function runSimulation(audit, weatherDataSource) {
         }
       }
       
-      // Convert loads to energy
+      // Convert loads to energy consumption (accounting for equipment efficiency)
       const heatingEnergyBtu = heatingLoad / heatingEff;
       const coolingEnergyBtu = coolingLoad / coolingCOP;
       
@@ -317,30 +323,40 @@ export async function runSimulation(audit, weatherDataSource) {
       annualCoolingElec += coolingElec;
       monthlyData[monthIndex].electricity += coolingElec;
       
-      // Lighting (assume on for typical hours)
-      const isOccupied = hour.hour >= 8 && hour.hour <= 18;
-      const lightingElec = isOccupied ? internalGains.lightingWatts / 1000 : 0;
+      // Lighting (with occupancy schedule)
+      const lightingElec = isOccupied ? (internalGains.lightingWatts / 1000) : (internalGains.lightingWatts / 1000 * 0.1);
       annualLightingElec += lightingElec;
       monthlyData[monthIndex].electricity += lightingElec;
       
-      // Equipment (assume on for typical hours)
-      const equipmentElec = isOccupied ? internalGains.equipmentWatts / 1000 : 0;
+      // Equipment (with occupancy schedule)
+      const equipmentElec = isOccupied ? (internalGains.equipmentWatts / 1000) : (internalGains.equipmentWatts / 1000 * 0.3);
       annualEquipmentElec += equipmentElec;
       monthlyData[monthIndex].electricity += equipmentElec;
       
-      // Fans (10% of HVAC load)
-      const fansElec = (coolingElec + heatingLoad / BTU_PER_KWH) * 0.1;
+      // Fans (proportional to HVAC operation)
+      const hvacLoad = coolingLoad + heatingLoad;
+      const fansElec = hvacLoad > 0 ? (hvacLoad / BTU_PER_KWH) * 0.15 : 0;
       annualFansElec += fansElec;
       monthlyData[monthIndex].electricity += fansElec;
       
-      // Store hourly data
+      // Store hourly data with all components
+      const totalHourlyElec = coolingElec + lightingElec + equipmentElec + fansElec;
       hourlyAnalysis.push({
         hour: h + 1,
-        outdoorTemp,
-        heatingLoad,
-        coolingLoad,
-        electricity: coolingElec + lightingElec + equipmentElec + fansElec,
-        gas: gasUsage
+        month: hour.month,
+        day: hour.day,
+        hour_of_day: hour.hour,
+        outdoor_temp_f: Math.round(outdoorTemp * 10) / 10,
+        heating_load_btu: Math.round(heatingLoad),
+        cooling_load_btu: Math.round(coolingLoad),
+        heating_energy_therms: Math.round(gasUsage * 1000) / 1000,
+        cooling_energy_kwh: Math.round(coolingElec * 1000) / 1000,
+        lighting_kwh: Math.round(lightingElec * 1000) / 1000,
+        equipment_kwh: Math.round(equipmentElec * 1000) / 1000,
+        fans_kwh: Math.round(fansElec * 1000) / 1000,
+        total_electricity_kwh: Math.round(totalHourlyElec * 1000) / 1000,
+        total_gas_therms: Math.round(gasUsage * 1000) / 1000,
+        net_heat_balance_btu: Math.round(netHeat)
       });
     }
     

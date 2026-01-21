@@ -1,4 +1,3 @@
-
 import React, { useState, useEffect } from "react";
 import { EnergyAudit } from "@/entities/EnergyAudit";
 import { useNavigate } from "react-router-dom";
@@ -99,7 +98,7 @@ export default function AuditDetails() {
 
   if (isLoading) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-slate-50 to-green-50 p-6">
+      <div className="min-h-screen bg-slate-50 p-6">
         <div className="max-w-6xl mx-auto">
           <div className="animate-pulse space-y-6">
             <div className="h-8 bg-gray-200 rounded w-1/3"></div>
@@ -112,7 +111,7 @@ export default function AuditDetails() {
 
   if (error || !audit) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-slate-50 to-green-50 p-6">
+      <div className="min-h-screen bg-slate-50 p-6">
         <div className="max-w-6xl mx-auto">
           <Card>
             <CardContent className="p-8 text-center">
@@ -133,25 +132,8 @@ export default function AuditDetails() {
   const StatusIcon = status.icon;
 
   return (
-    <div className="min-h-screen p-6 relative overflow-hidden">
-      {/* Background Gradient Layer */}
-      <div
-        className="fixed inset-0 z-0"
-        style={{
-          background: 'linear-gradient(135deg, #1e3a8a, #16a34a, #0d9488)', // Deep blue, green, teal
-          backgroundSize: '400% 400%',
-          animation: 'gradientShift 15s ease infinite',
-        }}
-      ></div>
-      {/* Keyframe animation for background gradient (add this to your global CSS or within a style tag if needed)
-      @keyframes gradientShift {
-        0% { background-position: 0% 50%; }
-        50% { background-position: 100% 50%; }
-        100% { background-position: 0% 50%; }
-      }
-      */}
-
-      <div className="max-w-6xl mx-auto space-y-8 relative z-10">
+    <div className="min-h-screen bg-slate-50 p-6">
+      <div className="max-w-6xl mx-auto space-y-6">
         {/* Header */}
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-4">
@@ -159,37 +141,24 @@ export default function AuditDetails() {
               variant="outline"
               size="icon"
               onClick={() => navigate(createPageUrl("Projects"))}
-              className="hover:bg-white/10 text-white rounded-xl" style={{
-                background: 'rgba(255, 255, 255, 0.1)',
-                border: '1px solid rgba(255, 255, 255, 0.2)',
-                backdropFilter: 'blur(10px)'
-              }}
             >
               <ArrowLeft className="w-4 h-4" />
             </Button>
             <div>
               <div className="flex items-center gap-3 mb-2">
-                <h1 className="text-3xl font-bold text-white drop-shadow-lg">{audit.project_name}</h1>
-                <Badge className="flex items-center gap-1 backdrop-blur-sm" style={{
-                  background: 'rgba(255, 255, 255, 0.2)',
-                  border: '1px solid rgba(255, 255, 255, 0.25)',
-                  color: 'white'
-                }}>
+                <h1 className="text-3xl font-bold text-slate-900">{audit.project_name}</h1>
+                <Badge className={`flex items-center gap-1 ${status.color}`}>
                   <StatusIcon className="w-3 h-3" />
                   {status.label}
                 </Badge>
               </div>
-              <p className="text-white/80 text-lg drop-shadow">{audit.building_name}</p>
+              <p className="text-slate-600 text-lg">{audit.building_name}</p>
             </div>
           </div>
           <div className="flex gap-2">
             <AlertDialog>
               <AlertDialogTrigger asChild>
-                <Button variant="outline" className="text-red-200 hover:text-red-100 hover:bg-red-500/20 rounded-xl" style={{
-                  background: 'rgba(239, 68, 68, 0.1)',
-                  border: '1px solid rgba(239, 68, 68, 0.3)',
-                  backdropFilter: 'blur(10px)'
-                }}>
+                <Button variant="outline" className="text-red-600 hover:bg-red-50">
                   <Trash2 className="w-4 h-4 mr-2" />
                   Delete Project
                 </Button>
@@ -214,11 +183,7 @@ export default function AuditDetails() {
             </AlertDialog>
             <Button
               onClick={() => navigate(createPageUrl(`NewAudit?edit=${audit.id}`))}
-              className="rounded-xl shadow-xl hover:shadow-2xl transition-all duration-300 hover:scale-105" style={{
-                background: 'linear-gradient(135deg, rgba(34, 197, 94, 0.9), rgba(16, 185, 129, 0.9))',
-                border: '1px solid rgba(255, 255, 255, 0.3)',
-                color: 'white'
-              }}
+              className="bg-slate-700 hover:bg-slate-800 text-white"
             >
               <Edit className="w-4 h-4 mr-2" />
               Edit Audit Data
@@ -227,42 +192,30 @@ export default function AuditDetails() {
         </div>
 
         {/* Overview Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-          <Card className="border-0 rounded-2xl backdrop-blur-xl transition-all duration-300 hover:scale-105" style={{
-            background: 'linear-gradient(135deg, rgba(59, 130, 246, 0.15), rgba(37, 99, 235, 0.1))',
-            border: '1px solid rgba(255, 255, 255, 0.18)'
-          }}>
-            <CardContent className="p-6">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+          <Card className="border border-slate-300">
+            <CardContent className="p-4">
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-lg flex items-center justify-center" style={{
-                  background: 'rgba(59, 130, 246, 0.3)',
-                  backdropFilter: 'blur(5px)'
-                }}>
-                  <Building2 className="w-5 h-5 text-white" />
+                <div className="w-10 h-10 rounded flex items-center justify-center bg-slate-200">
+                  <Building2 className="w-5 h-5 text-slate-700" />
                 </div>
                 <div>
-                  <p className="text-sm text-white/70">Building Type</p>
-                  <p className="font-semibold text-white capitalize">{audit.building_type || 'Not specified'}</p>
+                  <p className="text-sm text-slate-600">Building Type</p>
+                  <p className="font-semibold text-slate-900 capitalize">{audit.building_type || 'Not specified'}</p>
                 </div>
               </div>
             </CardContent>
           </Card>
 
-          <Card className="border-0 rounded-2xl backdrop-blur-xl transition-all duration-300 hover:scale-105" style={{
-            background: 'linear-gradient(135deg, rgba(16, 185, 129, 0.15), rgba(5, 150, 105, 0.1))',
-            border: '1px solid rgba(255, 255, 255, 0.18)'
-          }}>
-            <CardContent className="p-6">
+          <Card className="border border-slate-300">
+            <CardContent className="p-4">
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-lg flex items-center justify-center" style={{
-                  background: 'rgba(16, 185, 129, 0.3)',
-                  backdropFilter: 'blur(5px)'
-                }}>
-                  <MapPin className="w-5 h-5 text-white" />
+                <div className="w-10 h-10 rounded flex items-center justify-center bg-slate-200">
+                  <MapPin className="w-5 h-5 text-slate-700" />
                 </div>
                 <div>
-                  <p className="text-sm text-white/70">Floor Area</p>
-                  <p className="font-semibold text-white">
+                  <p className="text-sm text-slate-600">Floor Area</p>
+                  <p className="font-semibold text-slate-900">
                     {audit.floor_area ? `${audit.floor_area.toLocaleString()} sq ft` : 'Not specified'}
                   </p>
                 </div>
@@ -270,41 +223,29 @@ export default function AuditDetails() {
             </CardContent>
           </Card>
 
-          <Card className="border-0 rounded-2xl backdrop-blur-xl transition-all duration-300 hover:scale-105" style={{
-            background: 'linear-gradient(135deg, rgba(245, 158, 11, 0.15), rgba(217, 119, 6, 0.1))',
-            border: '1px solid rgba(255, 255, 255, 0.18)'
-          }}>
-            <CardContent className="p-6">
+          <Card className="border border-slate-300">
+            <CardContent className="p-4">
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-lg flex items-center justify-center" style={{
-                  background: 'rgba(245, 158, 11, 0.3)',
-                  backdropFilter: 'blur(5px)'
-                }}>
-                  <Calendar className="w-5 h-5 text-white" />
+                <div className="w-10 h-10 rounded flex items-center justify-center bg-slate-200">
+                  <Calendar className="w-5 h-5 text-slate-700" />
                 </div>
                 <div>
-                  <p className="text-sm text-white/70">Year Built</p>
-                  <p className="font-semibold text-white">{audit.year_built || 'Not specified'}</p>
+                  <p className="text-sm text-slate-600">Year Built</p>
+                  <p className="font-semibold text-slate-900">{audit.year_built || 'Not specified'}</p>
                 </div>
               </div>
             </CardContent>
           </Card>
 
-          <Card className="border-0 rounded-2xl backdrop-blur-xl transition-all duration-300 hover:scale-105" style={{
-            background: 'linear-gradient(135deg, rgba(168, 85, 247, 0.15), rgba(139, 92, 246, 0.1))',
-            border: '1px solid rgba(255, 255, 255, 0.18)'
-          }}>
-            <CardContent className="p-6">
+          <Card className="border border-slate-300">
+            <CardContent className="p-4">
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-lg flex items-center justify-center" style={{
-                  background: 'rgba(168, 85, 247, 0.3)',
-                  backdropFilter: 'blur(5px)'
-                }}>
-                  <Users className="w-5 h-5 text-white" />
+                <div className="w-10 h-10 rounded flex items-center justify-center bg-slate-200">
+                  <Users className="w-5 h-5 text-slate-700" />
                 </div>
                 <div>
-                  <p className="text-sm text-white/70">Client</p>
-                  <p className="font-semibold text-white">{audit.client_name || 'Not specified'}</p>
+                  <p className="text-sm text-slate-600">Client</p>
+                  <p className="font-semibold text-slate-900">{audit.client_name || 'Not specified'}</p>
                 </div>
               </div>
             </CardContent>
@@ -313,44 +254,41 @@ export default function AuditDetails() {
 
 
         {/* Main Content */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           {/* Building Details */}
           <div className="lg:col-span-2 space-y-6">
-            <Card className="border-0 rounded-2xl backdrop-blur-xl" style={{
-              background: 'rgba(255, 255, 255, 0.05)',
-              border: '1px solid rgba(255, 255, 255, 0.18)'
-            }}>
+            <Card className="border border-slate-300">
               <CardHeader>
-                <CardTitle className="flex items-center gap-2 text-white">
-                  <Building2 className="w-5 h-5 text-white" />
+                <CardTitle className="flex items-center gap-2 text-slate-900">
+                  <Building2 className="w-5 h-5 text-slate-700" />
                   Building Information
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-4">
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div>
-                    <p className="text-sm text-white/70">Location</p>
-                    <p className="font-medium text-white">
+                    <p className="text-sm text-slate-600">Location</p>
+                    <p className="font-medium text-slate-900">
                       {audit.location?.city && audit.location?.state
                         ? `${audit.location.city}, ${audit.location.state}`
                         : 'Not specified'
                       }
                     </p>
                     {audit.location?.address && (
-                      <p className="text-sm text-white/50">{audit.location.address}</p>
+                      <p className="text-sm text-slate-500">{audit.location.address}</p>
                     )}
                   </div>
                   <div>
-                    <p className="text-sm text-white/70">Stories</p>
-                    <p className="font-medium text-white">{audit.number_of_stories || 'Not specified'}</p>
+                    <p className="text-sm text-slate-600">Stories</p>
+                    <p className="font-medium text-slate-900">{audit.number_of_stories || 'Not specified'}</p>
                   </div>
                   <div>
-                    <p className="text-sm text-white/70">Climate Zone</p>
-                    <p className="font-medium text-white">{audit.location?.climate_zone || 'Not specified'}</p>
+                    <p className="text-sm text-slate-600">Climate Zone</p>
+                    <p className="font-medium text-slate-900">{audit.location?.climate_zone || 'Not specified'}</p>
                   </div>
                   <div>
-                    <p className="text-sm text-white/70">Audit Date</p>
-                    <p className="font-medium text-white">
+                    <p className="text-sm text-slate-600">Audit Date</p>
+                    <p className="font-medium text-slate-900">
                       {audit.audit_date ? new Date(audit.audit_date).toLocaleDateString() : 'Not scheduled'}
                     </p>
                   </div>
@@ -359,39 +297,36 @@ export default function AuditDetails() {
             </Card>
 
             {(audit.energy_data?.annual_electricity_kwh || audit.energy_data?.annual_gas_therms) && (
-              <Card className="border-0 rounded-2xl backdrop-blur-xl" style={{
-                background: 'rgba(255, 255, 255, 0.05)',
-                border: '1px solid rgba(255, 255, 255, 0.18)'
-              }}>
+              <Card className="border border-slate-300">
                 <CardHeader>
-                  <CardTitle className="flex items-center gap-2 text-white">
-                    <Zap className="w-5 h-5 text-white" />
+                  <CardTitle className="flex items-center gap-2 text-slate-900">
+                    <Zap className="w-5 h-5 text-slate-700" />
                     Energy Usage Data
                   </CardTitle>
                 </CardHeader>
                 <CardContent>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     {audit.energy_data.annual_electricity_kwh && (
-                      <div className="text-center p-4 rounded-lg" style={{ background: 'rgba(59, 130, 246, 0.1)', border: '1px solid rgba(59, 130, 246, 0.2)' }}>
-                        <p className="text-sm text-white/70 mb-1">Annual Electricity</p>
-                        <p className="text-2xl font-bold text-blue-200">
+                      <div className="text-center p-4 rounded bg-blue-50 border border-blue-200">
+                        <p className="text-sm text-slate-600 mb-1">Annual Electricity</p>
+                        <p className="text-2xl font-bold text-blue-700">
                           {parseInt(audit.energy_data.annual_electricity_kwh).toLocaleString()} kWh
                         </p>
                         {audit.energy_data.electricity_cost_per_kwh && (
-                          <p className="text-sm text-white/50">
+                          <p className="text-sm text-slate-600">
                             ~${(audit.energy_data.annual_electricity_kwh * audit.energy_data.electricity_cost_per_kwh).toLocaleString()} annually
                           </p>
                         )}
                       </div>
                     )}
                     {audit.energy_data.annual_gas_therms && (
-                      <div className="text-center p-4 rounded-lg" style={{ background: 'rgba(16, 185, 129, 0.1)', border: '1px solid rgba(16, 185, 129, 0.2)' }}>
-                        <p className="text-sm text-white/70 mb-1">Annual Gas</p>
-                        <p className="text-2xl font-bold text-green-200">
+                      <div className="text-center p-4 rounded bg-green-50 border border-green-200">
+                        <p className="text-sm text-slate-600 mb-1">Annual Gas</p>
+                        <p className="text-2xl font-bold text-green-700">
                           {parseInt(audit.energy_data.annual_gas_therms).toLocaleString()} Therms
                         </p>
                         {audit.energy_data.gas_cost_per_therm && (
-                          <p className="text-sm text-white/50">
+                          <p className="text-sm text-slate-600">
                             ~${(audit.energy_data.annual_gas_therms * audit.energy_data.gas_cost_per_therm).toLocaleString()} annually
                           </p>
                         )}
@@ -404,34 +339,31 @@ export default function AuditDetails() {
 
             <BenchmarkingCard audit={audit} />
 
-            <Card className="border-0 rounded-2xl backdrop-blur-xl" style={{
-              background: 'rgba(255, 255, 255, 0.05)',
-              border: '1px solid rgba(255, 255, 255, 0.18)'
-            }}>
+            <Card className="border border-slate-300">
               <CardHeader>
-                <CardTitle className="text-white">Systems Assessment Summary</CardTitle>
+                <CardTitle className="text-slate-900">Systems Assessment Summary</CardTitle>
               </CardHeader>
               <CardContent>
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                  <div className="text-center p-3 rounded-lg" style={{ background: 'rgba(239, 68, 68, 0.1)', border: '1px solid rgba(239, 68, 68, 0.2)' }}>
-                    <Thermometer className="w-6 h-6 text-red-200 mx-auto mb-2" />
-                    <p className="text-sm text-white/70">HVAC Systems</p>
-                    <p className="font-bold text-red-200">{audit.hvac_systems?.length || 0}</p>
+                  <div className="text-center p-3 rounded bg-red-50 border border-red-200">
+                    <Thermometer className="w-6 h-6 text-red-700 mx-auto mb-2" />
+                    <p className="text-sm text-slate-600">HVAC Systems</p>
+                    <p className="font-bold text-slate-900">{audit.hvac_systems?.length || 0}</p>
                   </div>
-                  <div className="text-center p-3 rounded-lg" style={{ background: 'rgba(250, 204, 21, 0.1)', border: '1px solid rgba(250, 204, 21, 0.2)' }}>
-                    <Lightbulb className="w-6 h-6 text-yellow-200 mx-auto mb-2" />
-                    <p className="text-sm text-white/70">Lighting Zones</p>
-                    <p className="font-bold text-yellow-200">{audit.lighting_systems?.length || 0}</p>
+                  <div className="text-center p-3 rounded bg-yellow-50 border border-yellow-200">
+                    <Lightbulb className="w-6 h-6 text-yellow-700 mx-auto mb-2" />
+                    <p className="text-sm text-slate-600">Lighting Zones</p>
+                    <p className="font-bold text-slate-900">{audit.lighting_systems?.length || 0}</p>
                   </div>
-                  <div className="text-center p-3 rounded-lg" style={{ background: 'rgba(168, 85, 247, 0.1)', border: '1px solid rgba(168, 85, 247, 0.2)' }}>
-                    <Settings className="w-6 h-6 text-purple-200 mx-auto mb-2" />
-                    <p className="text-sm text-white/70">Equipment</p>
-                    <p className="font-bold text-purple-200">{audit.appliances_equipment?.length || 0}</p>
+                  <div className="text-center p-3 rounded bg-purple-50 border border-purple-200">
+                    <Settings className="w-6 h-6 text-purple-700 mx-auto mb-2" />
+                    <p className="text-sm text-slate-600">Equipment</p>
+                    <p className="font-bold text-slate-900">{audit.appliances_equipment?.length || 0}</p>
                   </div>
-                  <div className="text-center p-3 rounded-lg" style={{ background: 'rgba(99, 102, 241, 0.1)', border: '1px solid rgba(99, 102, 241, 0.2)' }}>
-                    <Zap className="w-6 h-6 text-indigo-200 mx-auto mb-2" />
-                    <p className="text-sm text-white/70">Phantom Loads</p>
-                    <p className="font-bold text-indigo-200">{audit.phantom_loads?.length || 0}</p>
+                  <div className="text-center p-3 rounded bg-indigo-50 border border-indigo-200">
+                    <Zap className="w-6 h-6 text-indigo-700 mx-auto mb-2" />
+                    <p className="text-sm text-slate-600">Phantom Loads</p>
+                    <p className="font-bold text-slate-900">{audit.phantom_loads?.length || 0}</p>
                   </div>
                 </div>
               </CardContent>
@@ -440,51 +372,44 @@ export default function AuditDetails() {
 
           {/* Sidebar */}
           <div className="space-y-6">
-            <Card className="border-0 rounded-2xl backdrop-blur-xl" style={{
-              background: 'rgba(255, 255, 255, 0.05)',
-              border: '1px solid rgba(255, 255, 255, 0.18)'
-            }}>
+            <Card className="border border-slate-300">
               <CardHeader>
-                <CardTitle className="text-white">Analysis & Reporting</CardTitle>
+                <CardTitle className="text-slate-900">Analysis & Reporting</CardTitle>
               </CardHeader>
               <CardContent className="space-y-3">
                 <Button
-                  className="w-full justify-start rounded-xl text-white hover:bg-blue-600/70"
+                  className="w-full justify-start bg-slate-700 hover:bg-slate-800 text-white"
                   onClick={() => handleNavigateToAnalysis('analysis')}
-                  style={{ background: 'rgba(59, 130, 246, 0.2)', border: '1px solid rgba(59, 130, 246, 0.3)', backdropFilter: 'blur(5px)' }}
                 >
                   <BrainCircuit className="w-4 h-4 mr-2" />
                   Full Analysis & Recommendations
                 </Button>
                 <Button
-                  className="w-full justify-start rounded-xl text-white/80 hover:bg-white/10"
-                  style={{ background: 'rgba(255, 255, 255, 0.05)', border: '1px solid rgba(255, 255, 255, 0.1)' }}
+                  variant="outline"
+                  className="w-full justify-start"
                   onClick={() => handleNavigateToAnalysis('export')}
                 >
-                  <FileCode className="w-4 h-4 mr-2 text-white/70" />
+                  <FileCode className="w-4 h-4 mr-2" />
                   Export for EnergyPlus
                 </Button>
                 <Button
-                  className="w-full justify-start rounded-xl text-white/80 hover:bg-white/10"
-                  style={{ background: 'rgba(255, 255, 255, 0.05)', border: '1px solid rgba(255, 255, 255, 0.1)' }}
+                  variant="outline"
+                  className="w-full justify-start"
                   onClick={() => handleNavigateToAnalysis('report')}
                 >
-                  <FileText className="w-4 h-4 mr-2 text-white/70" />
+                  <FileText className="w-4 h-4 mr-2" />
                   Generate PDF Report
                 </Button>
               </CardContent>
             </Card>
 
             {audit.notes && (
-              <Card className="border-0 rounded-2xl backdrop-blur-xl" style={{
-                background: 'rgba(255, 255, 255, 0.05)',
-                border: '1px solid rgba(255, 255, 255, 0.18)'
-              }}>
+              <Card className="border border-slate-300">
                 <CardHeader>
-                  <CardTitle className="text-white">Project Notes</CardTitle>
+                  <CardTitle className="text-slate-900">Project Notes</CardTitle>
                 </CardHeader>
                 <CardContent>
-                  <p className="text-white/70 text-sm leading-relaxed">{audit.notes}</p>
+                  <p className="text-slate-600 text-sm leading-relaxed">{audit.notes}</p>
                 </CardContent>
               </Card>
             )}

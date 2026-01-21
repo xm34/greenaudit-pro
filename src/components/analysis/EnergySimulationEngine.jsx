@@ -419,7 +419,7 @@ export async function runSimulation(audit, weatherDataSource) {
           peak_load_btu_hr: Math.round(peakCoolingHour.load),
           outdoor_temp_f: Math.round(peakCoolingHour.temp),
           hourly_profile_btu_hr: Array(24).fill(0).map((_, i) => 
-            Math.round(peakCoolingHour.load * (0.3 + 0.7 * Math.sin((i - 6) * Math.PI / 12)))
+            Math.round(peakCoolingHour.load * Math.max(0, 0.3 + 0.7 * Math.sin((i - 6) * Math.PI / 12)))
           )
         } : null,
         heating: peakHeatingHour ? {
@@ -428,7 +428,7 @@ export async function runSimulation(audit, weatherDataSource) {
           peak_load_btu_hr: Math.round(peakHeatingHour.load),
           outdoor_temp_f: Math.round(peakHeatingHour.temp),
           hourly_profile_btu_hr: Array(24).fill(0).map((_, i) => 
-            Math.round(peakHeatingHour.load * (0.5 + 0.5 * Math.cos((i - 18) * Math.PI / 12)))
+            Math.round(peakHeatingHour.load * Math.max(0, 0.5 + 0.5 * Math.cos((i - 18) * Math.PI / 12)))
           )
         } : null
       },

@@ -254,20 +254,24 @@ export async function runSimulation(audit, weatherDataSource) {
     
     const hourlyAnalysis = [];
     
+    // Zone temperature with thermal mass (simplified capacitance model)
+    let zoneTemp = 72; // Initial zone temperature (°F)
+    const thermalCapacitance = building.volume * 0.075 * 0.24 * 1.08; // lb * Btu/(lb·°F) * air density adjustment
+    
     // Simulate each hour
     for (let h = 0; h < hourlyData.length; h++) {
       const hour = hourlyData[h];
       const outdoorTemp = hour.dryBulbTemp * 9/5 + 32; // Convert C to F
       const monthIndex = hour.month - 1;
       
-      // Conduction losses (negative = heat loss)
-      const deltaT = 70 - outdoorTemp;
+      // Conduction losses based on ZONE temp (negative = heat loss)
+      const deltaT = zoneTemp - outdoorTemp;
       const wallLoss = -(building.wallArea / building.wallR) * deltaT;
       const roofLoss = -(building.roofArea / building.roofR) * deltaT;
       const windowLoss = -(building.windowArea * building.windowU) * deltaT;
       const conductionLoss = wallLoss + roofLoss + windowLoss;
       
-      // Infiltration losses (negative = heat loss)
+      // Infiltration losses based on ZONE temp (negative = heat loss)
       const infiltrationLoss = -1.08 * (building.volume * building.ach_natural) * deltaT;
       
       // Solar gains through windows (positive = heat gain)
@@ -282,31 +286,40 @@ export async function runSimulation(audit, weatherDataSource) {
       // Net heat balance (positive = net heat gain, negative = net heat loss)
       const netHeat = conductionLoss + infiltrationLoss + solarGain + internalGainBtu;
       
-      // EnergyPlus Ideal Loads approach
+      // EnergyPlus Ideal Loads approach with zone temperature control
       let heatingLoad = 0;
       let coolingLoad = 0;
       
-      // Determine if heating or cooling is needed based on zone temperature
-      if (netHeat < 0) {
-        // Net heat loss - need heating to maintain setpoint
-        heatingLoad = Math.abs(netHeat);
+      // Calculate zone temperature change without HVAC
+      const deltaZoneTemp = netHeat / thermalCapacitance; // °F per hour
+      const projectedZoneTemp = zoneTemp + deltaZoneTemp;
+      
+      // Determine HVAC action based on setpoints with deadband (70-75°F)
+      if (projectedZoneTemp < heatingSetpoint) {
+        // Need heating to maintain setpoint
+        heatingLoad = (heatingSetpoint - projectedZoneTemp) * thermalCapacitance;
+        zoneTemp = heatingSetpoint;
         annualHeatingLoad += heatingLoad;
         monthlyData[monthIndex].heatingLoad += heatingLoad;
         
         if (heatingLoad > peakHeatingLoad) {
           peakHeatingLoad = heatingLoad;
-          peakHeatingHour = { ...hour, temp: outdoorTemp, load: heatingLoad };
+          peakHeatingHour = { ...hour, temp: outdoorTemp, load: heatingLoad, zoneTemp };
         }
-      } else if (netHeat > 0) {
-        // Net heat gain - need cooling to maintain setpoint
-        coolingLoad = netHeat;
+      } else if (projectedZoneTemp > coolingSetpoint) {
+        // Need cooling to maintain setpoint
+        coolingLoad = (projectedZoneTemp - coolingSetpoint) * thermalCapacitance;
+        zoneTemp = coolingSetpoint;
         annualCoolingLoad += coolingLoad;
         monthlyData[monthIndex].coolingLoad += coolingLoad;
         
         if (coolingLoad > peakCoolingLoad) {
           peakCoolingLoad = coolingLoad;
-          peakCoolingHour = { ...hour, temp: outdoorTemp, load: coolingLoad };
+          peakCoolingHour = { ...hour, temp: outdoorTemp, load: coolingLoad, zoneTemp };
         }
+      } else {
+        // Within deadband - no HVAC, zone floats
+        zoneTemp = projectedZoneTemp;
       }
       
       // Convert loads to energy consumption (accounting for equipment efficiency)
@@ -347,6 +360,7 @@ export async function runSimulation(audit, weatherDataSource) {
         day: hour.day,
         hour_of_day: hour.hour,
         outdoor_temp_f: Math.round(outdoorTemp * 10) / 10,
+        zone_temp_f: Math.round(zoneTemp * 10) / 10,
         heating_load_btu: Math.round(heatingLoad),
         cooling_load_btu: Math.round(coolingLoad),
         heating_energy_therms: Math.round(gasUsage * 1000) / 1000,

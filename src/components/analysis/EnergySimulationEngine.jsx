@@ -112,7 +112,7 @@ async function parseEPW(weatherDataSource, audit) {
         dryBulbTemp: parseFloat(parts[6]) || 0,
         dewPointTemp: parseFloat(parts[7]) || 0,
         relativeHumidity: parseFloat(parts[8]) || 50,
-        windSpeed: parseFloat(parts[21]) || 0,
+        windSpeed: parseFloat(parts[22]) || 0,
         directNormalRadiation: parseFloat(parts[14]) || 0,
         diffuseHorizontalRadiation: parseFloat(parts[15]) || 0
       });

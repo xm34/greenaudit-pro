@@ -132,62 +132,17 @@ function calculateInternalGains(audit, buildingParams) {
 
 // Main simulation function
 export async function runSimulation(audit, weatherDataSource) {
-  const errors = [];
-  const warnings = [];
-  
   try {
-    // Validate audit data
-    if (!audit) {
-      throw new Error('No audit data provided. Please select a valid energy audit project.');
-    }
-    
-    if (!audit.floor_area || audit.floor_area <= 0) {
-      errors.push('Building floor area is required. Please add floor area in the audit details.');
-    }
-    
     // Parse weather data
-    if (!weatherDataSource) {
-      throw new Error('No weather data source provided. Please enter an EPW file URL or upload a weather file.');
-    }
-    
     const { location, hourlyData } = await parseEPW(weatherDataSource);
     
     if (hourlyData.length === 0) {
-      throw new Error('No hourly weather data found in EPW file. The weather file may be corrupted or in an invalid format.');
-    }
-    
-    if (hourlyData.length < 8760) {
-      warnings.push(`Weather file contains only ${hourlyData.length} hours of data (expected 8760 for full year analysis)`);
-    }
-    
-    // Return early if critical errors found
-    if (errors.length > 0) {
-      return {
-        success: false,
-        error: 'Audit data validation failed',
-        details: errors,
-        suggestions: [
-          'Review the audit data in the "Edit Audit" section',
-          'Ensure building floor area is specified',
-          'Verify all required building information is complete'
-        ]
-      };
+      throw new Error('No hourly weather data found in EPW file');
     }
     
     // Calculate building parameters
     const building = calculateBuildingParams(audit);
     const internalGains = calculateInternalGains(audit, building);
-    
-    // Add warnings for missing data
-    if (!audit.building_envelope?.wall_construction?.insulation_r_value) {
-      warnings.push('Wall insulation R-value not specified - using default value of R-11');
-    }
-    if (!audit.building_envelope?.roof_construction?.insulation_r_value) {
-      warnings.push('Roof insulation R-value not specified - using default value of R-19');
-    }
-    if (!audit.lighting_systems || audit.lighting_systems.length === 0) {
-      warnings.push('No lighting systems specified - using default 1.5 W/sqft');
-    }
     
     // Setpoints
     const heatingSetpoint = 70; // °F
@@ -366,8 +321,7 @@ export async function runSimulation(audit, weatherDataSource) {
       },
       warnings: [
         'Simulation completed using simplified heat balance method',
-        'Results are approximate and for preliminary analysis only',
-        ...warnings
+        'Results are approximate and for preliminary analysis only'
       ]
     };
     
@@ -375,35 +329,9 @@ export async function runSimulation(audit, weatherDataSource) {
     
   } catch (error) {
     console.error('Simulation error:', error);
-    
-    let errorMessage = error.message || 'Simulation failed';
-    let suggestions = [];
-    
-    if (error.message?.includes('weather')) {
-      suggestions = [
-        'Verify the EPW file URL is correct and accessible',
-        'Try downloading a weather file from https://energyplus.net/weather',
-        'Use the default weather URL provided or upload a valid .epw file'
-      ];
-    } else if (error.message?.includes('audit') || error.message?.includes('floor area')) {
-      suggestions = [
-        'Go back to the audit details and ensure all required fields are filled',
-        'Building floor area is mandatory for energy calculations',
-        'Review building envelope, HVAC, and lighting system inputs'
-      ];
-    } else {
-      suggestions = [
-        'Check that all audit data is complete and valid',
-        'Verify the weather file is a valid EnergyPlus EPW format',
-        'Try a different weather file or contact support if the issue persists'
-      ];
-    }
-    
     return {
       success: false,
-      error: errorMessage,
-      details: [errorMessage],
-      suggestions
+      error: error.message || 'Simulation failed'
     };
   }
 }

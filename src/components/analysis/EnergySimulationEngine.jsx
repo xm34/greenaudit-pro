@@ -277,8 +277,10 @@ export async function runSimulation(audit, weatherDataSource) {
       const infiltrationLoss = -1.08 * infiltrationCFM * deltaT;
       
       // Solar gains through windows (positive = heat gain)
-      const solarRadiation = hour.directNormalRadiation + hour.diffuseHorizontalRadiation;
-      const solarGain = building.windowArea * solarRadiation * 0.6 * 3.412; // Convert W to BTU/hr
+      // EPW radiation is W/m², window area is ft² - convert to m²
+      const windowAreaM2 = building.windowArea / 10.7639; // ft² to m²
+      const solarRadiation = hour.directNormalRadiation + hour.diffuseHorizontalRadiation; // W/m²
+      const solarGain = windowAreaM2 * solarRadiation * 0.6 * 3.412; // W/m² * m² * SHGC * (BTU/hr)/W
       
       // Internal gains (positive = heat gain)
       const isOccupied = hour.hour >= 8 && hour.hour <= 18;

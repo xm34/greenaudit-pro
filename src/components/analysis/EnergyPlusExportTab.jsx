@@ -1,7 +1,6 @@
-
 import React, { useState, useEffect } from "react";
 import { buildEnergyPlusIdf } from "@/functions/buildEnergyPlusIdf"; // Keep buildEnergyPlusIdf for explicit IDF generation
-import { simulateEnergyPlus } from "@/functions/simulateEnergyPlus"; // New import for in-app simulation
+import { runSimulation } from "./EnergySimulationEngine"; // Frontend simulation engine
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -128,32 +127,37 @@ export default function EnergyPlusExportTab({ audit }) {
     try {
       progressInterval = setInterval(() => {
         setSimulationProgress(prev => (prev >= 90 ? 90 : prev + 10));
-      }, 500); // Faster progress updates
+      }, 300);
 
-      // Generate IDF first for display purposes, but the simulateEnergyPlus backend call will rebuild it.
-      // This ensures the user sees the latest IDF content in the textarea.
+      // Generate IDF first for display purposes
       await handleGenerateIdf();
 
-      const { data: response } = await simulateEnergyPlus({
-        audit_id: audit.id,
-        weather_file_uri: weatherFile?.uri || null,
-        weather_file_url: weatherUrl || null
-      });
+      // Determine weather data source
+      let weatherDataSource = weatherUrl;
+      if (weatherFile?.uri) {
+        // If user uploaded a file, we'd need to fetch it
+        // For now, default to URL if available
+        weatherDataSource = weatherUrl;
+      }
+      
+      if (!weatherDataSource) {
+        throw new Error('No weather data source provided');
+      }
+
+      // Run simulation entirely in browser
+      const response = await runSimulation(audit, weatherDataSource);
 
       clearInterval(progressInterval);
       setSimulationProgress(100);
 
       if (response?.success) {
-        setSimulationResults(response.results);
+        setSimulationResults(response);
       } else {
         setSimulationError(response?.error || 'In-app simulation failed');
-        if (response?.details) {
-          console.error('Simulation error details:', response.details);
-        }
       }
     } catch (e) {
       console.error('Simulation error:', e);
-      setSimulationError(e?.response?.data?.error || e.message || 'Failed to run in-app simulation');
+      setSimulationError(e.message || 'Failed to run in-app simulation');
       if (progressInterval) clearInterval(progressInterval);
     } finally {
       setIsSimulating(false);
@@ -278,7 +282,7 @@ export default function EnergyPlusExportTab({ audit }) {
               </div>
               <Progress value={simulationProgress} className="w-full" />
               <p className="text-sm text-gray-500">
-                Running EnergyPlus simulation in the cloud...
+                Running building energy simulation in your browser...
               </p>
             </div>
           )}

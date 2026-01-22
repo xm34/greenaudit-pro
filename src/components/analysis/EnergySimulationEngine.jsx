@@ -192,7 +192,7 @@ function calculateInternalGains(audit, buildingParams) {
       return sum + (sys.wattage_per_fixture || 0) * (sys.quantity || 0);
     }, 0);
   } else {
-    lightingWatts = floorArea * 1.5; // Default 1.5 W/sqft
+    lightingWatts = floorArea * 1.0; // Default 1.0 W/sqft (reduced from 1.5)
   }
   
   // Equipment load
@@ -202,11 +202,11 @@ function calculateInternalGains(audit, buildingParams) {
       return sum + (eq.power_rating_watts || 0) * (eq.quantity || 1);
     }, 0);
   } else {
-    equipmentWatts = floorArea * 1.0; // Default 1.0 W/sqft
+    equipmentWatts = floorArea * 0.75; // Default 0.75 W/sqft (reduced from 1.0)
   }
   
   // People load - use actual occupant count from audit
-  const occupantCount = audit.occupancy_hours?.people_count || Math.floor(floorArea / 200);
+  const occupantCount = audit.occupancy_hours?.people_count || 3; // Default 3 people for small buildings
   const peopleWatts = occupantCount * 250; // 250W per person (sensible + latent)
   
   return {
@@ -330,7 +330,7 @@ export async function runSimulation(audit, weatherDataSource) {
       const dayOfYear = monthlyData.slice(0, monthIndex).reduce((sum, m, i) => sum + [31,28,31,30,31,30,31,31,30,31,30,31][i], 0) + hour.day;
       const dayOfWeek = dayOfYear % 7; // Approximate day of week
       const isOccupied = occupancySchedule.isOccupied(dayOfWeek, hour.hour);
-      const occupancyFactor = isOccupied ? 1.0 : 0.1; // Much lower nighttime gains
+      const occupancyFactor = isOccupied ? 1.0 : 0.05; // Very low nighttime gains
       const internalGainBtu = internalGains.totalWatts * 3.412 * occupancyFactor;
       
       // Net heat balance (positive = net heat gain, negative = net heat loss)

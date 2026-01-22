@@ -191,9 +191,11 @@ function calculateBuildingParams(audit) {
 function calculateInternalGains(audit, buildingParams) {
   const floorArea = buildingParams.floorArea;
   
-  // Get actual lighting and equipment kWh from audit if available
+  // Get actual end-use data from audit if available (from NMSU report)
   const actualLightingKwh = audit.energy_data?.lighting_kwh || null;
   const actualEquipmentKwh = audit.energy_data?.equipment_kwh || null;
+  const actualCoolingKwh = audit.energy_data?.hvac_cooling_kwh || null;
+  const actualHeatingKwh = audit.energy_data?.hvac_heating_kwh || null;
   
   // Calculate watts for internal gains (used for heat balance only, not for final energy totals)
   let lightingWatts = 0;
@@ -225,7 +227,9 @@ function calculateInternalGains(audit, buildingParams) {
     occupantCount,
     totalWatts: lightingWatts + equipmentWatts + peopleWatts,
     actualLightingKwh,
-    actualEquipmentKwh
+    actualEquipmentKwh,
+    actualCoolingKwh,
+    actualHeatingKwh
   };
 }
 
@@ -435,26 +439,25 @@ export async function runSimulation(audit, weatherDataSource) {
       });
     }
     
-    // Determine final end-use breakdown
+    // Determine final end-use breakdown - prioritize actual audit values
     let finalLightingKwh, finalEquipmentKwh, finalCoolingKwh, totalElecKwh;
     
-    // If we have actual total electricity from audit
+    // Use actual values from NMSU report if available
+    finalLightingKwh = internalGains.actualLightingKwh !== null ? internalGains.actualLightingKwh : annualLightingElec;
+    finalEquipmentKwh = internalGains.actualEquipmentKwh !== null ? internalGains.actualEquipmentKwh : annualEquipmentElec;
+    finalCoolingKwh = internalGains.actualCoolingKwh !== null ? internalGains.actualCoolingKwh : annualCoolingElec;
+    
+    // Calculate total electricity
     if (building.actualAnnualElecKwh) {
-      // Use actual lighting if provided, otherwise use simulated
-      finalLightingKwh = internalGains.actualLightingKwh !== null ? internalGains.actualLightingKwh : annualLightingElec;
-      
-      // Use actual equipment if provided, otherwise use simulated
-      finalEquipmentKwh = internalGains.actualEquipmentKwh !== null ? internalGains.actualEquipmentKwh : annualEquipmentElec;
-      
-      // Calculate cooling as remainder of total electricity
-      finalCoolingKwh = Math.max(0, building.actualAnnualElecKwh - finalLightingKwh - finalEquipmentKwh);
-      
+      // If we have actual total, use it directly
       totalElecKwh = building.actualAnnualElecKwh;
+      
+      // If cooling wasn't provided but we have total, lighting, and equipment, calculate cooling as remainder
+      if (internalGains.actualCoolingKwh === null) {
+        finalCoolingKwh = Math.max(0, building.actualAnnualElecKwh - finalLightingKwh - finalEquipmentKwh);
+      }
     } else {
-      // No actual total - use simulated values (but allow overrides for lighting/equipment)
-      finalLightingKwh = internalGains.actualLightingKwh !== null ? internalGains.actualLightingKwh : annualLightingElec;
-      finalEquipmentKwh = internalGains.actualEquipmentKwh !== null ? internalGains.actualEquipmentKwh : annualEquipmentElec;
-      finalCoolingKwh = annualCoolingElec;
+      // No actual total - sum the components
       totalElecKwh = finalCoolingKwh + finalLightingKwh + finalEquipmentKwh;
     }
     

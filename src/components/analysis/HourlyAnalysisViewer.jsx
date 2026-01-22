@@ -168,8 +168,8 @@ export default function HourlyAnalysisViewer({ hourlyAnalysis }) {
                 <SelectValue placeholder="Metric" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="cooling_load_btu">Cooling Load (BTU/hr)</SelectItem>
-                <SelectItem value="heating_load_btu">Heating Load (BTU/hr)</SelectItem>
+                <SelectItem value="cooling_load_btu_hr">Cooling Load (BTU/hr)</SelectItem>
+                <SelectItem value="heating_load_btu_hr">Heating Load (BTU/hr)</SelectItem>
                 <SelectItem value="outdoor_temp_f">Outdoor Temp (F)</SelectItem>
               </SelectContent>
             </Select>
@@ -193,8 +193,8 @@ export default function HourlyAnalysisViewer({ hourlyAnalysis }) {
             <TableBody>
               {previewRows.map((h, idx) => (
                 <TableRow key={idx} className={
-                  metric === "cooling_load_btu" ? "hover:bg-red-50" :
-                  metric === "heating_load_btu" ? "hover:bg-blue-50" :
+                  metric === "cooling_load_btu_hr" ? "hover:bg-red-50" :
+                  metric === "heating_load_btu_hr" ? "hover:bg-blue-50" :
                   "hover:bg-emerald-50"
                 }>
                   <TableCell className="font-mono">{h.month}/{h.day} {h.hour_of_day}:00</TableCell>

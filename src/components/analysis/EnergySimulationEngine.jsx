@@ -187,26 +187,17 @@ function calculateBuildingParams(audit) {
   };
 }
 
-// Calculate internal gains with calibration factor
+// Calculate internal gains
 function calculateInternalGains(audit, buildingParams) {
   const floorArea = buildingParams.floorArea;
-  const actualAnnualElecKwh = buildingParams.actualAnnualElecKwh;
   
   // Get actual lighting and equipment kWh from audit if available
   const actualLightingKwh = audit.energy_data?.lighting_kwh || null;
   const actualEquipmentKwh = audit.energy_data?.equipment_kwh || null;
   
-  // Derive watts from actual annual kWh if provided
-  const hoursPerYear = 8760;
-  const occupiedHours = (audit.occupancy_hours?.hours_per_day || 10) * 
-                        (audit.occupancy_hours?.days_per_week || 5) * 
-                        (audit.occupancy_hours?.weeks_per_year || 52);
-  
+  // Calculate watts for internal gains (used for heat balance only, not for final energy totals)
   let lightingWatts = 0;
-  if (actualLightingKwh) {
-    // Back-calculate watts from actual annual kWh
-    lightingWatts = (actualLightingKwh * 1000) / (occupiedHours + (hoursPerYear - occupiedHours) * 0.05);
-  } else if (audit.lighting_systems?.length > 0) {
+  if (audit.lighting_systems?.length > 0) {
     lightingWatts = audit.lighting_systems.reduce((sum, sys) => {
       return sum + (sys.wattage_per_fixture || 0) * (sys.quantity || 0);
     }, 0);
@@ -215,10 +206,7 @@ function calculateInternalGains(audit, buildingParams) {
   }
   
   let equipmentWatts = 0;
-  if (actualEquipmentKwh) {
-    // Back-calculate watts from actual annual kWh
-    equipmentWatts = (actualEquipmentKwh * 1000) / (occupiedHours + (hoursPerYear - occupiedHours) * 0.1);
-  } else if (audit.appliances_equipment?.length > 0) {
+  if (audit.appliances_equipment?.length > 0) {
     equipmentWatts = audit.appliances_equipment.reduce((sum, eq) => {
       return sum + (eq.power_rating_watts || 0) * (eq.quantity || 1);
     }, 0);
@@ -447,22 +435,26 @@ export async function runSimulation(audit, weatherDataSource) {
       });
     }
     
-    // Override with actual values if provided in audit
+    // Use actual audit values if provided, otherwise keep simulated values
+    let finalLightingKwh = annualLightingElec;
+    let finalEquipmentKwh = annualEquipmentElec;
+    let finalCoolingKwh = annualCoolingElec;
+    
     if (internalGains.actualLightingKwh !== null) {
-      annualLightingElec = internalGains.actualLightingKwh;
+      finalLightingKwh = internalGains.actualLightingKwh;
     }
     if (internalGains.actualEquipmentKwh !== null) {
-      annualEquipmentElec = internalGains.actualEquipmentKwh;
+      finalEquipmentKwh = internalGains.actualEquipmentKwh;
     }
-
+    
     // Calculate totals
-    let totalElecKwh = annualCoolingElec + annualLightingElec + annualEquipmentElec;
+    let totalElecKwh = finalCoolingKwh + finalLightingKwh + finalEquipmentKwh;
     let totalGasTherms = annualHeatingGas;
 
     // If actual total electricity is provided, calculate cooling as remainder
     if (building.actualAnnualElecKwh) {
-      const remainingElec = building.actualAnnualElecKwh - annualLightingElec - annualEquipmentElec;
-      annualCoolingElec = Math.max(0, remainingElec);
+      const remainingElec = building.actualAnnualElecKwh - finalLightingKwh - finalEquipmentKwh;
+      finalCoolingKwh = Math.max(0, remainingElec);
       totalElecKwh = building.actualAnnualElecKwh;
     }
 
@@ -485,10 +477,10 @@ export async function runSimulation(audit, weatherDataSource) {
         eui_kbtu_per_sf: Math.round(eui * 10) / 10
       },
       end_use_breakdown: {
-        hvac_cooling_kwh: Math.round(annualCoolingElec),
+        hvac_cooling_kwh: Math.round(finalCoolingKwh),
         heating_gas_therms: Math.round(annualHeatingGas),
-        lighting_kwh: Math.round(annualLightingElec),
-        equipment_kwh: Math.round(annualEquipmentElec),
+        lighting_kwh: Math.round(finalLightingKwh),
+        equipment_kwh: Math.round(finalEquipmentKwh),
         cooling_load_btu_hr: Math.round(peakCoolingLoad),
         heating_load_btu_hr: Math.round(peakHeatingLoad)
       },

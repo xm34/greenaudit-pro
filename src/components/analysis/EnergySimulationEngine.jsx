@@ -196,16 +196,10 @@ function calculateInternalGains(audit, buildingParams) {
   const actualLightingKwh = audit.energy_data?.lighting_kwh || null;
   const actualEquipmentKwh = audit.energy_data?.equipment_kwh || null;
   
-  // Lighting load - derive from actual kWh or use audit systems
+  // For internal gains calculation, use minimal defaults
+  // (actual values will be used in final results, not these simulated values)
   let lightingWatts = 0;
-  if (actualLightingKwh) {
-    // Derive watts from actual annual kWh
-    const hoursPerYear = 8760;
-    const occupiedHours = (audit.occupancy_hours?.hours_per_day || 10) * 
-                          (audit.occupancy_hours?.days_per_week || 5) * 
-                          (audit.occupancy_hours?.weeks_per_year || 52);
-    lightingWatts = (actualLightingKwh * 1000) / (occupiedHours + (hoursPerYear - occupiedHours) * 0.05);
-  } else if (audit.lighting_systems?.length > 0) {
+  if (audit.lighting_systems?.length > 0) {
     lightingWatts = audit.lighting_systems.reduce((sum, sys) => {
       return sum + (sys.wattage_per_fixture || 0) * (sys.quantity || 0);
     }, 0);
@@ -213,16 +207,8 @@ function calculateInternalGains(audit, buildingParams) {
     lightingWatts = Math.min(floorArea * 0.5, 150);
   }
   
-  // Equipment load - derive from actual kWh or use audit appliances
   let equipmentWatts = 0;
-  if (actualEquipmentKwh) {
-    // Derive watts from actual annual kWh
-    const hoursPerYear = 8760;
-    const occupiedHours = (audit.occupancy_hours?.hours_per_day || 10) * 
-                          (audit.occupancy_hours?.days_per_week || 5) * 
-                          (audit.occupancy_hours?.weeks_per_year || 52);
-    equipmentWatts = (actualEquipmentKwh * 1000) / (occupiedHours + (hoursPerYear - occupiedHours) * 0.1);
-  } else if (audit.appliances_equipment?.length > 0) {
+  if (audit.appliances_equipment?.length > 0) {
     equipmentWatts = audit.appliances_equipment.reduce((sum, eq) => {
       return sum + (eq.power_rating_watts || 0) * (eq.quantity || 1);
     }, 0);
@@ -451,26 +437,32 @@ export async function runSimulation(audit, weatherDataSource) {
       });
     }
     
-    // Use actual values if provided, otherwise use simulated
+    // Use actual values from audit if provided
+    let finalLightingKwh = annualLightingElec;
+    let finalEquipmentKwh = annualEquipmentElec;
+    let finalCoolingKwh = annualCoolingElec;
+
     if (internalGains.actualLightingKwh) {
-      annualLightingElec = internalGains.actualLightingKwh;
+      finalLightingKwh = internalGains.actualLightingKwh;
     }
     if (internalGains.actualEquipmentKwh) {
-      annualEquipmentElec = internalGains.actualEquipmentKwh;
+      finalEquipmentKwh = internalGains.actualEquipmentKwh;
     }
 
-    // Calculate totals
-    let totalElecKwh = annualCoolingElec + annualLightingElec + annualEquipmentElec;
+    // Calculate totals and calibrate cooling to match actual total
+    let totalElecKwh = finalCoolingKwh + finalLightingKwh + finalEquipmentKwh;
     let totalGasTherms = annualHeatingGas;
 
-    // If actual total electricity is provided, calibrate cooling to match
-    if (building.actualAnnualElecKwh && totalElecKwh > 0) {
-      const remainingElec = building.actualAnnualElecKwh - annualLightingElec - annualEquipmentElec;
-      if (remainingElec > 0 && annualCoolingElec > 0) {
-        annualCoolingElec = remainingElec;
-      }
+    if (building.actualAnnualElecKwh) {
+      const remainingElec = building.actualAnnualElecKwh - finalLightingKwh - finalEquipmentKwh;
+      finalCoolingKwh = Math.max(0, remainingElec);
       totalElecKwh = building.actualAnnualElecKwh;
     }
+
+    // Update annual values with calibrated results
+    annualLightingElec = finalLightingKwh;
+    annualEquipmentElec = finalEquipmentKwh;
+    annualCoolingElec = finalCoolingKwh;
 
     if (building.actualAnnualGasTherms && totalGasTherms > 0) {
       const gasCalibrationFactor = building.actualAnnualGasTherms / totalGasTherms;

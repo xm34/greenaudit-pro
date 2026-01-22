@@ -264,8 +264,8 @@ export async function runSimulation(audit, weatherDataSource) {
     const occupancySchedule = getOccupancySchedule(audit);
     
     // Setpoints
-    const heatingSetpoint = 70; // °F
-    const coolingSetpoint = 75; // °F
+    const heatingSetpoint = 68; // °F
+    const coolingSetpoint = 78; // °F
     
     // HVAC efficiency
     const heatingEff = 0.8; // Gas furnace

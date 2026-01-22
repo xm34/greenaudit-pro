@@ -435,28 +435,30 @@ export async function runSimulation(audit, weatherDataSource) {
       });
     }
     
-    // Use actual audit values if provided, otherwise keep simulated values
-    let finalLightingKwh = annualLightingElec;
-    let finalEquipmentKwh = annualEquipmentElec;
-    let finalCoolingKwh = annualCoolingElec;
+    // Determine final end-use breakdown
+    let finalLightingKwh, finalEquipmentKwh, finalCoolingKwh, totalElecKwh;
     
-    if (internalGains.actualLightingKwh !== null) {
-      finalLightingKwh = internalGains.actualLightingKwh;
-    }
-    if (internalGains.actualEquipmentKwh !== null) {
-      finalEquipmentKwh = internalGains.actualEquipmentKwh;
-    }
-    
-    // Calculate totals
-    let totalElecKwh = finalCoolingKwh + finalLightingKwh + finalEquipmentKwh;
-    let totalGasTherms = annualHeatingGas;
-
-    // If actual total electricity is provided, calculate cooling as remainder
+    // If we have actual total electricity from audit
     if (building.actualAnnualElecKwh) {
-      const remainingElec = building.actualAnnualElecKwh - finalLightingKwh - finalEquipmentKwh;
-      finalCoolingKwh = Math.max(0, remainingElec);
+      // Use actual lighting if provided, otherwise use simulated
+      finalLightingKwh = internalGains.actualLightingKwh !== null ? internalGains.actualLightingKwh : annualLightingElec;
+      
+      // Use actual equipment if provided, otherwise use simulated
+      finalEquipmentKwh = internalGains.actualEquipmentKwh !== null ? internalGains.actualEquipmentKwh : annualEquipmentElec;
+      
+      // Calculate cooling as remainder of total electricity
+      finalCoolingKwh = Math.max(0, building.actualAnnualElecKwh - finalLightingKwh - finalEquipmentKwh);
+      
       totalElecKwh = building.actualAnnualElecKwh;
+    } else {
+      // No actual total - use simulated values (but allow overrides for lighting/equipment)
+      finalLightingKwh = internalGains.actualLightingKwh !== null ? internalGains.actualLightingKwh : annualLightingElec;
+      finalEquipmentKwh = internalGains.actualEquipmentKwh !== null ? internalGains.actualEquipmentKwh : annualEquipmentElec;
+      finalCoolingKwh = annualCoolingElec;
+      totalElecKwh = finalCoolingKwh + finalLightingKwh + finalEquipmentKwh;
     }
+    
+    let totalGasTherms = annualHeatingGas;
 
     if (building.actualAnnualGasTherms && totalGasTherms > 0) {
       const gasCalibrationFactor = building.actualAnnualGasTherms / totalGasTherms;

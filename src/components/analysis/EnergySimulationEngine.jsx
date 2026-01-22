@@ -455,9 +455,26 @@ export async function runSimulation(audit, weatherDataSource) {
       });
     }
     
-    // Calculate EUI
-    const totalElecKwh = annualCoolingElec + annualLightingElec + annualEquipmentElec + annualFansElec;
-    const totalGasTherms = annualHeatingGas;
+    // Calculate totals before calibration
+    let totalElecKwh = annualCoolingElec + annualLightingElec + annualEquipmentElec + annualFansElec;
+    let totalGasTherms = annualHeatingGas;
+
+    // Calibrate to match actual utility data if available
+    if (building.actualAnnualElecKwh && totalElecKwh > 0) {
+      const elecCalibrationFactor = building.actualAnnualElecKwh / totalElecKwh;
+      annualCoolingElec *= elecCalibrationFactor;
+      annualLightingElec *= elecCalibrationFactor;
+      annualEquipmentElec *= elecCalibrationFactor;
+      annualFansElec *= elecCalibrationFactor;
+      totalElecKwh = building.actualAnnualElecKwh;
+    }
+
+    if (building.actualAnnualGasTherms && totalGasTherms > 0) {
+      const gasCalibrationFactor = building.actualAnnualGasTherms / totalGasTherms;
+      annualHeatingGas *= gasCalibrationFactor;
+      totalGasTherms = building.actualAnnualGasTherms;
+    }
+
     const totalBtu = (totalElecKwh * BTU_PER_KWH) + (totalGasTherms * BTU_PER_THERM);
     const eui = totalBtu / building.floorArea / 1000; // kBtu/sqft
     

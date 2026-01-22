@@ -447,13 +447,20 @@ export async function runSimulation(audit, weatherDataSource) {
       });
     }
     
-    // If actual values were used, the simulation already has correct lighting/equipment
-    // Just need to calibrate cooling to match total if provided
+    // Override with actual values if provided in audit
+    if (internalGains.actualLightingKwh !== null) {
+      annualLightingElec = internalGains.actualLightingKwh;
+    }
+    if (internalGains.actualEquipmentKwh !== null) {
+      annualEquipmentElec = internalGains.actualEquipmentKwh;
+    }
+
+    // Calculate totals
     let totalElecKwh = annualCoolingElec + annualLightingElec + annualEquipmentElec;
     let totalGasTherms = annualHeatingGas;
 
+    // If actual total electricity is provided, calculate cooling as remainder
     if (building.actualAnnualElecKwh) {
-      // Calculate what cooling should be to match total
       const remainingElec = building.actualAnnualElecKwh - annualLightingElec - annualEquipmentElec;
       annualCoolingElec = Math.max(0, remainingElec);
       totalElecKwh = building.actualAnnualElecKwh;

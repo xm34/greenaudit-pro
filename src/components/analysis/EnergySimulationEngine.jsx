@@ -137,6 +137,10 @@ function calculateBuildingParams(audit) {
   const ceilingHeight = 10; // Standard ceiling height
   const volume = floorArea * stories * ceilingHeight;
   
+  // Get actual annual consumption from audit for calibration
+  const actualAnnualElecKwh = audit.energy_data?.annual_electricity_kwh || null;
+  const actualAnnualGasTherms = audit.energy_data?.annual_gas_therms || null;
+  
   // Calculate envelope R-values
   const wallR = audit.building_envelope?.wall_construction?.insulation_r_value || 11;
   const roofR = audit.building_envelope?.roof_construction?.insulation_r_value || 19;
@@ -177,13 +181,16 @@ function calculateBuildingParams(audit) {
     wallArea,
     roofArea,
     ach_natural,
-    perimeter
+    perimeter,
+    actualAnnualElecKwh,
+    actualAnnualGasTherms
   };
 }
 
-// Calculate internal gains
+// Calculate internal gains with calibration factor
 function calculateInternalGains(audit, buildingParams) {
   const floorArea = buildingParams.floorArea;
+  const actualAnnualElecKwh = buildingParams.actualAnnualElecKwh;
   
   // Lighting load - use actual systems from audit or minimal default
   let lightingWatts = 0;
@@ -191,25 +198,39 @@ function calculateInternalGains(audit, buildingParams) {
     lightingWatts = audit.lighting_systems.reduce((sum, sys) => {
       return sum + (sys.wattage_per_fixture || 0) * (sys.quantity || 0);
     }, 0);
+  } else if (actualAnnualElecKwh) {
+    // Calibrate based on actual consumption - assume 40% is lighting
+    const hoursPerYear = 8760;
+    const occupiedHours = (audit.occupancy_hours?.hours_per_day || 10) * 
+                          (audit.occupancy_hours?.days_per_week || 5) * 
+                          (audit.occupancy_hours?.weeks_per_year || 52);
+    lightingWatts = (actualAnnualElecKwh * 0.4) / (occupiedHours + (hoursPerYear - occupiedHours) * 0.05) * 1000;
   } else {
-    // Very conservative default for small buildings - about 10 fixtures at 15W each
+    // Very conservative default for small buildings
     lightingWatts = Math.min(floorArea * 0.5, 150);
   }
   
-  // Equipment load - use actual appliances from audit or minimal default
+  // Equipment load - use actual appliances from audit or calibrate from consumption
   let equipmentWatts = 0;
   if (audit.appliances_equipment?.length > 0) {
     equipmentWatts = audit.appliances_equipment.reduce((sum, eq) => {
       return sum + (eq.power_rating_watts || 0) * (eq.quantity || 1);
     }, 0);
+  } else if (actualAnnualElecKwh) {
+    // Calibrate based on actual consumption - assume 35% is equipment
+    const hoursPerYear = 8760;
+    const occupiedHours = (audit.occupancy_hours?.hours_per_day || 10) * 
+                          (audit.occupancy_hours?.days_per_week || 5) * 
+                          (audit.occupancy_hours?.weeks_per_year || 52);
+    equipmentWatts = (actualAnnualElecKwh * 0.35) / (occupiedHours + (hoursPerYear - occupiedHours) * 0.1) * 1000;
   } else {
-    // Very conservative default for small buildings - computer, printer, coffee maker
+    // Very conservative default for small buildings
     equipmentWatts = Math.min(floorArea * 0.3, 200);
   }
   
   // People load - use actual occupant count from audit
-  const occupantCount = audit.occupancy_hours?.people_count || 3; // Default 3 people for small buildings
-  const peopleWatts = occupantCount * 200; // 200W per person (sensible + latent, reduced from 250W)
+  const occupantCount = audit.occupancy_hours?.people_count || 3;
+  const peopleWatts = occupantCount * 200;
   
   return {
     lightingWatts,

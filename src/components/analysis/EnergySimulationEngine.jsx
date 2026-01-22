@@ -379,7 +379,12 @@ export async function runSimulation(audit, weatherDataSource) {
         fans_kwh: Math.round(fansElec * 1000) / 1000,
         total_electricity_kwh: Math.round(totalHourlyElec * 1000) / 1000,
         total_gas_therms: Math.round(gasUsage * 1000) / 1000,
-        net_heat_balance_btu: Math.round(netHeat)
+        net_heat_balance_btu: Math.round(netHeat),
+        projected_zone_temp_f: Math.round(projectedZoneTemp * 10) / 10,
+        conduction_loss_btu: Math.round(conductionLoss),
+        infiltration_loss_btu: Math.round(infiltrationLoss),
+        solar_gain_btu: Math.round(solarGain),
+        internal_gain_btu: Math.round(internalGainBtu)
       });
     }
     

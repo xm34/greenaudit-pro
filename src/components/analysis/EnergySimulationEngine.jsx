@@ -330,7 +330,7 @@ export async function runSimulation(audit, weatherDataSource) {
       const dayOfYear = monthlyData.slice(0, monthIndex).reduce((sum, m, i) => sum + [31,28,31,30,31,30,31,31,30,31,30,31][i], 0) + hour.day;
       const dayOfWeek = dayOfYear % 7; // Approximate day of week
       const isOccupied = occupancySchedule.isOccupied(dayOfWeek, hour.hour);
-      const occupancyFactor = isOccupied ? 1.0 : 0.2; // Reduced nighttime gains
+      const occupancyFactor = isOccupied ? 1.0 : 0.1; // Much lower nighttime gains
       const internalGainBtu = internalGains.totalWatts * 3.412 * occupancyFactor;
       
       // Net heat balance (positive = net heat gain, negative = net heat loss)
@@ -344,22 +344,26 @@ export async function runSimulation(audit, weatherDataSource) {
       const deltaZoneTemp = netHeat / thermalCapacitance; // °F per hour
       const projectedZoneTemp = zoneTemp + deltaZoneTemp;
       
-      // Determine HVAC action based on setpoints with deadband (68-78°F)
-      if (projectedZoneTemp < heatingSetpoint) {
+      // Night setback: reduce heating setpoint during unoccupied hours
+      const activeHeatingSetpoint = isOccupied ? heatingSetpoint : (heatingSetpoint - 5);
+      const activeCoolingSetpoint = isOccupied ? coolingSetpoint : (coolingSetpoint + 5);
+      
+      // Determine HVAC action based on setpoints
+      if (projectedZoneTemp < activeHeatingSetpoint) {
         // Need heating to maintain setpoint
-        heatingLoad = Math.abs((heatingSetpoint - projectedZoneTemp) * thermalCapacitance);
-        zoneTemp = heatingSetpoint;
+        heatingLoad = Math.abs((activeHeatingSetpoint - projectedZoneTemp) * thermalCapacitance);
+        zoneTemp = activeHeatingSetpoint;
         annualHeatingLoad += heatingLoad;
         monthlyData[monthIndex].heatingLoad += heatingLoad;
         
         if (heatingLoad > peakHeatingLoad) {
           peakHeatingLoad = heatingLoad;
-          peakHeatingHour = { ...hour, temp: outdoorTemp, load: heatingLoad, zoneTemp };
+          peakHeatingHour = { ...hour, temp: outdoorTemp, load: heatingLoad, zoneTemp: activeHeatingSetpoint };
         }
-      } else if (projectedZoneTemp > coolingSetpoint) {
+      } else if (projectedZoneTemp > activeCoolingSetpoint) {
         // Need cooling to maintain setpoint
-        coolingLoad = Math.abs((projectedZoneTemp - coolingSetpoint) * thermalCapacitance);
-        zoneTemp = coolingSetpoint;
+        coolingLoad = Math.abs((projectedZoneTemp - activeCoolingSetpoint) * thermalCapacitance);
+        zoneTemp = activeCoolingSetpoint;
         annualCoolingLoad += coolingLoad;
         monthlyData[monthIndex].coolingLoad += coolingLoad;
         

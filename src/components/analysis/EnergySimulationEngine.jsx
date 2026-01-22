@@ -185,29 +185,31 @@ function calculateBuildingParams(audit) {
 function calculateInternalGains(audit, buildingParams) {
   const floorArea = buildingParams.floorArea;
   
-  // Lighting load
+  // Lighting load - use actual systems from audit or minimal default
   let lightingWatts = 0;
   if (audit.lighting_systems?.length > 0) {
     lightingWatts = audit.lighting_systems.reduce((sum, sys) => {
       return sum + (sys.wattage_per_fixture || 0) * (sys.quantity || 0);
     }, 0);
   } else {
-    lightingWatts = floorArea * 1.0; // Default 1.0 W/sqft (reduced from 1.5)
+    // Very conservative default for small buildings - about 10 fixtures at 15W each
+    lightingWatts = Math.min(floorArea * 0.5, 150);
   }
   
-  // Equipment load
+  // Equipment load - use actual appliances from audit or minimal default
   let equipmentWatts = 0;
   if (audit.appliances_equipment?.length > 0) {
     equipmentWatts = audit.appliances_equipment.reduce((sum, eq) => {
       return sum + (eq.power_rating_watts || 0) * (eq.quantity || 1);
     }, 0);
   } else {
-    equipmentWatts = floorArea * 0.75; // Default 0.75 W/sqft (reduced from 1.0)
+    // Very conservative default for small buildings - computer, printer, coffee maker
+    equipmentWatts = Math.min(floorArea * 0.3, 200);
   }
   
   // People load - use actual occupant count from audit
   const occupantCount = audit.occupancy_hours?.people_count || 3; // Default 3 people for small buildings
-  const peopleWatts = occupantCount * 250; // 250W per person (sensible + latent)
+  const peopleWatts = occupantCount * 200; // 200W per person (sensible + latent, reduced from 250W)
   
   return {
     lightingWatts,
@@ -390,12 +392,12 @@ export async function runSimulation(audit, weatherDataSource) {
       monthlyData[monthIndex].electricity += coolingElec;
       
       // Lighting (with occupancy schedule)
-      const lightingElec = isOccupied ? (internalGains.lightingWatts / 1000) : (internalGains.lightingWatts / 1000 * 0.1);
+      const lightingElec = isOccupied ? (internalGains.lightingWatts / 1000) : (internalGains.lightingWatts / 1000 * 0.05);
       annualLightingElec += lightingElec;
       monthlyData[monthIndex].electricity += lightingElec;
       
       // Equipment (with occupancy schedule)
-      const equipmentElec = isOccupied ? (internalGains.equipmentWatts / 1000) : (internalGains.equipmentWatts / 1000 * 0.3);
+      const equipmentElec = isOccupied ? (internalGains.equipmentWatts / 1000) : (internalGains.equipmentWatts / 1000 * 0.1);
       annualEquipmentElec += equipmentElec;
       monthlyData[monthIndex].electricity += equipmentElec;
       

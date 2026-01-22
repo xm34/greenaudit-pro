@@ -192,39 +192,41 @@ function calculateInternalGains(audit, buildingParams) {
   const floorArea = buildingParams.floorArea;
   const actualAnnualElecKwh = buildingParams.actualAnnualElecKwh;
   
-  // Lighting load - use actual systems from audit or minimal default
+  // Get actual lighting and equipment kWh from audit if available
+  const actualLightingKwh = audit.energy_data?.lighting_kwh || null;
+  const actualEquipmentKwh = audit.energy_data?.equipment_kwh || null;
+  
+  // Lighting load - derive from actual kWh or use audit systems
   let lightingWatts = 0;
-  if (audit.lighting_systems?.length > 0) {
+  if (actualLightingKwh) {
+    // Derive watts from actual annual kWh
+    const hoursPerYear = 8760;
+    const occupiedHours = (audit.occupancy_hours?.hours_per_day || 10) * 
+                          (audit.occupancy_hours?.days_per_week || 5) * 
+                          (audit.occupancy_hours?.weeks_per_year || 52);
+    lightingWatts = (actualLightingKwh * 1000) / (occupiedHours + (hoursPerYear - occupiedHours) * 0.05);
+  } else if (audit.lighting_systems?.length > 0) {
     lightingWatts = audit.lighting_systems.reduce((sum, sys) => {
       return sum + (sys.wattage_per_fixture || 0) * (sys.quantity || 0);
     }, 0);
-  } else if (actualAnnualElecKwh) {
-    // Calibrate based on actual consumption - assume 40% is lighting
-    const hoursPerYear = 8760;
-    const occupiedHours = (audit.occupancy_hours?.hours_per_day || 10) * 
-                          (audit.occupancy_hours?.days_per_week || 5) * 
-                          (audit.occupancy_hours?.weeks_per_year || 52);
-    lightingWatts = (actualAnnualElecKwh * 0.4) / (occupiedHours + (hoursPerYear - occupiedHours) * 0.05) * 1000;
   } else {
-    // Very conservative default for small buildings
     lightingWatts = Math.min(floorArea * 0.5, 150);
   }
   
-  // Equipment load - use actual appliances from audit or calibrate from consumption
+  // Equipment load - derive from actual kWh or use audit appliances
   let equipmentWatts = 0;
-  if (audit.appliances_equipment?.length > 0) {
-    equipmentWatts = audit.appliances_equipment.reduce((sum, eq) => {
-      return sum + (eq.power_rating_watts || 0) * (eq.quantity || 1);
-    }, 0);
-  } else if (actualAnnualElecKwh) {
-    // Calibrate based on actual consumption - assume 35% is equipment
+  if (actualEquipmentKwh) {
+    // Derive watts from actual annual kWh
     const hoursPerYear = 8760;
     const occupiedHours = (audit.occupancy_hours?.hours_per_day || 10) * 
                           (audit.occupancy_hours?.days_per_week || 5) * 
                           (audit.occupancy_hours?.weeks_per_year || 52);
-    equipmentWatts = (actualAnnualElecKwh * 0.35) / (occupiedHours + (hoursPerYear - occupiedHours) * 0.1) * 1000;
+    equipmentWatts = (actualEquipmentKwh * 1000) / (occupiedHours + (hoursPerYear - occupiedHours) * 0.1);
+  } else if (audit.appliances_equipment?.length > 0) {
+    equipmentWatts = audit.appliances_equipment.reduce((sum, eq) => {
+      return sum + (eq.power_rating_watts || 0) * (eq.quantity || 1);
+    }, 0);
   } else {
-    // Very conservative default for small buildings
     equipmentWatts = Math.min(floorArea * 0.3, 200);
   }
   
@@ -237,7 +239,9 @@ function calculateInternalGains(audit, buildingParams) {
     equipmentWatts,
     peopleWatts,
     occupantCount,
-    totalWatts: lightingWatts + equipmentWatts + peopleWatts
+    totalWatts: lightingWatts + equipmentWatts + peopleWatts,
+    actualLightingKwh,
+    actualEquipmentKwh
   };
 }
 
@@ -301,7 +305,6 @@ export async function runSimulation(audit, weatherDataSource) {
     let annualCoolingElec = 0;
     let annualLightingElec = 0;
     let annualEquipmentElec = 0;
-    let annualFansElec = 0;
     
     const monthlyData = Array(12).fill(0).map(() => ({
       heatingLoad: 0,
@@ -422,14 +425,8 @@ export async function runSimulation(audit, weatherDataSource) {
       annualEquipmentElec += equipmentElec;
       monthlyData[monthIndex].electricity += equipmentElec;
       
-      // Fans (proportional to HVAC operation)
-      const hvacLoad = coolingLoad + heatingLoad;
-      const fansElec = hvacLoad > 0 ? (hvacLoad / BTU_PER_KWH) * 0.15 : 0;
-      annualFansElec += fansElec;
-      monthlyData[monthIndex].electricity += fansElec;
-      
       // Store hourly data with all components
-      const totalHourlyElec = coolingElec + lightingElec + equipmentElec + fansElec;
+      const totalHourlyElec = coolingElec + lightingElec + equipmentElec;
       hourlyAnalysis.push({
         hour: h + 1,
         month: hour.month,
@@ -443,7 +440,6 @@ export async function runSimulation(audit, weatherDataSource) {
         cooling_energy_kwh: Math.round(coolingElec * 1000) / 1000,
         lighting_kwh: Math.round(lightingElec * 1000) / 1000,
         equipment_kwh: Math.round(equipmentElec * 1000) / 1000,
-        fans_kwh: Math.round(fansElec * 1000) / 1000,
         total_electricity_kwh: Math.round(totalHourlyElec * 1000) / 1000,
         total_gas_therms: Math.round(gasUsage * 1000) / 1000,
         net_heat_balance_btu: Math.round(netHeat),
@@ -455,17 +451,24 @@ export async function runSimulation(audit, weatherDataSource) {
       });
     }
     
-    // Calculate totals before calibration
-    let totalElecKwh = annualCoolingElec + annualLightingElec + annualEquipmentElec + annualFansElec;
+    // Use actual values if provided, otherwise use simulated
+    if (internalGains.actualLightingKwh) {
+      annualLightingElec = internalGains.actualLightingKwh;
+    }
+    if (internalGains.actualEquipmentKwh) {
+      annualEquipmentElec = internalGains.actualEquipmentKwh;
+    }
+
+    // Calculate totals
+    let totalElecKwh = annualCoolingElec + annualLightingElec + annualEquipmentElec;
     let totalGasTherms = annualHeatingGas;
 
-    // Calibrate to match actual utility data if available
+    // If actual total electricity is provided, calibrate cooling to match
     if (building.actualAnnualElecKwh && totalElecKwh > 0) {
-      const elecCalibrationFactor = building.actualAnnualElecKwh / totalElecKwh;
-      annualCoolingElec *= elecCalibrationFactor;
-      annualLightingElec *= elecCalibrationFactor;
-      annualEquipmentElec *= elecCalibrationFactor;
-      annualFansElec *= elecCalibrationFactor;
+      const remainingElec = building.actualAnnualElecKwh - annualLightingElec - annualEquipmentElec;
+      if (remainingElec > 0 && annualCoolingElec > 0) {
+        annualCoolingElec = remainingElec;
+      }
       totalElecKwh = building.actualAnnualElecKwh;
     }
 
@@ -492,7 +495,6 @@ export async function runSimulation(audit, weatherDataSource) {
         heating_gas_therms: Math.round(annualHeatingGas),
         lighting_kwh: Math.round(annualLightingElec),
         equipment_kwh: Math.round(annualEquipmentElec),
-        fans_kwh: Math.round(annualFansElec),
         cooling_load_btu_hr: Math.round(peakCoolingLoad),
         heating_load_btu_hr: Math.round(peakHeatingLoad)
       },

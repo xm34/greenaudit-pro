@@ -132,8 +132,8 @@ async function parseEPW(weatherDataSource, audit) {
 
 // Calculate building parameters
 function calculateBuildingParams(audit) {
-  const floorArea = audit.floor_area || 5000;
-  const volume = floorArea * 10; // Assume 10ft ceiling
+  const floorArea = audit.floor_area || 800;
+  const volume = floorArea * 8; // Assume 10ft ceiling
   
   // Calculate envelope R-values
   const wallR = audit.building_envelope?.wall_construction?.insulation_r_value || 11;

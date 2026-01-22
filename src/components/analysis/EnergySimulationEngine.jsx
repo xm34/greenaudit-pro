@@ -133,7 +133,9 @@ async function parseEPW(weatherDataSource, audit) {
 // Calculate building parameters
 function calculateBuildingParams(audit) {
   const floorArea = audit.floor_area || 800;
-  const volume = floorArea * 8; // Assume 10ft ceiling
+  const stories = audit.number_of_stories || 1;
+  const ceilingHeight = 10; // Standard ceiling height
+  const volume = floorArea * stories * ceilingHeight;
   
   // Calculate envelope R-values
   const wallR = audit.building_envelope?.wall_construction?.insulation_r_value || 11;
@@ -167,6 +169,7 @@ function calculateBuildingParams(audit) {
   return {
     floorArea,
     volume,
+    stories,
     wallR,
     roofR,
     windowU,
@@ -202,7 +205,7 @@ function calculateInternalGains(audit, buildingParams) {
     equipmentWatts = floorArea * 1.0; // Default 1.0 W/sqft
   }
   
-  // People load
+  // People load - use actual occupant count from audit
   const occupantCount = audit.occupancy_hours?.people_count || Math.floor(floorArea / 200);
   const peopleWatts = occupantCount * 250; // 250W per person (sensible + latent)
   
@@ -210,7 +213,38 @@ function calculateInternalGains(audit, buildingParams) {
     lightingWatts,
     equipmentWatts,
     peopleWatts,
+    occupantCount,
     totalWatts: lightingWatts + equipmentWatts + peopleWatts
+  };
+}
+
+// Calculate occupancy schedule from audit data
+function getOccupancySchedule(audit) {
+  const occupancy = audit.occupancy_hours || {};
+  
+  // Hours per day (default 8am-6pm = 10 hours)
+  const hoursPerDay = occupancy.hours_per_day || 10;
+  const startHour = 8; // Default start at 8am
+  const endHour = startHour + hoursPerDay;
+  
+  // Days per week (default Mon-Fri = 5 days)
+  const daysPerWeek = occupancy.days_per_week || 5;
+  
+  // Weeks per year (default 52)
+  const weeksPerYear = occupancy.weeks_per_year || 52;
+  
+  return {
+    startHour,
+    endHour,
+    daysPerWeek,
+    weeksPerYear,
+    isOccupied: (dayOfWeek, hour) => {
+      // dayOfWeek: 0=Sunday, 1=Monday, ..., 6=Saturday
+      // Check if it's a weekday (1-5 for Mon-Fri, or adjust based on daysPerWeek)
+      const isWeekday = dayOfWeek >= 1 && dayOfWeek <= Math.min(daysPerWeek, 5);
+      const isDuringHours = hour >= startHour && hour < endHour;
+      return isWeekday && isDuringHours;
+    }
   };
 }
 
@@ -227,6 +261,7 @@ export async function runSimulation(audit, weatherDataSource) {
     // Calculate building parameters
     const building = calculateBuildingParams(audit);
     const internalGains = calculateInternalGains(audit, building);
+    const occupancySchedule = getOccupancySchedule(audit);
     
     // Setpoints
     const heatingSetpoint = 70; // °F
@@ -289,7 +324,10 @@ export async function runSimulation(audit, weatherDataSource) {
       const solarGain = windowAreaM2 * solarRadiation * SHGC * 3.412; // Convert W to BTU/hr
       
       // Internal gains (positive = heat gain)
-      const isOccupied = hour.hour >= 8 && hour.hour <= 18;
+      // Calculate day of week (simplified - assumes Jan 1 is day 1 of year)
+      const dayOfYear = monthlyData.slice(0, monthIndex).reduce((sum, m, i) => sum + [31,28,31,30,31,30,31,31,30,31,30,31][i], 0) + hour.day;
+      const dayOfWeek = dayOfYear % 7; // Approximate day of week
+      const isOccupied = occupancySchedule.isOccupied(dayOfWeek, hour.hour);
       const occupancyFactor = isOccupied ? 1.0 : 0.3;
       const internalGainBtu = internalGains.totalWatts * 3.412 * occupancyFactor;
       

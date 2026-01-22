@@ -196,10 +196,17 @@ function calculateInternalGains(audit, buildingParams) {
   const actualLightingKwh = audit.energy_data?.lighting_kwh || null;
   const actualEquipmentKwh = audit.energy_data?.equipment_kwh || null;
   
-  // For internal gains calculation, use minimal defaults
-  // (actual values will be used in final results, not these simulated values)
+  // Derive watts from actual annual kWh if provided
+  const hoursPerYear = 8760;
+  const occupiedHours = (audit.occupancy_hours?.hours_per_day || 10) * 
+                        (audit.occupancy_hours?.days_per_week || 5) * 
+                        (audit.occupancy_hours?.weeks_per_year || 52);
+  
   let lightingWatts = 0;
-  if (audit.lighting_systems?.length > 0) {
+  if (actualLightingKwh) {
+    // Back-calculate watts from actual annual kWh
+    lightingWatts = (actualLightingKwh * 1000) / (occupiedHours + (hoursPerYear - occupiedHours) * 0.05);
+  } else if (audit.lighting_systems?.length > 0) {
     lightingWatts = audit.lighting_systems.reduce((sum, sys) => {
       return sum + (sys.wattage_per_fixture || 0) * (sys.quantity || 0);
     }, 0);
@@ -208,7 +215,10 @@ function calculateInternalGains(audit, buildingParams) {
   }
   
   let equipmentWatts = 0;
-  if (audit.appliances_equipment?.length > 0) {
+  if (actualEquipmentKwh) {
+    // Back-calculate watts from actual annual kWh
+    equipmentWatts = (actualEquipmentKwh * 1000) / (occupiedHours + (hoursPerYear - occupiedHours) * 0.1);
+  } else if (audit.appliances_equipment?.length > 0) {
     equipmentWatts = audit.appliances_equipment.reduce((sum, eq) => {
       return sum + (eq.power_rating_watts || 0) * (eq.quantity || 1);
     }, 0);
@@ -437,32 +447,17 @@ export async function runSimulation(audit, weatherDataSource) {
       });
     }
     
-    // Use actual values from audit if provided
-    let finalLightingKwh = annualLightingElec;
-    let finalEquipmentKwh = annualEquipmentElec;
-    let finalCoolingKwh = annualCoolingElec;
-
-    if (internalGains.actualLightingKwh) {
-      finalLightingKwh = internalGains.actualLightingKwh;
-    }
-    if (internalGains.actualEquipmentKwh) {
-      finalEquipmentKwh = internalGains.actualEquipmentKwh;
-    }
-
-    // Calculate totals and calibrate cooling to match actual total
-    let totalElecKwh = finalCoolingKwh + finalLightingKwh + finalEquipmentKwh;
+    // If actual values were used, the simulation already has correct lighting/equipment
+    // Just need to calibrate cooling to match total if provided
+    let totalElecKwh = annualCoolingElec + annualLightingElec + annualEquipmentElec;
     let totalGasTherms = annualHeatingGas;
 
     if (building.actualAnnualElecKwh) {
-      const remainingElec = building.actualAnnualElecKwh - finalLightingKwh - finalEquipmentKwh;
-      finalCoolingKwh = Math.max(0, remainingElec);
+      // Calculate what cooling should be to match total
+      const remainingElec = building.actualAnnualElecKwh - annualLightingElec - annualEquipmentElec;
+      annualCoolingElec = Math.max(0, remainingElec);
       totalElecKwh = building.actualAnnualElecKwh;
     }
-
-    // Update annual values with calibrated results
-    annualLightingElec = finalLightingKwh;
-    annualEquipmentElec = finalEquipmentKwh;
-    annualCoolingElec = finalCoolingKwh;
 
     if (building.actualAnnualGasTherms && totalGasTherms > 0) {
       const gasCalibrationFactor = building.actualAnnualGasTherms / totalGasTherms;

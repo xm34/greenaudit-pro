@@ -295,7 +295,9 @@ export async function runSimulation(audit, weatherDataSource) {
     const hourlyAnalysis = [];
     
     // Zone temperature with thermal mass (simplified capacitance model)
-    let zoneTemp = 72; // Initial zone temperature (°F)
+    // Initialize zone temp to first hour's outdoor temp for more realistic start
+    const firstOutdoorTemp = hourlyData[0].dryBulbTemp * 9/5 + 32;
+    let zoneTemp = Math.max(heatingSetpoint, Math.min(coolingSetpoint, firstOutdoorTemp));
     const thermalCapacitance = building.volume * 0.075 * 0.24 * 1.08; // lb * Btu/(lb·°F) * air density adjustment
     
     // Simulate each hour
@@ -328,7 +330,7 @@ export async function runSimulation(audit, weatherDataSource) {
       const dayOfYear = monthlyData.slice(0, monthIndex).reduce((sum, m, i) => sum + [31,28,31,30,31,30,31,31,30,31,30,31][i], 0) + hour.day;
       const dayOfWeek = dayOfYear % 7; // Approximate day of week
       const isOccupied = occupancySchedule.isOccupied(dayOfWeek, hour.hour);
-      const occupancyFactor = isOccupied ? 1.0 : 0.3;
+      const occupancyFactor = isOccupied ? 1.0 : 0.2; // Reduced nighttime gains
       const internalGainBtu = internalGains.totalWatts * 3.412 * occupancyFactor;
       
       // Net heat balance (positive = net heat gain, negative = net heat loss)
@@ -342,10 +344,10 @@ export async function runSimulation(audit, weatherDataSource) {
       const deltaZoneTemp = netHeat / thermalCapacitance; // °F per hour
       const projectedZoneTemp = zoneTemp + deltaZoneTemp;
       
-      // Determine HVAC action based on setpoints with deadband (70-75°F)
+      // Determine HVAC action based on setpoints with deadband (68-78°F)
       if (projectedZoneTemp < heatingSetpoint) {
         // Need heating to maintain setpoint
-        heatingLoad = (heatingSetpoint - projectedZoneTemp) * thermalCapacitance;
+        heatingLoad = Math.abs((heatingSetpoint - projectedZoneTemp) * thermalCapacitance);
         zoneTemp = heatingSetpoint;
         annualHeatingLoad += heatingLoad;
         monthlyData[monthIndex].heatingLoad += heatingLoad;
@@ -356,7 +358,7 @@ export async function runSimulation(audit, weatherDataSource) {
         }
       } else if (projectedZoneTemp > coolingSetpoint) {
         // Need cooling to maintain setpoint
-        coolingLoad = (projectedZoneTemp - coolingSetpoint) * thermalCapacitance;
+        coolingLoad = Math.abs((projectedZoneTemp - coolingSetpoint) * thermalCapacitance);
         zoneTemp = coolingSetpoint;
         annualCoolingLoad += coolingLoad;
         monthlyData[monthIndex].coolingLoad += coolingLoad;

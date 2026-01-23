@@ -500,10 +500,6 @@ export async function runSimulation(audit, weatherDataSource) {
         natural_gas_therms: Math.round(totalGasTherms),
         eui_kbtu_per_sf: Math.round(eui * 10) / 10
       },
-      end_use_breakdown: {
-        cooling_load_btu_hr: Math.round(peakCoolingLoad),
-        heating_load_btu_hr: Math.round(peakHeatingLoad)
-      },
       hvac_efficiency: {
         heating_efficiency: Math.round(hvacEfficiency.heatingEff * 100) + '%',
         cooling_cop: Math.round(hvacEfficiency.coolingCOP * 10) / 10

@@ -237,12 +237,12 @@ function calculateBuildingParams(audit) {
   // ACH50 to natural ACH conversion using LBL correlation factor
   // Factor typically ranges from 15-25 depending on building height, shielding, climate
   // N = ACH50 / LBL_factor, where LBL_factor accounts for stack + wind effects
-  const stories = audit.number_of_stories || 1;
+  const buildingStories = stories; // Use stories already defined above
   const shieldingClass = 3; // 1=no shielding, 3=moderate, 5=heavy urban
 
   // LBL correlation factor: accounts for building height and wind exposure
   // Base factor ~20 for 1-story, decreases with height (more stack effect)
-  const heightFactor = 1 + (stories - 1) * 0.1; // Taller buildings have more stack effect
+  const heightFactor = 1 + (buildingStories - 1) * 0.1; // Taller buildings have more stack effect
   const shieldingFactor = 1 + (shieldingClass - 3) * 0.1; // More shielding = less wind
   const lbl_factor = 20 / (heightFactor * shieldingFactor);
 

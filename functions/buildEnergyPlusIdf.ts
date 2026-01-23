@@ -297,88 +297,88 @@ BuildingSurface:Detailed,
   NoWind,              !- Wind Exposure
   1.0,                 !- View Factor to Ground
   4,                   !- Number of Vertices
-  ${v1.x.toFixed(2)}, ${v1.y.toFixed(2)}, 0.0,
-  ${v2.x.toFixed(2)}, ${v2.y.toFixed(2)}, 0.0,
-  ${v3.x.toFixed(2)}, ${v3.y.toFixed(2)}, 0.0,
-  ${v4.x.toFixed(2)}, ${v4.y.toFixed(2)}, 0.0;
+  ${v1.x.toFixed(2)}, ${v1.y.toFixed(2)}, 0.00,
+  ${v2.x.toFixed(2)}, ${v2.y.toFixed(2)}, 0.00,
+  ${v3.x.toFixed(2)}, ${v3.y.toFixed(2)}, 0.00,
+  ${v4.x.toFixed(2)}, ${v4.y.toFixed(2)}, 0.00;
 
 BuildingSurface:Detailed,
-  MainZone_Roof,
-  Roof,
-  Roof_Const,
-  MainZone,
-  Outdoors,
-  ,
-  SunExposed,
-  WindExposed,
-  0.0,
-  4,
+  MainZone_Roof,       !- Name
+  Roof,                !- Surface Type
+  Roof_Const,          !- Construction Name
+  MainZone,            !- Zone Name
+  Outdoors,            !- Outside Boundary Condition
+  ,                    !- Outside Boundary Condition Object
+  SunExposed,          !- Sun Exposure
+  WindExposed,         !- Wind Exposure
+  0.0,                 !- View Factor to Ground
+  4,                   !- Number of Vertices
   ${v4.x.toFixed(2)}, ${v4.y.toFixed(2)}, ${height.toFixed(2)},
   ${v3.x.toFixed(2)}, ${v3.y.toFixed(2)}, ${height.toFixed(2)},
   ${v2.x.toFixed(2)}, ${v2.y.toFixed(2)}, ${height.toFixed(2)},
   ${v1.x.toFixed(2)}, ${v1.y.toFixed(2)}, ${height.toFixed(2)};
 
 BuildingSurface:Detailed,
-  MainZone_Wall_South,
-  Wall,
-  Ext_Wall,
-  MainZone,
-  Outdoors,
-  ,
-  SunExposed,
-  WindExposed,
-  0.5,
-  4,
-  ${v1.x.toFixed(2)}, ${v1.y.toFixed(2)}, 0.0,
-  ${v2.x.toFixed(2)}, ${v2.y.toFixed(2)}, 0.0,
+  MainZone_Wall_South, !- Name
+  Wall,                !- Surface Type
+  Ext_Wall,            !- Construction Name
+  MainZone,            !- Zone Name
+  Outdoors,            !- Outside Boundary Condition
+  ,                    !- Outside Boundary Condition Object
+  SunExposed,          !- Sun Exposure
+  WindExposed,         !- Wind Exposure
+  0.5,                 !- View Factor to Ground
+  4,                   !- Number of Vertices
+  ${v1.x.toFixed(2)}, ${v1.y.toFixed(2)}, 0.00,
+  ${v2.x.toFixed(2)}, ${v2.y.toFixed(2)}, 0.00,
   ${v2.x.toFixed(2)}, ${v2.y.toFixed(2)}, ${height.toFixed(2)},
   ${v1.x.toFixed(2)}, ${v1.y.toFixed(2)}, ${height.toFixed(2)};
 
 BuildingSurface:Detailed,
-  MainZone_Wall_East,
-  Wall,
-  Ext_Wall,
-  MainZone,
-  Outdoors,
-  ,
-  SunExposed,
-  WindExposed,
-  0.5,
-  4,
-  ${v2.x.toFixed(2)}, ${v2.y.toFixed(2)}, 0.0,
-  ${v3.x.toFixed(2)}, ${v3.y.toFixed(2)}, 0.0,
+  MainZone_Wall_East,  !- Name
+  Wall,                !- Surface Type
+  Ext_Wall,            !- Construction Name
+  MainZone,            !- Zone Name
+  Outdoors,            !- Outside Boundary Condition
+  ,                    !- Outside Boundary Condition Object
+  SunExposed,          !- Sun Exposure
+  WindExposed,         !- Wind Exposure
+  0.5,                 !- View Factor to Ground
+  4,                   !- Number of Vertices
+  ${v2.x.toFixed(2)}, ${v2.y.toFixed(2)}, 0.00,
+  ${v3.x.toFixed(2)}, ${v3.y.toFixed(2)}, 0.00,
   ${v3.x.toFixed(2)}, ${v3.y.toFixed(2)}, ${height.toFixed(2)},
   ${v2.x.toFixed(2)}, ${v2.y.toFixed(2)}, ${height.toFixed(2)};
 
 BuildingSurface:Detailed,
-  MainZone_Wall_North,
-  Wall,
-  Ext_Wall,
-  MainZone,
-  Outdoors,
-  ,
-  SunExposed,
-  WindExposed,
-  0.5,
-  4,
-  ${v3.x.toFixed(2)}, ${v3.y.toFixed(2)}, 0.0,
-  ${v4.x.toFixed(2)}, ${v4.y.toFixed(2)}, 0.0,
+  MainZone_Wall_North, !- Name
+  Wall,                !- Surface Type
+  Ext_Wall,            !- Construction Name
+  MainZone,            !- Zone Name
+  Outdoors,            !- Outside Boundary Condition
+  ,                    !- Outside Boundary Condition Object
+  SunExposed,          !- Sun Exposure
+  WindExposed,         !- Wind Exposure
+  0.5,                 !- View Factor to Ground
+  4,                   !- Number of Vertices
+  ${v3.x.toFixed(2)}, ${v3.y.toFixed(2)}, 0.00,
+  ${v4.x.toFixed(2)}, ${v4.y.toFixed(2)}, 0.00,
   ${v4.x.toFixed(2)}, ${v4.y.toFixed(2)}, ${height.toFixed(2)},
   ${v3.x.toFixed(2)}, ${v3.y.toFixed(2)}, ${height.toFixed(2)};
 
 BuildingSurface:Detailed,
-  MainZone_Wall_West,
-  Wall,
-  Ext_Wall,
-  MainZone,
-  Outdoors,
-  ,
-  SunExposed,
-  WindExposed,
-  0.5,
-  4,
-  ${v4.x.toFixed(2)}, ${v4.y.toFixed(2)}, 0.0,
-  ${v1.x.toFixed(2)}, ${v1.y.toFixed(2)}, 0.0,
+  MainZone_Wall_West,  !- Name
+  Wall,                !- Surface Type
+  Ext_Wall,            !- Construction Name
+  MainZone,            !- Zone Name
+  Outdoors,            !- Outside Boundary Condition
+  ,                    !- Outside Boundary Condition Object
+  SunExposed,          !- Sun Exposure
+  WindExposed,         !- Wind Exposure
+  0.5,                 !- View Factor to Ground
+  4,                   !- Number of Vertices
+  ${v4.x.toFixed(2)}, ${v4.y.toFixed(2)}, 0.00,
+  ${v1.x.toFixed(2)}, ${v1.y.toFixed(2)}, 0.00,
   ${v1.x.toFixed(2)}, ${v1.y.toFixed(2)}, ${height.toFixed(2)},
   ${v4.x.toFixed(2)}, ${v4.y.toFixed(2)}, ${height.toFixed(2)};
 

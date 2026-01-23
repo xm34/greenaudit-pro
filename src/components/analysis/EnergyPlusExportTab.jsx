@@ -334,13 +334,13 @@ export default function EnergyPlusExportTab({ audit }) {
                 <CardContent className="p-4 text-center">
                   <h4 className="font-semibold text-red-800">Peak Cooling Load</h4>
                   <p className="text-2xl font-bold text-red-600">
-                    {simulationResults.end_use_breakdown?.cooling_load_btu_hr
-                      ? `${(simulationResults.end_use_breakdown.cooling_load_btu_hr / 12000).toFixed(1)} Tons`
+                    {simulationResults.peak_loads?.cooling_load_btu_hr
+                      ? `${(simulationResults.peak_loads.cooling_load_btu_hr / 12000).toFixed(1)} Tons`
                       : 'N/A'
                     }
                   </p>
                   <span className="text-sm text-red-700">
-                    {simulationResults.end_use_breakdown?.cooling_load_btu_hr?.toLocaleString() || ''} BTU/hr
+                    {simulationResults.peak_loads?.cooling_load_btu_hr?.toLocaleString() || ''} BTU/hr
                   </span>
                 </CardContent>
               </Card>
@@ -348,13 +348,13 @@ export default function EnergyPlusExportTab({ audit }) {
                 <CardContent className="p-4 text-center">
                   <h4 className="font-semibold text-sky-800">Peak Heating Load</h4>
                   <p className="text-2xl font-bold text-sky-600">
-                    {simulationResults.end_use_breakdown?.heating_load_btu_hr
-                      ? `${(simulationResults.end_use_breakdown.heating_load_btu_hr / 1000).toFixed(1)} MBH`
+                    {simulationResults.peak_loads?.heating_load_btu_hr
+                      ? `${(simulationResults.peak_loads.heating_load_btu_hr / 1000).toFixed(1)} MBH`
                       : 'N/A'
                     }
                   </p>
                   <span className="text-sm text-sky-700">
-                    {simulationResults.end_use_breakdown?.heating_load_btu_hr?.toLocaleString() || ''} BTU/hr
+                    {simulationResults.peak_loads?.heating_load_btu_hr?.toLocaleString() || ''} BTU/hr
                   </span>
                 </CardContent>
               </Card>

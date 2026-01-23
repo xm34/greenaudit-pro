@@ -484,14 +484,22 @@ export async function runSimulation(audit, weatherDataSource) {
       });
     }
     
-    // Use simulated values directly
-    const totalElecKwh = building.actualAnnualElecKwh || (annualCoolingElec + annualLightingElec + annualEquipmentElec);
-    const totalGasTherms = building.actualAnnualGasTherms || annualHeatingGas;
+    // Calculate simulated totals
+    const simulatedElecKwh = annualCoolingElec + annualLightingElec + annualEquipmentElec;
+    const simulatedGasTherms = annualHeatingGas;
+    
+    // Use actual audit data if available, otherwise use simulated values
+    const totalElecKwh = building.actualAnnualElecKwh || simulatedElecKwh;
+    const totalGasTherms = building.actualAnnualGasTherms || simulatedGasTherms;
+    
+    // Calculate scaling factors to calibrate monthly data to actual consumption
+    const elecScaleFactor = simulatedElecKwh > 0 ? totalElecKwh / simulatedElecKwh : 1;
+    const gasScaleFactor = simulatedGasTherms > 0 ? totalGasTherms / simulatedGasTherms : 1;
 
     const totalBtu = (totalElecKwh * BTU_PER_KWH) + (totalGasTherms * BTU_PER_THERM);
     const eui = totalBtu / building.floorArea / 1000; // kBtu/sqft
     
-    // Format final results
+    // Format final results with scaled monthly data
     const results = {
       success: true,
       location: `${location.city}, ${location.state}`,
@@ -506,8 +514,8 @@ export async function runSimulation(audit, weatherDataSource) {
       },
       monthly_data: monthlyData.map((m, i) => ({
         month: i + 1,
-        electricity_kwh: Math.round(m.electricity),
-        natural_gas_therms: Math.round(m.gas)
+        electricity_kwh: Math.round(m.electricity * elecScaleFactor),
+        natural_gas_therms: Math.round(m.gas * gasScaleFactor)
       })),
       peak_loads: {
         cooling_load_btu_hr: Math.round(peakCoolingLoad),

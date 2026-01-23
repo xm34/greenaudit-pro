@@ -518,8 +518,16 @@ export async function runSimulation(audit, weatherDataSource) {
         natural_gas_therms: Math.round(m.gas * gasScaleFactor)
       })),
       peak_loads: {
-        cooling_load_btu_hr: Math.round(peakCoolingLoad),
-        heating_load_btu_hr: Math.round(peakHeatingLoad)
+        cooling_load_btu_hr: Math.round(peakCoolingLoad * elecScaleFactor),
+        heating_load_btu_hr: Math.round(peakHeatingLoad * gasScaleFactor)
+      },
+      end_use_breakdown: {
+        hvac_cooling_kwh: Math.round(annualCoolingElec * elecScaleFactor),
+        hvac_heating_kwh: 0, // Electric heating portion (if applicable)
+        lighting_kwh: Math.round(annualLightingElec * elecScaleFactor),
+        equipment_kwh: Math.round(annualEquipmentElec * elecScaleFactor),
+        fans_kwh: 0, // Fans included in HVAC
+        heating_gas_therms: Math.round(annualHeatingGas * gasScaleFactor)
       },
       peak_day_reports: {
         cooling: peakCoolingHour ? {

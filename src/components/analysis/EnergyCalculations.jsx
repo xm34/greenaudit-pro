@@ -152,12 +152,11 @@ export const getEquipmentRecommendations = async (auditData) => {
         const co2ReductionTons = co2ReductionKg / 1000;
         
         if (annualSavings > 100) {
-          // Calculate kWh equivalent from annual savings using national average rates
+          // Calculate kWh equivalent from annual savings using national average rate
           const nationalAvgElecRate = 0.12; // $/kWh national average
-          const nationalAvgGasRate = 1.20; // $/therm national average
-          const estimatedKwhSaved = annualSavings / nationalAvgElecRate; // Approximate kWh equivalent
-          // CO2: 0.417 kg/kWh (US grid average) => metric tons
-          const co2FromSavings = (estimatedKwhSaved * 0.417) / 1000;
+          const estimatedKwhSaved = annualSavings / nationalAvgElecRate;
+          // CO2: 0.85 lbs/kWh (US grid average) => metric tons (1 metric ton = 2204.6 lbs)
+          const co2FromSavings = (estimatedKwhSaved * 0.85) / 2204.6;
           
           recommendations.push({
             category: 'Envelope',
@@ -202,7 +201,8 @@ export const getEquipmentRecommendations = async (auditData) => {
           // Calculate kWh equivalent from annual savings
           const nationalAvgElecRate = 0.12;
           const estimatedKwhSaved = annualSavings / nationalAvgElecRate;
-          const co2FromSavings = (estimatedKwhSaved * 0.417) / 1000;
+          // CO2: 0.85 lbs/kWh => metric tons (1 metric ton = 2204.6 lbs)
+          const co2FromSavings = (estimatedKwhSaved * 0.85) / 2204.6;
           
           recommendations.push({
             category: 'Envelope',
@@ -247,7 +247,8 @@ export const getEquipmentRecommendations = async (auditData) => {
           // Calculate kWh equivalent from annual savings
           const nationalAvgElecRate = 0.12;
           const estimatedKwhSaved = annualSavings / nationalAvgElecRate;
-          const co2FromSavings = (estimatedKwhSaved * 0.417) / 1000;
+          // CO2: 0.85 lbs/kWh => metric tons
+          const co2FromSavings = (estimatedKwhSaved * 0.85) / 2204.6;
           
           recommendations.push({
             category: 'Air Sealing',
@@ -312,7 +313,8 @@ export const getEquipmentRecommendations = async (auditData) => {
           // Calculate kWh equivalent from annual savings
           const nationalAvgElecRate = 0.12;
           const estimatedKwhSaved = annualSavings / nationalAvgElecRate;
-          const co2FromSavings = (estimatedKwhSaved * 0.417) / 1000;
+          // CO2: 0.85 lbs/kWh => metric tons
+          const co2FromSavings = (estimatedKwhSaved * 0.85) / 2204.6;
           
           recommendations.push({
             category: 'Windows',
@@ -359,8 +361,8 @@ export const getEquipmentRecommendations = async (auditData) => {
 
         if (annualSavings > 0) {
           // For lighting, we already have kWh saved directly
-          // CO2: 0.417 kg/kWh => metric tons
-          const co2FromSavings = (totalKwhSaved * 0.417) / 1000;
+          // CO2: 0.85 lbs/kWh => metric tons (1 metric ton = 2204.6 lbs)
+          const co2FromSavings = (totalKwhSaved * 0.85) / 2204.6;
           
           recommendations.push({
             category: 'Lighting',
@@ -419,7 +421,8 @@ export const getEquipmentRecommendations = async (auditData) => {
           // Calculate kWh equivalent from annual savings
           const nationalAvgElecRate = 0.12;
           const estimatedKwhSaved = annualSavings / nationalAvgElecRate;
-          const co2FromSavings = (estimatedKwhSaved * 0.417) / 1000;
+          // CO2: 0.85 lbs/kWh => metric tons
+          const co2FromSavings = (estimatedKwhSaved * 0.85) / 2204.6;
           
           recommendations.push({
             category: 'HVAC',

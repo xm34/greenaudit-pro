@@ -233,7 +233,21 @@ function calculateBuildingParams(audit) {
   
   // Infiltration from blower door test or default
   const ach50 = audit.building_envelope?.air_sealing?.air_changes_per_hour || 15;
-  const ach_natural = ach50 / 20; // Conversion from ACH50 to natural ACH
+
+  // ACH50 to natural ACH conversion using LBL correlation factor
+  // Factor typically ranges from 15-25 depending on building height, shielding, climate
+  // N = ACH50 / LBL_factor, where LBL_factor accounts for stack + wind effects
+  const stories = audit.number_of_stories || 1;
+  const shieldingClass = 3; // 1=no shielding, 3=moderate, 5=heavy urban
+
+  // LBL correlation factor: accounts for building height and wind exposure
+  // Base factor ~20 for 1-story, decreases with height (more stack effect)
+  const heightFactor = 1 + (stories - 1) * 0.1; // Taller buildings have more stack effect
+  const shieldingFactor = 1 + (shieldingClass - 3) * 0.1; // More shielding = less wind
+  const lbl_factor = 20 / (heightFactor * shieldingFactor);
+
+  // Base natural ACH (calm conditions)
+  const ach_natural_base = ach50 / lbl_factor;
   
   return {
     floorArea,
@@ -245,7 +259,7 @@ function calculateBuildingParams(audit) {
     windowArea,
     wallArea,
     roofArea,
-    ach_natural,
+    ach_natural_base,
     perimeter,
     actualAnnualElecKwh,
     actualAnnualGasTherms
@@ -391,8 +405,25 @@ export async function runSimulation(audit, weatherDataSource) {
       const windowLoss = -(building.windowArea * building.windowU) * deltaT;
       const conductionLoss = wallLoss + roofLoss + windowLoss;
       
-      // Infiltration
-      const infiltrationCFM = (building.volume * building.ach_natural) / 60;
+      // Infiltration with wind and stack effect adjustment
+      // Stack effect coefficient (increases with temperature difference)
+      const stackCoeff = 0.015; // Typical value for residential/commercial
+      const stackEffect = stackCoeff * Math.abs(deltaT);
+
+      // Wind effect coefficient
+      const windCoeff = 0.02; // Typical value
+      const windSpeed = hour.windSpeed || 3; // m/s, default calm wind
+      const windEffect = windCoeff * windSpeed;
+
+      // Combined natural ACH varies with conditions (Sherman-Grimsrud model simplified)
+      const ach_natural_adjusted = building.ach_natural_base * 
+        Math.sqrt(1 + stackEffect + windEffect);
+
+      // CFM = (Volume * ACH) / 60
+      const infiltrationCFM = (building.volume * ach_natural_adjusted) / 60;
+
+      // Sensible infiltration load: Q = 1.08 * CFM * ΔT
+      // 1.08 = air density (0.075 lb/ft³) * specific heat (0.24 BTU/lb·°F) * 60 min/hr
       const infiltrationLoss = -1.08 * infiltrationCFM * deltaT;
       
       // Solar gains through windows with proper geometry

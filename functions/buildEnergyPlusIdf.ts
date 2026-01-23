@@ -138,7 +138,7 @@ Deno.serve(async (req) => {
     const v4 = { x: 0.0, y: width };
 
     const idf = `
-Version, 22.2;
+Version, 24.1;
 
 Timestep, 6;
 

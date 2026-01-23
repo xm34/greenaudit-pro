@@ -685,22 +685,54 @@ export async function runSimulation(audit, weatherDataSource) {
       });
     }
     
-    // Calculate simulated totals
-    const simulatedElecKwh = annualCoolingElec + annualLightingElec + annualEquipmentElec;
+    // Calculate simulated totals by end-use
+    const simulatedHvacCoolingKwh = annualCoolingElec;
+    const simulatedNonHvacKwh = annualLightingElec + annualEquipmentElec;
+    const simulatedTotalElecKwh = simulatedHvacCoolingKwh + simulatedNonHvacKwh;
     const simulatedGasTherms = annualHeatingGas;
     
     // Use actual audit data if available, otherwise use simulated values
-    const totalElecKwh = building.actualAnnualElecKwh || simulatedElecKwh;
-    const totalGasTherms = building.actualAnnualGasTherms || simulatedGasTherms;
+    const actualElecKwh = building.actualAnnualElecKwh;
+    const actualGasTherms = building.actualAnnualGasTherms;
     
-    // Calculate scaling factors to calibrate monthly data to actual consumption
-    const elecScaleFactor = simulatedElecKwh > 0 ? totalElecKwh / simulatedElecKwh : 1;
-    const gasScaleFactor = simulatedGasTherms > 0 ? totalGasTherms / simulatedGasTherms : 1;
+    // End-use calibration: scale HVAC and non-HVAC separately if actuals provided
+    // Prevents insane scaling when one category is near zero
+    const MIN_SIMULATED_THRESHOLD = 100; // Minimum kWh/therms to allow scaling
+    const MAX_SCALE_FACTOR = 3.0; // Cap scaling to prevent unrealistic adjustments
+    
+    let hvacCoolingScaleFactor = 1;
+    let nonHvacScaleFactor = 1;
+    let gasScaleFactor = 1;
+    
+    if (actualElecKwh && actualElecKwh > 0) {
+      // If we have actual electricity, distribute calibration by end-use proportion
+      if (simulatedTotalElecKwh > MIN_SIMULATED_THRESHOLD) {
+        const totalScaleFactor = Math.min(MAX_SCALE_FACTOR, actualElecKwh / simulatedTotalElecKwh);
+        
+        // Scale HVAC and non-HVAC with bounded factors
+        if (simulatedHvacCoolingKwh > MIN_SIMULATED_THRESHOLD) {
+          hvacCoolingScaleFactor = Math.min(MAX_SCALE_FACTOR, totalScaleFactor);
+        }
+        if (simulatedNonHvacKwh > MIN_SIMULATED_THRESHOLD) {
+          nonHvacScaleFactor = Math.min(MAX_SCALE_FACTOR, totalScaleFactor);
+        }
+      }
+    }
+    
+    if (actualGasTherms && actualGasTherms > 0) {
+      if (simulatedGasTherms > MIN_SIMULATED_THRESHOLD / 10) { // Therms are smaller numbers
+        gasScaleFactor = Math.min(MAX_SCALE_FACTOR, actualGasTherms / simulatedGasTherms);
+      }
+    }
+    
+    // Calculate calibrated totals
+    const totalElecKwh = actualElecKwh || simulatedTotalElecKwh;
+    const totalGasTherms = actualGasTherms || simulatedGasTherms;
 
     const totalBtu = (totalElecKwh * BTU_PER_KWH) + (totalGasTherms * BTU_PER_THERM);
     const eui = totalBtu / building.floorArea / 1000; // kBtu/sqft
     
-    // Format final results with scaled monthly data
+    // Format final results with end-use calibrated monthly data
     const results = {
       success: true,
       location: `${location.city}, ${location.state}`,
@@ -719,18 +751,24 @@ export async function runSimulation(audit, weatherDataSource) {
       },
       monthly_data: monthlyData.map((m, i) => ({
         month: i + 1,
-        electricity_kwh: Math.round(m.electricity * elecScaleFactor),
+        // Scale monthly electricity by weighted end-use factors
+        electricity_kwh: Math.round(
+          (m.coolingElec || 0) * hvacCoolingScaleFactor + 
+          (m.lightingElec || 0) * nonHvacScaleFactor + 
+          (m.equipmentElec || 0) * nonHvacScaleFactor
+        ) || Math.round(m.electricity * ((hvacCoolingScaleFactor + nonHvacScaleFactor) / 2)),
         natural_gas_therms: Math.round(m.gas * gasScaleFactor)
       })),
       peak_loads: {
-        cooling_load_btu_hr: Math.round(peakCoolingLoad * elecScaleFactor),
-        heating_load_btu_hr: Math.round(peakHeatingLoad * gasScaleFactor)
+        // Peak loads are NOT scaled - they represent actual simulated design conditions
+        cooling_load_btu_hr: Math.round(peakCoolingLoad),
+        heating_load_btu_hr: Math.round(peakHeatingLoad)
       },
       end_use_breakdown: {
-        hvac_cooling_kwh: Math.round(annualCoolingElec * elecScaleFactor),
+        hvac_cooling_kwh: Math.round(annualCoolingElec * hvacCoolingScaleFactor),
         hvac_heating_kwh: 0, // Electric heating portion (if applicable)
-        lighting_kwh: Math.round(annualLightingElec * elecScaleFactor),
-        equipment_kwh: Math.round(annualEquipmentElec * elecScaleFactor),
+        lighting_kwh: Math.round(annualLightingElec * nonHvacScaleFactor),
+        equipment_kwh: Math.round(annualEquipmentElec * nonHvacScaleFactor),
         fans_kwh: 0, // Fans included in HVAC
         heating_gas_therms: Math.round(annualHeatingGas * gasScaleFactor)
       },
@@ -750,9 +788,9 @@ export async function runSimulation(audit, weatherDataSource) {
           return {
             date: `${peakCoolingHour.month}/${peakCoolingHour.day}`,
             time_24h: `${peakCoolingHour.hour}:00`,
-            peak_load_btu_hr: Math.round(peakCoolingHour.load * elecScaleFactor),
+            peak_load_btu_hr: Math.round(peakCoolingHour.load), // Unscaled for integrity
             outdoor_temp_f: Math.round(peakCoolingHour.temp),
-            hourly_profile_btu_hr: peakDayHours.map(h => Math.round(h.cooling_load_btu * elecScaleFactor)),
+            hourly_profile_btu_hr: peakDayHours.map(h => Math.round(h.cooling_load_btu)), // Unscaled
             hourly_outdoor_temp_f: peakDayHours.map(h => h.outdoor_temp_f),
             hourly_zone_temp_f: peakDayHours.map(h => h.zone_temp_f),
             hours_of_day: peakDayHours.map(h => h.hour_of_day)
@@ -773,9 +811,9 @@ export async function runSimulation(audit, weatherDataSource) {
           return {
             date: `${peakHeatingHour.month}/${peakHeatingHour.day}`,
             time_24h: `${peakHeatingHour.hour}:00`,
-            peak_load_btu_hr: Math.round(peakHeatingHour.load * gasScaleFactor),
+            peak_load_btu_hr: Math.round(peakHeatingHour.load), // Unscaled for integrity
             outdoor_temp_f: Math.round(peakHeatingHour.temp),
-            hourly_profile_btu_hr: peakDayHours.map(h => Math.round(h.heating_load_btu * gasScaleFactor)),
+            hourly_profile_btu_hr: peakDayHours.map(h => Math.round(h.heating_load_btu)), // Unscaled
             hourly_outdoor_temp_f: peakDayHours.map(h => h.outdoor_temp_f),
             hourly_zone_temp_f: peakDayHours.map(h => h.zone_temp_f),
             hours_of_day: peakDayHours.map(h => h.hour_of_day)

@@ -146,8 +146,9 @@ export const getEquipmentRecommendations = async (auditData) => {
         const annualSavings = (thermsSaved * gasRate) + (kwhSaved * electricityRate);
         
         const implementationCost = wallArea * 2.5; // $2.50/sqft
-        // CO2 emissions: 0.417 kg/kWh electricity, 5.3 kg/therm gas => convert to metric tons
-        const co2ReductionKg = (kwhSaved * 0.417) + (thermsSaved * 5.3);
+        // CO2 emissions: 0.417 kg/kWh electricity (US grid avg), 5.3 kg/therm gas => convert to metric tons
+        // Use absolute values to ensure positive reduction
+        const co2ReductionKg = (Math.abs(kwhSaved) * 0.417) + (Math.abs(thermsSaved) * 5.3);
         const co2ReductionTons = co2ReductionKg / 1000;
         
         if (annualSavings > 100) {
@@ -187,7 +188,7 @@ export const getEquipmentRecommendations = async (auditData) => {
         const annualSavings = (thermsSaved * gasRate) + (kwhSaved * electricityRate);
         
         const implementationCost = roofArea * 1.8;
-        const co2ReductionKg = (kwhSaved * 0.417) + (thermsSaved * 5.3);
+        const co2ReductionKg = (Math.abs(kwhSaved) * 0.417) + (Math.abs(thermsSaved) * 5.3);
         const co2ReductionTons = co2ReductionKg / 1000;
         
         if (annualSavings > 100) {
@@ -227,7 +228,7 @@ export const getEquipmentRecommendations = async (auditData) => {
         const annualSavings = (thermsSaved * gasRate) + (kwhSaved * electricityRate);
         
         const implementationCost = floorArea * 0.5;
-        const co2ReductionKg = (kwhSaved * 0.417) + (thermsSaved * 5.3);
+        const co2ReductionKg = (Math.abs(kwhSaved) * 0.417) + (Math.abs(thermsSaved) * 5.3);
         const co2ReductionTons = co2ReductionKg / 1000;
         
         if (annualSavings > 100) {
@@ -287,7 +288,7 @@ export const getEquipmentRecommendations = async (auditData) => {
         const annualSavings = (thermsSaved * gasRate) + (kwhSaved * electricityRate);
         
         const implementationCost = windowArea * 45; // $45/sqft for quality windows
-        const co2ReductionKg = (kwhSaved * 0.417) + (thermsSaved * 5.3);
+        const co2ReductionKg = (Math.abs(kwhSaved) * 0.417) + (Math.abs(thermsSaved) * 5.3);
         const co2ReductionTons = co2ReductionKg / 1000;
         
         if (annualSavings > 50) {
@@ -330,7 +331,8 @@ export const getEquipmentRecommendations = async (auditData) => {
         
         const annualSavings = totalKwhSaved * electricityRate;
         const implementationCost = quantity * 50;
-        const co2ReductionKg = totalKwhSaved * 0.417;
+        // CO2: 0.417 kg/kWh (US grid average)
+        const co2ReductionKg = Math.abs(totalKwhSaved) * 0.417;
         const co2ReductionTons = co2ReductionKg / 1000;
 
         if (annualSavings > 0) {
@@ -383,7 +385,8 @@ export const getEquipmentRecommendations = async (auditData) => {
         
         const annualSavings = (thermsSaved * gasRate) + (kwhSaved * electricityRate);
         const implementationCost = (system.capacity_btu || floorArea * 30) * 0.05;
-        const co2ReductionKg = (kwhSaved * 0.417) + (thermsSaved * 5.3);
+        // CO2: 0.417 kg/kWh electricity, 5.3 kg/therm natural gas
+        const co2ReductionKg = (Math.abs(kwhSaved) * 0.417) + (Math.abs(thermsSaved) * 5.3);
         const co2ReductionTons = co2ReductionKg / 1000;
         
         if (annualSavings > 100) {

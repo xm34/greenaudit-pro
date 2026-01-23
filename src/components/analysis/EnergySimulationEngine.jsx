@@ -365,7 +365,16 @@ export async function runSimulation(audit, weatherDataSource) {
     // Zone temperature with thermal mass
     const firstOutdoorTemp = hourlyData[0].dryBulbTemp * 9/5 + 32;
     let zoneTemp = Math.max(heatingSetpoint, Math.min(coolingSetpoint, firstOutdoorTemp));
-    const thermalCapacitance = building.volume * 0.075 * 0.24 * 1.08; // Btu/°F
+
+    // Air capacitance: C_air (BTU/°F) = Volume_ft3 * air_density (lb/ft3) * specific_heat (BTU/lb·°F)
+    const airCapacitance = building.volume * 0.075 * 0.24; // BTU/°F
+
+    // Effective mass multiplier accounts for building thermal mass (walls, floors, furniture)
+    // Typical values: 5-10 for lightweight, 10-15 for medium, 15-20 for heavy construction
+    const effectiveMassMultiplier = 10; // Medium construction default
+
+    // Total thermal capacitance includes air + effective building mass
+    const thermalCapacitance = airCapacitance * effectiveMassMultiplier; // BTU/°F
     
     // Hourly simulation loop
     for (let h = 0; h < hourlyData.length; h++) {

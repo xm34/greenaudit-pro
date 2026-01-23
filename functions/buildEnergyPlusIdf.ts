@@ -382,12 +382,19 @@ BuildingSurface:Detailed,
   ${v1.x.toFixed(2)}, ${v1.y.toFixed(2)}, ${height.toFixed(2)},
   ${v4.x.toFixed(2)}, ${v4.y.toFixed(2)}, ${height.toFixed(2)};
 
+
+! ========= SCHEDULE TYPE LIMITS =========
 ScheduleTypeLimits,
   Fraction, 0, 1, CONTINUOUS;
 
 ScheduleTypeLimits,
   AnyNumber;
 
+ScheduleTypeLimits,
+  ControlType, , , DISCRETE;
+
+
+! ========= SCHEDULES =========
 Schedule:Compact,
   Occ_Schedule, Fraction,
   Through: 12/31,
@@ -407,9 +414,9 @@ Schedule:Compact,
   ${allOtherDays}
 
 Schedule:Compact,
-  ThermostatSetpoint, AnyNumber,
+  MainZone_ControlType_SCH, ControlType,
   Through: 12/31,
-  For: AllDays, Until: 24:00, 4;
+  For: AllDays, Until: 24:00, DualSetpoint;
 
 Schedule:Compact,
   Heat_Setpoint_SCH, AnyNumber,
@@ -421,93 +428,107 @@ Schedule:Compact,
   Through: 12/31,
   For: AllDays, Until: 24:00, 24.0;
 
+Schedule:Compact,
+  People_Activity_SCH, AnyNumber,
+  Through: 12/31,
+  For: AllDays, Until: 24:00, 120;
+
+
+! ========= INTERNAL GAINS =========
 People,
-  MainZone_People,
-  MainZone,
-  Occ_Schedule,
-  People/Area,
-  ,
-  ${pickDefaults(audit.building_type).ppl_per_m2.toFixed(3)},
-  ,
-  ,
-  , , ;
+  MainZone_People,     !- Name
+  MainZone,            !- Zone or ZoneList Name
+  Occ_Schedule,        !- Number of People Schedule Name
+  People/Area,         !- Number of People Calculation Method
+  ,                    !- Number of People
+  ${defaults.ppl_per_m2.toFixed(3)},               !- People per Floor Area {person/m2}
+  ,                    !- Floor Area per Person {m2/person}
+  0.3,                 !- Fraction Radiant
+  ,                    !- Sensible Heat Fraction
+  People_Activity_SCH; !- Activity Level Schedule Name
 
 Lights,
-  MainZone_Lights,
-  MainZone,
-  Lights_Schedule,
-  Watts/Area,
-  ,
-  ${defaults.lpd.toFixed(2)},
-  , , , , ;
+  MainZone_Lights,     !- Name
+  MainZone,            !- Zone or ZoneList Name
+  Lights_Schedule,     !- Schedule Name
+  Watts/Area,          !- Design Level Calculation Method
+  ,                    !- Lighting Level {W}
+  ${defaults.lpd.toFixed(2)};               !- Watts per Zone Floor Area {W/m2}
 
 ElectricEquipment,
-  MainZone_Plugs,
-  MainZone,
-  Equip_Schedule,
-  Watts/Area,
-  ,
-  ${defaults.epd.toFixed(2)},
-  , , , , ;
+  MainZone_Plugs,      !- Name
+  MainZone,            !- Zone or ZoneList Name
+  Equip_Schedule,      !- Schedule Name
+  Watts/Area,          !- Design Level Calculation Method
+  ,                    !- Design Level {W}
+  ${defaults.epd.toFixed(2)};                !- Watts per Zone Floor Area {W/m2}
 
-ZoneControl:Thermostat,
-  MainZone_Tstat,
-  MainZone,
-  ThermostatSetpoint,
-  ThermostatSetpoint:DualSetpoint,
-  Thermostat_Dual;
 
-ThermostatSetpoint:DualSetpoint,
-  Thermostat_Dual,
-  Heat_Setpoint_SCH,
-  Cool_Setpoint_SCH;
-
-ZoneHVAC:IdealLoadsAirSystem,
-  MainZone_IdealLoads,
-  ,
-  MainZone_Inlet,
-  ,
-  ,
-  ,
-  ,
-  ,
-  ,
-  ,
-  ,
-  ,
-  ,
-  ,
-  ,
-  NoLimit,
-  NoLimit,
-  ,
-  ,
-  ,
-  ;
-
+! ========= ZONE HVAC NODES / CONNECTIONS =========
 ZoneHVAC:EquipmentList,
-  MainZone_EquipList,
-  SequentialLoad,
-  ZoneHVAC:IdealLoadsAirSystem,
-  MainZone_IdealLoads,
-  1,
-  1;
+  MainZone_EquipList,        !- Name
+  SequentialLoad,            !- Load Distribution Scheme
+  ZoneHVAC:IdealLoadsAirSystem, !- Zone Equipment 1 Object Type
+  MainZone_IdealLoads,       !- Zone Equipment 1 Name
+  1,                         !- Zone Equipment 1 Cooling Sequence
+  1;                         !- Zone Equipment 1 Heating or No-Load Sequence
 
 ZoneHVAC:EquipmentConnections,
-  MainZone,
-  MainZone_EquipList,
-  MainZone_Inlet,
-  ,
-  MainZone_Inlet,
-  ,
-  ;
+  MainZone,                  !- Zone Name
+  MainZone_EquipList,        !- Zone Conditioning Equipment List Name
+  MainZone_InletNodes,       !- Zone Air Inlet Node or NodeList Name
+  MainZone_ExhaustNodes,     !- Zone Air Exhaust Node or NodeList Name
+  MainZone_AirNode,          !- Zone Air Node Name
+  MainZone_ReturnNodes;      !- Zone Return Air Node or NodeList Name
 
 NodeList,
-  MainZone_Inlet,
-  MainZone_Inlet;
+  MainZone_InletNodes,
+  MainZone_SupplyInlet;
 
+NodeList,
+  MainZone_ExhaustNodes,
+  MainZone_Exhaust;
+
+NodeList,
+  MainZone_ReturnNodes,
+  MainZone_Return;
+
+
+! ========= THERMOSTAT =========
+ThermostatSetpoint:DualSetpoint,
+  Thermostat_Dual,       !- Name
+  Heat_Setpoint_SCH,     !- Heating Setpoint Temperature Schedule Name
+  Cool_Setpoint_SCH;     !- Cooling Setpoint Temperature Schedule Name
+
+ZoneControl:Thermostat,
+  MainZone_Tstat,              !- Name
+  MainZone,                    !- Zone or ZoneList Name
+  MainZone_ControlType_SCH,    !- Control Type Schedule Name
+  ThermostatSetpoint:DualSetpoint, !- Control 1 Object Type
+  Thermostat_Dual;             !- Control 1 Name
+
+
+! ========= IDEAL LOADS SYSTEM =========
+ZoneHVAC:IdealLoadsAirSystem,
+  MainZone_IdealLoads,     !- Name
+  ,                        !- Availability Schedule Name
+  MainZone_SupplyInlet,    !- Zone Supply Air Node Name
+  MainZone_Exhaust,        !- Zone Exhaust Air Node Name
+  ;                        !- (all remaining fields defaulted)
+
+
+! ========= OUTPUT =========
 Output:Table:SummaryReports,
-  AllSummary;`;
+  AllSummary;
+
+Output:Variable,
+  MainZone, Zone Mean Air Temperature, Hourly;
+
+Output:Variable,
+  MainZone, Zone Ideal Loads Supply Air Total Heating Rate, Hourly;
+
+Output:Variable,
+  MainZone, Zone Ideal Loads Supply Air Total Cooling Rate, Hourly;`;
 
     return Response.json({
       success: true,

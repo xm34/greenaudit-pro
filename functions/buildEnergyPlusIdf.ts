@@ -314,7 +314,7 @@ BuildingSurface:Detailed,
   4,                   !- Number of Vertices
   ${v4.x.toFixed(2)},  ${v4.y.toFixed(2)}, ${height.toFixed(2)},  !- Vertex 1
   ${v3.x.toFixed(2)}, ${v3.y.toFixed(2)}, ${height.toFixed(2)},  !- Vertex 2
-  ${v3.x.toFixed(2)}, ${v2.y.toFixed(2)},  ${height.toFixed(2)},  !- Vertex 3
+  ${v2.x.toFixed(2)}, ${v2.y.toFixed(2)},  ${height.toFixed(2)},  !- Vertex 3
   ${v1.x.toFixed(2)},  ${v1.y.toFixed(2)},  ${height.toFixed(2)};  !- Vertex 4
 
 BuildingSurface:Detailed,

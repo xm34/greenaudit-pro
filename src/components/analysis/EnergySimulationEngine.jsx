@@ -509,6 +509,10 @@ export async function runSimulation(audit, weatherDataSource) {
         electricity_kwh: Math.round(m.electricity),
         natural_gas_therms: Math.round(m.gas)
       })),
+      peak_loads: {
+        cooling_load_btu_hr: Math.round(peakCoolingLoad),
+        heating_load_btu_hr: Math.round(peakHeatingLoad)
+      },
       peak_day_reports: {
         cooling: peakCoolingHour ? {
           date: `${peakCoolingHour.month}/${peakCoolingHour.day}`,

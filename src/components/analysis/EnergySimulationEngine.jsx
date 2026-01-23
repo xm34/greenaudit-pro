@@ -839,38 +839,43 @@ export async function runSimulation(audit, weatherDataSource) {
       let heatingElec = 0;
       
       if (hvacEfficiency.heatingSystemType === 'heat_pump') {
-        // Heat pump uses electricity: kWh = (Q_heat_BTU/hr / 3412.14) / COP
-        // Protect against division by zero
+        // Heat pump uses electricity: kWh/hr = (Q_heat_BTU/hr / 3412.14) / COP
+        // Energy will be scaled by dt_hr later
         const safeCOP = Math.max(1.0, currentHeatingEff);
         heatingElec = ensureNonNegative((heatingLoad / BTU_PER_KWH) / safeCOP, 0);
       } else {
-        // Furnace/boiler uses gas: therms = Q_heat_BTU/hr / (efficiency * 100000)
+        // Furnace/boiler uses gas: therms/hr = Q_heat_BTU/hr / (efficiency * 100000)
+        // Energy will be scaled by dt_hr later
         const safeEff = Math.max(0.5, currentHeatingEff);
         gasUsage = ensureNonNegative(heatingLoad / (safeEff * BTU_PER_THERM), 0);
       }
-      annualHeatingGas += gasUsage;
-      monthlyData[monthIndex].gas += gasUsage;
+      // Scale energy by timestep fraction (dt_hr)
+      // Gas usage per timestep: therms = (load BTU/hr * dt_hr) / (eff * 100000)
+      const gasUsageTimestep = gasUsage * dt_hr;
+      annualHeatingGas += gasUsageTimestep;
+      monthlyData[monthIndex].gas += gasUsageTimestep;
       
-      // Cooling: kWh = (Q_cool_BTU/hr / 3412.14) / COP
+      // Cooling: kWh per timestep = ((Q_cool_BTU/hr / 3412.14) / COP) * dt_hr
       const currentCoolingCOP = hvacEfficiency.getCoolingCOP(outdoorTemp);
       const safeCoolingCOP = Math.max(1.5, currentCoolingCOP);
-      const coolingElec = ensureNonNegative((coolingLoad / BTU_PER_KWH) / safeCoolingCOP, 0);
+      const coolingElec = ensureNonNegative(((coolingLoad / BTU_PER_KWH) / safeCoolingCOP) * dt_hr, 0);
       annualCoolingElec += coolingElec;
       monthlyData[monthIndex].electricity += coolingElec;
       
-      // Track electric heating for heat pumps
-      monthlyData[monthIndex].electricity += heatingElec;
+      // Track electric heating for heat pumps (scaled by timestep)
+      const heatingElecTimestep = heatingElec * dt_hr;
+      monthlyData[monthIndex].electricity += heatingElecTimestep;
       
-      // Lighting and equipment with occupancy
-      const lightingElec = (internalGains.lightingWatts / 1000) * occupancyFactor;
+      // Lighting and equipment with occupancy (scaled by timestep)
+      const lightingElec = ((internalGains.lightingWatts / 1000) * occupancyFactor) * dt_hr;
       annualLightingElec += lightingElec;
       monthlyData[monthIndex].electricity += lightingElec;
       
-      const equipmentElec = (internalGains.equipmentWatts / 1000) * (isOccupied ? 1.0 : 0.1);
+      const equipmentElec = ((internalGains.equipmentWatts / 1000) * (isOccupied ? 1.0 : 0.1)) * dt_hr;
       annualEquipmentElec += equipmentElec;
       monthlyData[monthIndex].electricity += equipmentElec;
       
-      // Store sub-hourly data (aggregated to hourly for output compatibility)
+      // Store sub-hourly data
       const totalTimestepElec = coolingElec + lightingElec + equipmentElec;
 
       // Store each timestep (for detailed analysis)
@@ -884,17 +889,17 @@ export async function runSimulation(audit, weatherDataSource) {
         hour_of_day: Math.round(fractionalHour * 100) / 100, // e.g., 8.25, 8.5, 8.75
         outdoor_temp_f: Math.round(outdoorTemp * 10) / 10,
         zone_temp_f: Math.round(zoneTemp * 10) / 10,
-        heating_load_btu: Math.round(heatingLoad),
-        cooling_load_btu: Math.round(coolingLoad),
-        heating_energy_therms: Math.round(gasUsage * 1000) / 1000,
-        cooling_energy_kwh: Math.round(coolingElec * 1000) / 1000,
-        lighting_kwh: Math.round(lightingElec * 1000) / 1000,
-        equipment_kwh: Math.round(equipmentElec * 1000) / 1000,
-        total_electricity_kwh: Math.round(totalTimestepElec * 1000) / 1000,
-        total_gas_therms: Math.round(gasUsage * 1000) / 1000,
-        net_heat_balance_btu_hr: Math.round(netHeatBtuHr),
+        heating_load_btu: Math.round(heatingLoad), // Instantaneous load (BTU/hr)
+        cooling_load_btu: Math.round(coolingLoad), // Instantaneous load (BTU/hr)
+        heating_energy_therms: Math.round(gasUsageTimestep * 10000) / 10000, // Energy this timestep
+        cooling_energy_kwh: Math.round(coolingElec * 10000) / 10000, // Energy this timestep
+        lighting_kwh: Math.round(lightingElec * 10000) / 10000, // Energy this timestep
+        equipment_kwh: Math.round(equipmentElec * 10000) / 10000, // Energy this timestep
+        total_electricity_kwh: Math.round(totalTimestepElec * 10000) / 10000,
+        total_gas_therms: Math.round(gasUsageTimestep * 10000) / 10000,
+        net_heat_balance_btu_hr: Math.round(netHeatBtuHr), // Instantaneous rate
         projected_zone_temp_f: Math.round(projectedZoneTemp * 10) / 10,
-        conduction_loss_btu: Math.round(conductionLoss * dt_hr), // Scale to timestep
+        conduction_loss_btu: Math.round(conductionLoss * dt_hr), // Energy this timestep
         infiltration_loss_btu: Math.round(infiltrationLoss * dt_hr),
         solar_gain_btu: Math.round(solarGain * dt_hr),
         internal_gain_btu: Math.round(internalGainBtu * dt_hr),

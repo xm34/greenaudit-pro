@@ -152,13 +152,20 @@ export const getEquipmentRecommendations = async (auditData) => {
         const co2ReductionTons = co2ReductionKg / 1000;
         
         if (annualSavings > 100) {
+          // Calculate kWh equivalent from annual savings using national average rates
+          const nationalAvgElecRate = 0.12; // $/kWh national average
+          const nationalAvgGasRate = 1.20; // $/therm national average
+          const estimatedKwhSaved = annualSavings / nationalAvgElecRate; // Approximate kWh equivalent
+          // CO2: 0.417 kg/kWh (US grid average) => metric tons
+          const co2FromSavings = (estimatedKwhSaved * 0.417) / 1000;
+          
           recommendations.push({
             category: 'Envelope',
             title: 'Wall Insulation Upgrade',
             description: `Upgrade wall insulation from R-${currentR} to R-${recommendedR}`,
             specificModel: `Spray foam or blown-in insulation to achieve R-${recommendedR}`,
             estimated_savings: Math.round(annualSavings),
-            co2_reduction_tons: Math.round(co2ReductionTons * 100) / 100,
+            co2_reduction_tons: Math.round(co2FromSavings * 100) / 100,
             implementation_cost: Math.round(implementationCost),
             simple_payback_years: Math.round((implementationCost / annualSavings) * 10) / 10,
             npv: calculateNPV(annualSavings, implementationCost, 30, 0.05),
@@ -192,13 +199,18 @@ export const getEquipmentRecommendations = async (auditData) => {
         const co2ReductionTons = co2ReductionKg / 1000;
         
         if (annualSavings > 100) {
+          // Calculate kWh equivalent from annual savings
+          const nationalAvgElecRate = 0.12;
+          const estimatedKwhSaved = annualSavings / nationalAvgElecRate;
+          const co2FromSavings = (estimatedKwhSaved * 0.417) / 1000;
+          
           recommendations.push({
             category: 'Envelope',
             title: 'Attic/Roof Insulation Upgrade',
             description: `Increase attic insulation from R-${currentR} to R-${recommendedR}`,
             specificModel: `Blown fiberglass or cellulose insulation`,
             estimated_savings: Math.round(annualSavings),
-            co2_reduction_tons: Math.round(co2ReductionTons * 100) / 100,
+            co2_reduction_tons: Math.round(co2FromSavings * 100) / 100,
             implementation_cost: Math.round(implementationCost),
             simple_payback_years: Math.round((implementationCost / annualSavings) * 10) / 10,
             npv: calculateNPV(annualSavings, implementationCost, 30, 0.05),
@@ -232,13 +244,18 @@ export const getEquipmentRecommendations = async (auditData) => {
         const co2ReductionTons = co2ReductionKg / 1000;
         
         if (annualSavings > 100) {
+          // Calculate kWh equivalent from annual savings
+          const nationalAvgElecRate = 0.12;
+          const estimatedKwhSaved = annualSavings / nationalAvgElecRate;
+          const co2FromSavings = (estimatedKwhSaved * 0.417) / 1000;
+          
           recommendations.push({
             category: 'Air Sealing',
             title: 'Comprehensive Air Sealing',
             description: `Reduce air infiltration from ${currentACH.toFixed(1)} to ${targetACH} ACH50`,
             specificModel: 'Caulk, weatherstripping, foam sealant at penetrations',
             estimated_savings: Math.round(annualSavings),
-            co2_reduction_tons: Math.round(co2ReductionTons * 100) / 100,
+            co2_reduction_tons: Math.round(co2FromSavings * 100) / 100,
             implementation_cost: Math.round(implementationCost),
             simple_payback_years: Math.round((implementationCost / annualSavings) * 10) / 10,
             npv: calculateNPV(annualSavings, implementationCost, 25, 0.05),
@@ -292,13 +309,18 @@ export const getEquipmentRecommendations = async (auditData) => {
         const co2ReductionTons = co2ReductionKg / 1000;
         
         if (annualSavings > 50) {
+          // Calculate kWh equivalent from annual savings
+          const nationalAvgElecRate = 0.12;
+          const estimatedKwhSaved = annualSavings / nationalAvgElecRate;
+          const co2FromSavings = (estimatedKwhSaved * 0.417) / 1000;
+          
           recommendations.push({
             category: 'Windows',
             title: `Window Replacement - ${window.location || 'Windows'}`,
             description: `Replace ${window.window_type} windows with high-performance triple-pane`,
             specificModel: `Low-E triple-pane, U-${recommendedUFactor}, SHGC ${recommendedSHGC}`,
             estimated_savings: Math.round(annualSavings),
-            co2_reduction_tons: Math.round(co2ReductionTons * 100) / 100,
+            co2_reduction_tons: Math.round(co2FromSavings * 100) / 100,
             implementation_cost: Math.round(implementationCost),
             simple_payback_years: Math.round((implementationCost / annualSavings) * 10) / 10,
             npv: calculateNPV(annualSavings, implementationCost, 25, 0.05),
@@ -336,13 +358,17 @@ export const getEquipmentRecommendations = async (auditData) => {
         const co2ReductionTons = co2ReductionKg / 1000;
 
         if (annualSavings > 0) {
+          // For lighting, we already have kWh saved directly
+          // CO2: 0.417 kg/kWh => metric tons
+          const co2FromSavings = (totalKwhSaved * 0.417) / 1000;
+          
           recommendations.push({
             category: 'Lighting',
             title: `LED Retrofit - ${system.location || 'Lighting Zone'}`,
             description: `Replace ${system.lamp_type} with LED (${ledWatts.toFixed(0)}W)`,
             specificModel: `${Math.round(ledWatts)}W LED fixtures (${quantity} units)`,
             estimated_savings: Math.round(annualSavings),
-            co2_reduction_tons: Math.round(co2ReductionTons * 100) / 100,
+            co2_reduction_tons: Math.round(co2FromSavings * 100) / 100,
             implementation_cost: implementationCost,
             simple_payback_years: Math.round((implementationCost / annualSavings) * 10) / 10,
             npv: calculateNPV(annualSavings, implementationCost, 15, 0.05),
@@ -390,13 +416,18 @@ export const getEquipmentRecommendations = async (auditData) => {
         const co2ReductionTons = co2ReductionKg / 1000;
         
         if (annualSavings > 100) {
+          // Calculate kWh equivalent from annual savings
+          const nationalAvgElecRate = 0.12;
+          const estimatedKwhSaved = annualSavings / nationalAvgElecRate;
+          const co2FromSavings = (estimatedKwhSaved * 0.417) / 1000;
+          
           recommendations.push({
             category: 'HVAC',
             title: `HVAC Efficiency Upgrade - ${system.system_name || 'System'}`,
             description: `Replace with ${systemType}`,
             specificModel: `${systemType} - ${recommendedEfficiency}${system.fuel_type === 'electricity' ? ' SEER' : ' AFUE'}`,
             estimated_savings: Math.round(annualSavings),
-            co2_reduction_tons: Math.round(co2ReductionTons * 100) / 100,
+            co2_reduction_tons: Math.round(co2FromSavings * 100) / 100,
             implementation_cost: Math.round(implementationCost),
             simple_payback_years: Math.round((implementationCost / annualSavings) * 10) / 10,
             npv: calculateNPV(annualSavings, implementationCost, 20, 0.05),

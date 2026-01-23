@@ -491,14 +491,20 @@ export async function runSimulation(audit, weatherDataSource) {
       const occupancyFactor = isOccupied ? 1.0 : 0.05;
       const internalGainBtu = internalGains.totalWatts * 3.412 * occupancyFactor;
       
-      // Net heat balance
-      const netHeat = conductionLoss + infiltrationLoss + solarGain + internalGainBtu;
+      // Net heat balance (all terms in BTU/hr)
+      // Q_net = Q_conduction + Q_infiltration + Q_solar + Q_internal
+      const netHeatBtuHr = conductionLoss + infiltrationLoss + solarGain + internalGainBtu;
       
       // Zone temperature control
       let heatingLoad = 0;
       let coolingLoad = 0;
       
-      const deltaZoneTemp = netHeat / thermalCapacitance;
+      // Numerically stable 1-hour temperature update:
+      // T_next = T_zone + (Q_net_BTU/hr / C_total_BTU/°F) * dt_hr
+      // With dt_hr = 1 hour, this simplifies to:
+      // T_next = T_zone + Q_net / C_total
+      const dt_hr = 1; // 1-hour timestep
+      const deltaZoneTemp = (netHeatBtuHr / thermalCapacitance) * dt_hr;
       const projectedZoneTemp = zoneTemp + deltaZoneTemp;
       
       // Setback during unoccupied hours
@@ -566,7 +572,7 @@ export async function runSimulation(audit, weatherDataSource) {
         equipment_kwh: Math.round(equipmentElec * 1000) / 1000,
         total_electricity_kwh: Math.round(totalHourlyElec * 1000) / 1000,
         total_gas_therms: Math.round(gasUsage * 1000) / 1000,
-        net_heat_balance_btu: Math.round(netHeat),
+        net_heat_balance_btu_hr: Math.round(netHeatBtuHr),
         projected_zone_temp_f: Math.round(projectedZoneTemp * 10) / 10,
         conduction_loss_btu: Math.round(conductionLoss),
         infiltration_loss_btu: Math.round(infiltrationLoss),

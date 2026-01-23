@@ -395,11 +395,62 @@ export async function runSimulation(audit, weatherDataSource) {
       const infiltrationCFM = (building.volume * building.ach_natural) / 60;
       const infiltrationLoss = -1.08 * infiltrationCFM * deltaT;
       
-      // Solar gains through windows
+      // Solar gains through windows with proper geometry
       const windowAreaM2 = building.windowArea / 10.7639;
-      const solarRadiation = hour.directNormalRadiation + hour.diffuseHorizontalRadiation;
       const SHGC = 0.6; // Could be made configurable based on window type
-      const solarGain = windowAreaM2 * solarRadiation * SHGC * 3.412;
+
+      // Calculate sun position (simplified solar geometry)
+      const dayOfYearCalc = monthlyData.slice(0, monthIndex).reduce((sum, m, idx) => 
+        sum + [31,28,31,30,31,30,31,31,30,31,30,31][idx], 0) + hour.day;
+      const declination = 23.45 * Math.sin((360/365) * (dayOfYearCalc - 81) * Math.PI/180); // degrees
+      const latitude = 32.3; // Default latitude (could be from audit location)
+      const hourAngle = (hour.hour - 12) * 15; // degrees, solar noon = 0
+
+      // Solar altitude angle (degrees)
+      const sinAltitude = Math.sin(latitude * Math.PI/180) * Math.sin(declination * Math.PI/180) +
+                         Math.cos(latitude * Math.PI/180) * Math.cos(declination * Math.PI/180) * 
+                         Math.cos(hourAngle * Math.PI/180);
+      const solarAltitude = Math.asin(Math.max(-1, Math.min(1, sinAltitude))) * 180/Math.PI;
+
+      // Solar azimuth angle (degrees from south)
+      const cosAzimuth = (Math.sin(declination * Math.PI/180) - 
+                         Math.sin(solarAltitude * Math.PI/180) * Math.sin(latitude * Math.PI/180)) /
+                         (Math.cos(solarAltitude * Math.PI/180) * Math.cos(latitude * Math.PI/180));
+      const solarAzimuth = Math.acos(Math.max(-1, Math.min(1, cosAzimuth))) * 180/Math.PI * (hourAngle > 0 ? 1 : -1);
+
+      // Window surface properties (assume vertical windows, mixed orientations)
+      const windowTilt = 90; // degrees from horizontal (vertical window)
+      const windowAzimuths = [0, 90, 180, -90]; // S, E, N, W facing windows (equal distribution)
+
+      // DNI (W/m²) - project onto each window orientation and average
+      const DNI = hour.directNormalRadiation || 0; // W/m²
+      const DHI = hour.diffuseHorizontalRadiation || 0; // W/m²
+
+      let totalIncidentRadiation = 0;
+      for (const windowAzimuth of windowAzimuths) {
+        // Angle of incidence on tilted surface
+        const incidenceAngle = Math.acos(
+          Math.sin(solarAltitude * Math.PI/180) * Math.cos(windowTilt * Math.PI/180) +
+          Math.cos(solarAltitude * Math.PI/180) * Math.sin(windowTilt * Math.PI/180) * 
+          Math.cos((solarAzimuth - windowAzimuth) * Math.PI/180)
+        ) * 180/Math.PI;
+
+        // Direct beam on window (only if sun is in front of window)
+        const directOnWindow = (incidenceAngle < 90 && solarAltitude > 0) ? 
+          DNI * Math.cos(incidenceAngle * Math.PI/180) : 0;
+
+        // Diffuse sky radiation on tilted surface (isotropic sky model)
+        const diffuseOnWindow = DHI * (1 + Math.cos(windowTilt * Math.PI/180)) / 2;
+
+        // Ground-reflected radiation (assume 0.2 ground reflectance)
+        const globalHorizontal = DNI * Math.sin(Math.max(0, solarAltitude) * Math.PI/180) + DHI;
+        const groundReflected = globalHorizontal * 0.2 * (1 - Math.cos(windowTilt * Math.PI/180)) / 2;
+
+        totalIncidentRadiation += (directOnWindow + diffuseOnWindow + groundReflected) / windowAzimuths.length;
+      }
+
+      // Solar gain: Area(m²) * Irradiance(W/m²) * SHGC * 3.412(BTU/hr per W)
+      const solarGain = windowAreaM2 * totalIncidentRadiation * SHGC * 3.412;
       
       // Internal gains with occupancy schedule
       const dayOfYear = monthlyData.slice(0, monthIndex).reduce((sum, m, i) => 

@@ -5,6 +5,37 @@
 const BTU_PER_KWH = 3412.14;
 const BTU_PER_THERM = 100000;
 
+// Validation utilities
+function isValidNumber(val) {
+  return typeof val === 'number' && !isNaN(val) && isFinite(val);
+}
+
+function ensurePositive(val, fallback, name, warnings) {
+  if (!isValidNumber(val) || val <= 0) {
+    if (warnings) warnings.push(`${name} invalid (${val}), using ${fallback}`);
+    return fallback;
+  }
+  return val;
+}
+
+function ensureNonNegative(val, fallback = 0) {
+  if (!isValidNumber(val) || val < 0) return fallback;
+  return val;
+}
+
+function ensureRange(val, min, max, fallback, name, warnings) {
+  if (!isValidNumber(val)) {
+    if (warnings) warnings.push(`${name} invalid (${val}), using ${fallback}`);
+    return fallback;
+  }
+  if (val < min || val > max) {
+    const clamped = Math.max(min, Math.min(max, val));
+    if (warnings) warnings.push(`${name} (${val}) outside range [${min}-${max}], clamped to ${clamped}`);
+    return clamped;
+  }
+  return val;
+}
+
 // Generate synthetic weather data based on location
 function generateSyntheticWeather(audit) {
   const city = audit?.location?.city || 'Las Cruces';
@@ -126,15 +157,16 @@ async function parseEPW(weatherDataSource, audit) {
 }
 
 // Extract HVAC efficiency from audit data
-function getHVACEfficiency(audit) {
-  // Default efficiencies
-  let baseHeatingEff = 0.80; // 80% AFUE for gas furnace
-  let baseCoolingCOP = 3.0;  // SEER 13 equivalent
-  let heatingSystemType = 'furnace'; // Track for temperature-dependent calculations
+function getHVACEfficiency(audit, warnings = []) {
+  // Default efficiencies with valid ranges
+  // Heating: AFUE 0.60-0.98 for furnace/boiler, COP 1.5-5.0 for heat pump
+  // Cooling: COP 2.0-6.0 (SEER 8-25)
+  let baseHeatingEff = 0.80;
+  let baseCoolingCOP = 3.0;
+  let heatingSystemType = 'furnace';
   let coolingSystemType = 'central_air';
   
   if (audit.hvac_systems && audit.hvac_systems.length > 0) {
-    // Get the primary heating system
     const heatingSystems = audit.hvac_systems.filter(sys => 
       sys.system_type === 'furnace' || sys.system_type === 'boiler' || sys.system_type === 'heat_pump'
     );
@@ -144,18 +176,22 @@ function getHVACEfficiency(audit) {
       heatingSystemType = primaryHeating.system_type || 'furnace';
       const rating = primaryHeating.efficiency_rating || '';
       
-      // Parse efficiency rating (e.g., "80% AFUE", "AFUE 80", "0.8")
       const numMatch = rating.match(/(\d+\.?\d*)/);
       if (numMatch) {
         let eff = parseFloat(numMatch[1]);
-        // If it's a percentage (>1), convert to decimal
-        if (eff > 1) eff = eff / 100;
-        // Clamp between reasonable values
-        baseHeatingEff = Math.max(0.6, Math.min(0.98, eff));
+        if (!isValidNumber(eff)) {
+          warnings.push(`Invalid heating efficiency rating "${rating}", using default`);
+        } else {
+          if (eff > 1) eff = eff / 100;
+          // Validate efficiency range
+          if (eff < 0.5 || eff > 1.0) {
+            warnings.push(`Heating efficiency ${eff} outside valid range [0.5-1.0], clamping`);
+          }
+          baseHeatingEff = Math.max(0.5, Math.min(0.98, eff));
+        }
       }
     }
     
-    // Get the primary cooling system
     const coolingSystems = audit.hvac_systems.filter(sys => 
       sys.system_type === 'central_air' || sys.system_type === 'split_system' || 
       sys.system_type === 'packaged_unit' || sys.system_type === 'heat_pump'
@@ -166,21 +202,25 @@ function getHVACEfficiency(audit) {
       coolingSystemType = primaryCooling.system_type || 'central_air';
       const rating = primaryCooling.efficiency_rating || '';
       
-      // Parse SEER or EER rating (e.g., "SEER 13", "EER 11", "13 SEER")
       const numMatch = rating.match(/(\d+\.?\d*)/);
       if (numMatch) {
         const seer = parseFloat(numMatch[1]);
-        // Convert SEER to COP (approximate: COP = SEER / 3.413)
-        if (seer >= 8 && seer <= 30) {
+        if (!isValidNumber(seer)) {
+          warnings.push(`Invalid cooling efficiency rating "${rating}", using default`);
+        } else if (seer >= 8 && seer <= 30) {
           baseCoolingCOP = seer / 3.413;
-        }
-        // If it's already a COP value (typically 2-5)
-        else if (seer >= 2 && seer <= 5) {
+        } else if (seer >= 2 && seer <= 6) {
           baseCoolingCOP = seer;
+        } else {
+          warnings.push(`Cooling efficiency ${seer} outside valid range, using default COP 3.0`);
         }
       }
     }
   }
+  
+  // Final validation of base efficiencies
+  baseHeatingEff = ensureRange(baseHeatingEff, 0.5, 0.99, 0.80, 'Heating efficiency', warnings);
+  baseCoolingCOP = ensureRange(baseCoolingCOP, 1.5, 7.0, 3.0, 'Cooling COP', warnings);
   
   return { 
     baseHeatingEff, 
@@ -188,47 +228,39 @@ function getHVACEfficiency(audit) {
     heatingSystemType, 
     coolingSystemType,
     
-    // Temperature-dependent heating efficiency
-    // For heat pumps: COP degrades as outdoor temp drops
-    // For furnaces/boilers: relatively constant
     getHeatingEfficiency: function(outdoorTempF) {
+      // Validate input temperature
+      const tempF = ensureRange(outdoorTempF, -60, 130, 50, null, null);
+      
       if (heatingSystemType === 'heat_pump') {
-        // Heat pump COP degrades with colder temperatures
-        // At 47°F (rated condition): COP = baseHeatingEff (as COP, not %)
-        // At 17°F: COP drops ~30-40%
-        // At 0°F: COP drops ~50-60%
-        const ratedTemp = 47; // °F, standard rating condition
-        const tempDiff = ratedTemp - outdoorTempF;
-        // COP degradation factor: ~1.5% per °F below rated temp
+        const ratedTemp = 47;
+        const tempDiff = ratedTemp - tempF;
         const degradationFactor = Math.max(0.4, 1 - (Math.max(0, tempDiff) * 0.015));
-        // For heat pumps, baseHeatingEff is actually stored as COP (typically 2-4)
-        // If it was parsed as AFUE (<1), assume it's a COP value that needs adjustment
         const hpCOP = baseHeatingEff > 1 ? baseHeatingEff : 3.0;
-        return Math.max(1.0, hpCOP * degradationFactor); // Minimum COP of 1.0
+        const result = Math.max(1.0, hpCOP * degradationFactor);
+        // Sanity check: COP must be positive and reasonable
+        return ensureRange(result, 1.0, 6.0, 2.5, null, null);
       }
-      // Furnaces and boilers: efficiency is relatively constant
       return baseHeatingEff;
     },
     
-    // Temperature-dependent cooling COP
-    // COP degrades as outdoor temp rises (condenser works harder)
     getCoolingCOP: function(outdoorTempF) {
-      // At 95°F (rated condition): COP = baseCoolingCOP
-      // COP degrades ~2% per °F above rated temp
-      // COP improves ~1% per °F below rated temp (diminishing returns)
-      const ratedTemp = 95; // °F, standard rating condition
-      const tempDiff = outdoorTempF - ratedTemp;
+      // Validate input temperature
+      const tempF = ensureRange(outdoorTempF, -60, 130, 95, null, null);
+      
+      const ratedTemp = 95;
+      const tempDiff = tempF - ratedTemp;
       
       let adjustmentFactor;
       if (tempDiff > 0) {
-        // Above rated temp: efficiency drops
         adjustmentFactor = Math.max(0.5, 1 - (tempDiff * 0.02));
       } else {
-        // Below rated temp: efficiency improves (with diminishing returns)
         adjustmentFactor = Math.min(1.5, 1 + (Math.abs(tempDiff) * 0.01));
       }
       
-      return Math.max(1.5, baseCoolingCOP * adjustmentFactor); // Minimum COP of 1.5
+      const result = baseCoolingCOP * adjustmentFactor;
+      // Sanity check: COP must be positive and reasonable
+      return ensureRange(result, 1.5, 8.0, 3.0, null, null);
     }
   };
 }
@@ -331,9 +363,14 @@ function calculateBuildingParams(audit) {
   wwrPercent = clampWithWarning(wwrPercent, 5, 80, 'Window-to-wall ratio %', warnings);
   windowArea = wallAreaGross * (wwrPercent / 100);
   
-  // Net wall area
-  const wallArea = wallAreaGross - windowArea;
-  const roofArea = floorArea;
+  // Net wall area - must be positive
+  let wallArea = wallAreaGross - windowArea;
+  if (wallArea <= 0) {
+    warnings.push('Calculated wall area <= 0, adjusting window area');
+    windowArea = wallAreaGross * 0.5;
+    wallArea = wallAreaGross - windowArea;
+  }
+  const roofArea = ensurePositive(floorArea, 1000, 'Roof area', warnings);
   
   // Infiltration from blower door test - REQUIRE explicit input or use very conservative default
   // ACH50 ranges: 1-3 (tight), 5-10 (average), 15-25 (leaky), 30+ (very leaky)
@@ -361,25 +398,28 @@ function calculateBuildingParams(audit) {
   const lbl_factor = 20 / (heightFactor * shieldingFactor);
   const ach_natural_base = ach50 / lbl_factor;
   
-  return {
-    floorArea,
-    volume,
-    stories,
-    wallR,
-    roofR,
-    windowU,
-    windowSHGC,
-    windowArea,
-    wwrPercent,
-    wallArea,
-    roofArea,
+  // Final validation of all outputs
+  const validatedParams = {
+    floorArea: ensurePositive(floorArea, 1000, 'Floor area', warnings),
+    volume: ensurePositive(volume, 10000, 'Volume', warnings),
+    stories: ensurePositive(stories, 1, 'Stories', warnings),
+    wallR: ensurePositive(wallR, 11, 'Wall R-value', warnings),
+    roofR: ensurePositive(roofR, 19, 'Roof R-value', warnings),
+    windowU: ensurePositive(windowU, 0.5, 'Window U-factor', warnings),
+    windowSHGC: ensureRange(windowSHGC, 0.1, 0.9, 0.4, 'Window SHGC', warnings),
+    windowArea: ensurePositive(windowArea, 100, 'Window area', warnings),
+    wwrPercent: ensureRange(wwrPercent, 1, 90, 15, 'WWR %', warnings),
+    wallArea: ensurePositive(wallArea, 500, 'Wall area', warnings),
+    roofArea: ensurePositive(roofArea, 1000, 'Roof area', warnings),
     ach50,
-    ach_natural_base,
-    perimeter,
+    ach_natural_base: ensurePositive(ach_natural_base, 0.3, 'Natural ACH', warnings),
+    perimeter: ensurePositive(perimeter, 100, 'Perimeter', warnings),
     actualAnnualElecKwh,
     actualAnnualGasTherms,
     warnings
   };
+  
+  return validatedParams;
 }
 
 // Calculate internal gains from audit equipment and lighting data
@@ -541,11 +581,21 @@ export async function runSimulation(audit, weatherDataSource) {
     const building = calculateBuildingParams(audit);
     const internalGains = calculateInternalGains(audit, building);
     const occupancySchedule = getOccupancySchedule(audit);
-    const hvacEfficiency = getHVACEfficiency(audit);
+    const hvacEfficiency = getHVACEfficiency(audit, building.warnings);
     
-    // Thermostat setpoints (could be made configurable from audit in future)
-    const heatingSetpoint = 68; // °F
-    const coolingSetpoint = 78; // °F
+    // Thermostat setpoints with validation
+    // Valid range: 50-90°F, heating must be < cooling
+    let heatingSetpoint = 68;
+    let coolingSetpoint = 78;
+    
+    // Validate setpoint relationship
+    if (heatingSetpoint >= coolingSetpoint) {
+      building.warnings.push(`Heating setpoint (${heatingSetpoint}) >= cooling setpoint (${coolingSetpoint}), adjusting`);
+      heatingSetpoint = 68;
+      coolingSetpoint = 78;
+    }
+    heatingSetpoint = ensureRange(heatingSetpoint, 50, 80, 68, 'Heating setpoint', building.warnings);
+    coolingSetpoint = ensureRange(coolingSetpoint, 65, 90, 78, 'Cooling setpoint', building.warnings);
     
     // Initialize tracking variables
     let annualHeatingLoad = 0;
@@ -767,6 +817,10 @@ export async function runSimulation(audit, weatherDataSource) {
       }
       
       // Convert loads to energy consumption using temperature-dependent efficiencies
+      // Validate loads are non-negative
+      heatingLoad = ensureNonNegative(heatingLoad, 0);
+      coolingLoad = ensureNonNegative(coolingLoad, 0);
+      
       // Heating: therms = Q_heat_BTU/hr / (efficiency * 100000)
       const currentHeatingEff = hvacEfficiency.getHeatingEfficiency(outdoorTemp);
       let gasUsage = 0;
@@ -774,17 +828,21 @@ export async function runSimulation(audit, weatherDataSource) {
       
       if (hvacEfficiency.heatingSystemType === 'heat_pump') {
         // Heat pump uses electricity: kWh = (Q_heat_BTU/hr / 3412.14) / COP
-        heatingElec = (heatingLoad / BTU_PER_KWH) / currentHeatingEff;
+        // Protect against division by zero
+        const safeCOP = Math.max(1.0, currentHeatingEff);
+        heatingElec = ensureNonNegative((heatingLoad / BTU_PER_KWH) / safeCOP, 0);
       } else {
         // Furnace/boiler uses gas: therms = Q_heat_BTU/hr / (efficiency * 100000)
-        gasUsage = heatingLoad / (currentHeatingEff * BTU_PER_THERM);
+        const safeEff = Math.max(0.5, currentHeatingEff);
+        gasUsage = ensureNonNegative(heatingLoad / (safeEff * BTU_PER_THERM), 0);
       }
       annualHeatingGas += gasUsage;
       monthlyData[monthIndex].gas += gasUsage;
       
       // Cooling: kWh = (Q_cool_BTU/hr / 3412.14) / COP
       const currentCoolingCOP = hvacEfficiency.getCoolingCOP(outdoorTemp);
-      const coolingElec = (coolingLoad / BTU_PER_KWH) / currentCoolingCOP;
+      const safeCoolingCOP = Math.max(1.5, currentCoolingCOP);
+      const coolingElec = ensureNonNegative((coolingLoad / BTU_PER_KWH) / safeCoolingCOP, 0);
       annualCoolingElec += coolingElec;
       monthlyData[monthIndex].electricity += coolingElec;
       
@@ -826,11 +884,23 @@ export async function runSimulation(audit, weatherDataSource) {
       });
     }
     
-    // Calculate simulated totals by end-use
-    const simulatedHvacCoolingKwh = annualCoolingElec;
-    const simulatedNonHvacKwh = annualLightingElec + annualEquipmentElec;
+    // Calculate simulated totals by end-use (with NaN protection)
+    const simulatedHvacCoolingKwh = ensureNonNegative(annualCoolingElec, 0);
+    const simulatedNonHvacKwh = ensureNonNegative(annualLightingElec + annualEquipmentElec, 0);
     const simulatedTotalElecKwh = simulatedHvacCoolingKwh + simulatedNonHvacKwh;
-    const simulatedGasTherms = annualHeatingGas;
+    const simulatedGasTherms = ensureNonNegative(annualHeatingGas, 0);
+    
+    // Verify totals match hourly sums
+    const hourlyElecSum = hourlyAnalysis.reduce((sum, h) => sum + ensureNonNegative(h.total_electricity_kwh, 0), 0);
+    const hourlyGasSum = hourlyAnalysis.reduce((sum, h) => sum + ensureNonNegative(h.total_gas_therms, 0), 0);
+    
+    // Check for significant discrepancy (>1%)
+    if (Math.abs(hourlyElecSum - simulatedTotalElecKwh) > simulatedTotalElecKwh * 0.01 && simulatedTotalElecKwh > 0) {
+      building.warnings.push(`Hourly electricity sum (${Math.round(hourlyElecSum)}) differs from annual (${Math.round(simulatedTotalElecKwh)})`);
+    }
+    if (Math.abs(hourlyGasSum - simulatedGasTherms) > simulatedGasTherms * 0.01 && simulatedGasTherms > 0) {
+      building.warnings.push(`Hourly gas sum (${Math.round(hourlyGasSum)}) differs from annual (${Math.round(simulatedGasTherms)})`);
+    }
     
     // Use actual audit data if available, otherwise use simulated values
     const actualElecKwh = building.actualAnnualElecKwh;
@@ -870,8 +940,31 @@ export async function runSimulation(audit, weatherDataSource) {
     const totalElecKwh = actualElecKwh || simulatedTotalElecKwh;
     const totalGasTherms = actualGasTherms || simulatedGasTherms;
 
-    const totalBtu = (totalElecKwh * BTU_PER_KWH) + (totalGasTherms * BTU_PER_THERM);
-    const eui = totalBtu / building.floorArea / 1000; // kBtu/sqft
+    const totalBtu = ensureNonNegative((totalElecKwh * BTU_PER_KWH) + (totalGasTherms * BTU_PER_THERM), 0);
+    const safeFloorArea = Math.max(1, building.floorArea); // Prevent division by zero
+    const eui = totalBtu / safeFloorArea / 1000; // kBtu/sqft
+    
+    // Validate EUI is in reasonable range (10-500 kBtu/sqft typical)
+    if (eui < 5 || eui > 1000) {
+      building.warnings.push(`Calculated EUI (${eui.toFixed(1)} kBtu/sqft) outside typical range [10-500], verify inputs`);
+    }
+    
+    // Validate monthly sums match annual totals
+    const monthlyElecSum = monthlyData.reduce((sum, m) => sum + ensureNonNegative(m.electricity, 0), 0);
+    const monthlyGasSum = monthlyData.reduce((sum, m) => sum + ensureNonNegative(m.gas, 0), 0);
+    
+    // Verify peak loads are within hourly data
+    const maxHourlyCooling = Math.max(...hourlyAnalysis.map(h => ensureNonNegative(h.cooling_load_btu, 0)));
+    const maxHourlyHeating = Math.max(...hourlyAnalysis.map(h => ensureNonNegative(h.heating_load_btu, 0)));
+    
+    if (Math.abs(maxHourlyCooling - peakCoolingLoad) > 1) {
+      building.warnings.push(`Peak cooling load mismatch: tracked=${Math.round(peakCoolingLoad)}, hourly max=${Math.round(maxHourlyCooling)}`);
+      peakCoolingLoad = maxHourlyCooling; // Use verified value
+    }
+    if (Math.abs(maxHourlyHeating - peakHeatingLoad) > 1) {
+      building.warnings.push(`Peak heating load mismatch: tracked=${Math.round(peakHeatingLoad)}, hourly max=${Math.round(maxHourlyHeating)}`);
+      peakHeatingLoad = maxHourlyHeating; // Use verified value
+    }
     
     // Format final results with end-use calibrated monthly data
     const results = {

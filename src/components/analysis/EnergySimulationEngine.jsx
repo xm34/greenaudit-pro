@@ -256,12 +256,6 @@ function calculateBuildingParams(audit) {
 function calculateInternalGains(audit, buildingParams) {
   const floorArea = buildingParams.floorArea;
   
-  // PRIORITY 1: Get actual end-use data from NMSU report (stored in energy_data)
-  const actualLightingKwh = audit.energy_data?.lighting_kwh || null;
-  const actualEquipmentKwh = audit.energy_data?.equipment_kwh || null;
-  const actualCoolingKwh = audit.energy_data?.hvac_cooling_kwh || null;
-  const actualHeatingKwh = audit.energy_data?.hvac_heating_kwh || null;
-  
   // Calculate installed lighting watts from audit inventory
   let lightingWatts = 0;
   if (audit.lighting_systems?.length > 0) {
@@ -295,11 +289,7 @@ function calculateInternalGains(audit, buildingParams) {
     equipmentWatts,
     peopleWatts,
     occupantCount,
-    totalWatts: lightingWatts + equipmentWatts + peopleWatts,
-    actualLightingKwh,
-    actualEquipmentKwh,
-    actualCoolingKwh,
-    actualHeatingKwh
+    totalWatts: lightingWatts + equipmentWatts + peopleWatts
   };
 }
 
@@ -494,34 +484,9 @@ export async function runSimulation(audit, weatherDataSource) {
       });
     }
     
-    // FINAL END-USE BREAKDOWN: Prioritize actual NMSU report data
-    let finalLightingKwh = internalGains.actualLightingKwh !== null 
-      ? internalGains.actualLightingKwh 
-      : annualLightingElec;
-      
-    let finalEquipmentKwh = internalGains.actualEquipmentKwh !== null 
-      ? internalGains.actualEquipmentKwh 
-      : annualEquipmentElec;
-      
-    let finalCoolingKwh = internalGains.actualCoolingKwh !== null 
-      ? internalGains.actualCoolingKwh 
-      : annualCoolingElec;
-    
-    // Calculate total electricity
-    let totalElecKwh;
-    if (building.actualAnnualElecKwh) {
-      totalElecKwh = building.actualAnnualElecKwh;
-      
-      // If cooling wasn't provided but we have total, lighting, and equipment - back-calculate cooling
-      if (internalGains.actualCoolingKwh === null) {
-        finalCoolingKwh = Math.max(0, building.actualAnnualElecKwh - finalLightingKwh - finalEquipmentKwh);
-      }
-    } else {
-      totalElecKwh = finalCoolingKwh + finalLightingKwh + finalEquipmentKwh;
-    }
-    
-    // Gas consumption
-    let totalGasTherms = building.actualAnnualGasTherms || annualHeatingGas;
+    // Use simulated values directly
+    const totalElecKwh = building.actualAnnualElecKwh || (annualCoolingElec + annualLightingElec + annualEquipmentElec);
+    const totalGasTherms = building.actualAnnualGasTherms || annualHeatingGas;
 
     const totalBtu = (totalElecKwh * BTU_PER_KWH) + (totalGasTherms * BTU_PER_THERM);
     const eui = totalBtu / building.floorArea / 1000; // kBtu/sqft
@@ -536,10 +501,6 @@ export async function runSimulation(audit, weatherDataSource) {
         eui_kbtu_per_sf: Math.round(eui * 10) / 10
       },
       end_use_breakdown: {
-        hvac_cooling_kwh: Math.round(finalCoolingKwh),
-        heating_gas_therms: Math.round(totalGasTherms),
-        lighting_kwh: Math.round(finalLightingKwh),
-        equipment_kwh: Math.round(finalEquipmentKwh),
         cooling_load_btu_hr: Math.round(peakCoolingLoad),
         heating_load_btu_hr: Math.round(peakHeatingLoad)
       },
@@ -576,8 +537,7 @@ export async function runSimulation(audit, weatherDataSource) {
         hours: hourlyAnalysis
       },
       warnings: [
-        'End-use breakdown uses actual NMSU report data where available',
-        'Simulated values used only where actual data is not provided',
+        'Simulation completed using simplified heat balance method',
         'Results calibrated to actual annual consumption from audit'
       ]
     };

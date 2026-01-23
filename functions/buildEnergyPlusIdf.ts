@@ -248,7 +248,7 @@ GlobalGeometryRules,
 Zone,
   MainZone,            !- Name
   0,                   !- Direction of Relative North {deg}
-  0,0,0,               !- X,Y,Z
+  0, 0, 0,             !- X,Y,Z {m}
   1,                   !- Type
   1,                   !- Multiplier
   autocalculate,       !- Ceiling Height {m}
@@ -284,8 +284,7 @@ Construction,
   Floor_R;             !- Outside Layer
 
 
-! ========= SURFACES =========
-
+! ========= SURFACES (CLEAN, VALID FIELD ALIGNMENT) =========
 BuildingSurface:Detailed,
   MainZone_Floor,      !- Name
   Floor,               !- Surface Type
@@ -297,10 +296,10 @@ BuildingSurface:Detailed,
   NoWind,              !- Wind Exposure
   1.0,                 !- View Factor to Ground
   4,                   !- Number of Vertices
-  ${v1.x.toFixed(2)}, ${v1.y.toFixed(2)}, 0.00,
-  ${v2.x.toFixed(2)}, ${v2.y.toFixed(2)}, 0.00,
-  ${v3.x.toFixed(2)}, ${v3.y.toFixed(2)}, 0.00,
-  ${v4.x.toFixed(2)}, ${v4.y.toFixed(2)}, 0.00;
+  ${v1.x.toFixed(2)},  ${v1.y.toFixed(2)},  0.00,  !- Vertex 1 (X,Y,Z)
+  ${v2.x.toFixed(2)}, ${v2.y.toFixed(2)},  0.00,  !- Vertex 2
+  ${v3.x.toFixed(2)}, ${v3.y.toFixed(2)}, 0.00,  !- Vertex 3
+  ${v4.x.toFixed(2)},  ${v4.y.toFixed(2)},  0.00;  !- Vertex 4
 
 BuildingSurface:Detailed,
   MainZone_Roof,       !- Name
@@ -313,10 +312,10 @@ BuildingSurface:Detailed,
   WindExposed,         !- Wind Exposure
   0.0,                 !- View Factor to Ground
   4,                   !- Number of Vertices
-  ${v4.x.toFixed(2)}, ${v4.y.toFixed(2)}, ${height.toFixed(2)},
-  ${v3.x.toFixed(2)}, ${v3.y.toFixed(2)}, ${height.toFixed(2)},
-  ${v2.x.toFixed(2)}, ${v2.y.toFixed(2)}, ${height.toFixed(2)},
-  ${v1.x.toFixed(2)}, ${v1.y.toFixed(2)}, ${height.toFixed(2)};
+  ${v4.x.toFixed(2)},  ${v4.y.toFixed(2)}, ${height.toFixed(2)},  !- Vertex 1
+  ${v3.x.toFixed(2)}, ${v3.y.toFixed(2)}, ${height.toFixed(2)},  !- Vertex 2
+  ${v3.x.toFixed(2)}, ${v2.y.toFixed(2)},  ${height.toFixed(2)},  !- Vertex 3
+  ${v1.x.toFixed(2)},  ${v1.y.toFixed(2)},  ${height.toFixed(2)};  !- Vertex 4
 
 BuildingSurface:Detailed,
   MainZone_Wall_South, !- Name
@@ -329,10 +328,10 @@ BuildingSurface:Detailed,
   WindExposed,         !- Wind Exposure
   0.5,                 !- View Factor to Ground
   4,                   !- Number of Vertices
-  ${v1.x.toFixed(2)}, ${v1.y.toFixed(2)}, 0.00,
-  ${v2.x.toFixed(2)}, ${v2.y.toFixed(2)}, 0.00,
-  ${v2.x.toFixed(2)}, ${v2.y.toFixed(2)}, ${height.toFixed(2)},
-  ${v1.x.toFixed(2)}, ${v1.y.toFixed(2)}, ${height.toFixed(2)};
+  ${v1.x.toFixed(2)},  ${v1.y.toFixed(2)},  0.00,  !- Vertex 1
+  ${v2.x.toFixed(2)}, ${v2.y.toFixed(2)},  0.00,  !- Vertex 2
+  ${v2.x.toFixed(2)}, ${v2.y.toFixed(2)},  ${height.toFixed(2)},  !- Vertex 3
+  ${v1.x.toFixed(2)},  ${v1.y.toFixed(2)},  ${height.toFixed(2)};  !- Vertex 4
 
 BuildingSurface:Detailed,
   MainZone_Wall_East,  !- Name
@@ -345,10 +344,10 @@ BuildingSurface:Detailed,
   WindExposed,         !- Wind Exposure
   0.5,                 !- View Factor to Ground
   4,                   !- Number of Vertices
-  ${v2.x.toFixed(2)}, ${v2.y.toFixed(2)}, 0.00,
-  ${v3.x.toFixed(2)}, ${v3.y.toFixed(2)}, 0.00,
-  ${v3.x.toFixed(2)}, ${v3.y.toFixed(2)}, ${height.toFixed(2)},
-  ${v2.x.toFixed(2)}, ${v2.y.toFixed(2)}, ${height.toFixed(2)};
+  ${v2.x.toFixed(2)}, ${v2.y.toFixed(2)},  0.00,  !- Vertex 1
+  ${v3.x.toFixed(2)}, ${v3.y.toFixed(2)}, 0.00,  !- Vertex 2
+  ${v3.x.toFixed(2)}, ${v3.y.toFixed(2)}, ${height.toFixed(2)},  !- Vertex 3
+  ${v2.x.toFixed(2)}, ${v2.y.toFixed(2)},  ${height.toFixed(2)};  !- Vertex 4
 
 BuildingSurface:Detailed,
   MainZone_Wall_North, !- Name
@@ -361,10 +360,10 @@ BuildingSurface:Detailed,
   WindExposed,         !- Wind Exposure
   0.5,                 !- View Factor to Ground
   4,                   !- Number of Vertices
-  ${v3.x.toFixed(2)}, ${v3.y.toFixed(2)}, 0.00,
-  ${v4.x.toFixed(2)}, ${v4.y.toFixed(2)}, 0.00,
-  ${v4.x.toFixed(2)}, ${v4.y.toFixed(2)}, ${height.toFixed(2)},
-  ${v3.x.toFixed(2)}, ${v3.y.toFixed(2)}, ${height.toFixed(2)};
+  ${v3.x.toFixed(2)}, ${v3.y.toFixed(2)}, 0.00,  !- Vertex 1
+  ${v4.x.toFixed(2)},  ${v4.y.toFixed(2)},  0.00,  !- Vertex 2
+  ${v4.x.toFixed(2)},  ${v4.y.toFixed(2)},  ${height.toFixed(2)},  !- Vertex 3
+  ${v3.x.toFixed(2)}, ${v3.y.toFixed(2)}, ${height.toFixed(2)};  !- Vertex 4
 
 BuildingSurface:Detailed,
   MainZone_Wall_West,  !- Name
@@ -377,13 +376,14 @@ BuildingSurface:Detailed,
   WindExposed,         !- Wind Exposure
   0.5,                 !- View Factor to Ground
   4,                   !- Number of Vertices
-  ${v4.x.toFixed(2)}, ${v4.y.toFixed(2)}, 0.00,
-  ${v1.x.toFixed(2)}, ${v1.y.toFixed(2)}, 0.00,
-  ${v1.x.toFixed(2)}, ${v1.y.toFixed(2)}, ${height.toFixed(2)},
-  ${v4.x.toFixed(2)}, ${v4.y.toFixed(2)}, ${height.toFixed(2)};
+  ${v4.x.toFixed(2)},  ${v4.y.toFixed(2)},  0.00,  !- Vertex 1
+  ${v1.x.toFixed(2)},  ${v1.y.toFixed(2)},  0.00,  !- Vertex 2
+  ${v1.x.toFixed(2)},  ${v1.y.toFixed(2)},  ${height.toFixed(2)},  !- Vertex 3
+  ${v4.x.toFixed(2)},  ${v4.y.toFixed(2)},  ${height.toFixed(2)};  !- Vertex 4
 
 
-! ========= SCHEDULE TYPE LIMITS =========
+! ========= SCHEDULE TYPES =========
+
 ScheduleTypeLimits,
   Fraction, 0, 1, CONTINUOUS;
 
@@ -436,32 +436,32 @@ Schedule:Compact,
 
 ! ========= INTERNAL GAINS =========
 People,
-  MainZone_People,     !- Name
-  MainZone,            !- Zone or ZoneList Name
-  Occ_Schedule,        !- Number of People Schedule Name
-  People/Area,         !- Number of People Calculation Method
-  ,                    !- Number of People
-  ${defaults.ppl_per_m2.toFixed(3)},               !- People per Floor Area {person/m2}
-  ,                    !- Floor Area per Person {m2/person}
-  0.3,                 !- Fraction Radiant
-  ,                    !- Sensible Heat Fraction
-  People_Activity_SCH; !- Activity Level Schedule Name
+  MainZone_People,      !- Name
+  MainZone,             !- Zone or ZoneList Name
+  Occ_Schedule,         !- Number of People Schedule Name
+  People/Area,          !- Number of People Calculation Method
+  ,                     !- Number of People
+  ${defaults.ppl_per_m2.toFixed(3)},                !- People per Floor Area {person/m2}
+  ,                     !- Floor Area per Person {m2/person}
+  0.3,                  !- Fraction Radiant
+  ,                     !- Sensible Heat Fraction
+  People_Activity_SCH;  !- Activity Level Schedule Name
 
 Lights,
-  MainZone_Lights,     !- Name
-  MainZone,            !- Zone or ZoneList Name
-  Lights_Schedule,     !- Schedule Name
-  Watts/Area,          !- Design Level Calculation Method
-  ,                    !- Lighting Level {W}
-  ${defaults.lpd.toFixed(2)};               !- Watts per Zone Floor Area {W/m2}
+  MainZone_Lights,      !- Name
+  MainZone,             !- Zone or ZoneList Name
+  Lights_Schedule,      !- Schedule Name
+  Watts/Area,           !- Design Level Calculation Method
+  ,                     !- Lighting Level {W}
+  ${defaults.lpd.toFixed(2)};                !- Watts per Zone Floor Area {W/m2}
 
 ElectricEquipment,
-  MainZone_Plugs,      !- Name
-  MainZone,            !- Zone or ZoneList Name
-  Equip_Schedule,      !- Schedule Name
-  Watts/Area,          !- Design Level Calculation Method
-  ,                    !- Design Level {W}
-  ${defaults.epd.toFixed(2)};                !- Watts per Zone Floor Area {W/m2}
+  MainZone_Plugs,       !- Name
+  MainZone,             !- Zone or ZoneList Name
+  Equip_Schedule,       !- Schedule Name
+  Watts/Area,           !- Design Level Calculation Method
+  ,                     !- Design Level {W}
+  ${defaults.epd.toFixed(2)};                 !- Watts per Zone Floor Area {W/m2}
 
 
 ! ========= ZONE HVAC NODES / CONNECTIONS =========

@@ -149,6 +149,8 @@ SimulationControl,
   Yes,  !- Run Simulation for Sizing Periods
   Yes;  !- Run Simulation for Weather File Run Periods
 
+
+! ========= RUN PERIOD =========
 RunPeriod,
   Annual,           !- Name
   1,                !- Begin Month
@@ -162,6 +164,66 @@ RunPeriod,
   Yes,              !- Use Weather File Rain Indicators
   Yes;              !- Use Weather File Snow Indicators
 
+
+! ========= DESIGN DAYS (REQUIRED FOR SIZING) =========
+SizingPeriod:DesignDay,
+  Winter Design Day,  !- Name
+  1,                  !- Month
+  21,                 !- Day of Month
+  WinterDesignDay,    !- Day Type
+  -10.0,              !- Maximum Dry-Bulb Temperature {C}
+  0.0,                !- Daily Dry-Bulb Temperature Range {deltaC}
+  DefaultMultipliers, !- Dry-Bulb Temperature Range Modifier Type
+  ,                   !- Dry-Bulb Temperature Range Modifier Day Schedule Name
+  Wetbulb,            !- Humidity Condition Type
+  -10.0,              !- Wetbulb or DewPoint at Maximum Dry-Bulb {C}
+  ,                   !- Humidity Condition Day Schedule Name
+  ,                   !- Humidity Ratio at Maximum Dry-Bulb {kgWater/kgDryAir}
+  ,                   !- Enthalpy at Maximum Dry-Bulb {J/kg}
+  ,                   !- Daily Wet-Bulb Temperature Range {deltaC}
+  101325,             !- Barometric Pressure {Pa}
+  3.0,                !- Wind Speed {m/s}
+  300,                !- Wind Direction {deg}
+  No,                 !- Rain Indicator
+  No,                 !- Snow Indicator
+  No,                 !- Daylight Saving Time Indicator
+  ASHRAEClearSky,     !- Solar Model Indicator
+  ,                   !- Beam Solar Day Schedule Name
+  ,                   !- Diffuse Solar Day Schedule Name
+  ,                   !- ASHRAE Clear Sky Optical Depth for Beam Irradiance (taub)
+  ,                   !- ASHRAE Clear Sky Optical Depth for Diffuse Irradiance (taud)
+  0.0;                !- Sky Clearness
+
+SizingPeriod:DesignDay,
+  Summer Design Day,  !- Name
+  7,                  !- Month
+  21,                 !- Day of Month
+  SummerDesignDay,    !- Day Type
+  35.0,               !- Maximum Dry-Bulb Temperature {C}
+  12.0,               !- Daily Dry-Bulb Temperature Range {deltaC}
+  DefaultMultipliers, !- Dry-Bulb Temperature Range Modifier Type
+  ,                   !- Dry-Bulb Temperature Range Modifier Day Schedule Name
+  Wetbulb,            !- Humidity Condition Type
+  17.0,               !- Wetbulb or DewPoint at Maximum Dry-Bulb {C}
+  ,                   !- Humidity Condition Day Schedule Name
+  ,                   !- Humidity Ratio at Maximum Dry-Bulb {kgWater/kgDryAir}
+  ,                   !- Enthalpy at Maximum Dry-Bulb {J/kg}
+  ,                   !- Daily Wet-Bulb Temperature Range {deltaC}
+  101325,             !- Barometric Pressure {Pa}
+  3.0,                !- Wind Speed {m/s}
+  240,                !- Wind Direction {deg}
+  No,                 !- Rain Indicator
+  No,                 !- Snow Indicator
+  No,                 !- Daylight Saving Time Indicator
+  ASHRAEClearSky,     !- Solar Model Indicator
+  ,                   !- Beam Solar Day Schedule Name
+  ,                   !- Diffuse Solar Day Schedule Name
+  ,                   !- ASHRAE Clear Sky Optical Depth for Beam Irradiance (taub)
+  ,                   !- ASHRAE Clear Sky Optical Depth for Diffuse Irradiance (taud)
+  0.0;                !- Sky Clearness
+
+
+! ========= SITE / BUILDING / GEOMETRY =========
 Site:Location,
   ${site.name},
   ${site.latitude},
@@ -170,13 +232,13 @@ Site:Location,
   ${site.elevation};
 
 Building,
-  AuditBuilding,     !- Name
-  0.0,               !- North Axis {deg}
-  City,              !- Terrain
-  0.04,              !- Loads Convergence Tolerance Value
-  0.4,               !- Temperature Convergence Tolerance Value {deltaC}
-  FullInteriorAndExterior,  !- Solar Distribution
-  25;                !- Maximum Number of Warmup Days
+  AuditBuilding,               !- Name
+  0.0,                         !- North Axis {deg}
+  City,                        !- Terrain
+  0.04,                        !- Loads Convergence Tolerance Value
+  0.4,                         !- Temperature Convergence Tolerance Value {deltaC}
+  FullInteriorAndExterior,     !- Solar Distribution
+  25;                          !- Maximum Number of Warmup Days
 
 GlobalGeometryRules,
   UpperLeftCorner,     !- Starting Vertex Position
@@ -192,32 +254,37 @@ Zone,
   autocalculate,       !- Ceiling Height {m}
   autocalculate;       !- Volume {m3}
 
+
+! ========= MATERIALS / CONSTRUCTIONS =========
 Material:NoMass,
   Wall_R,              !- Name
   Rough,               !- Roughness
-  ${wallRSI.toFixed(3)};!- Thermal Resistance {m2-K/W}
+  ${wallRSI.toFixed(3)};               !- Thermal Resistance {m2-K/W}
 
 Material:NoMass,
   Roof_R,              !- Name
-  Rough,
-  ${roofRSI.toFixed(3)};
+  Rough,               !- Roughness
+  ${roofRSI.toFixed(3)};               !- Thermal Resistance {m2-K/W}
 
 Material:NoMass,
   Floor_R,             !- Name
-  Rough,
-  ${floorRSI.toFixed(3)};
+  Rough,               !- Roughness
+  ${floorRSI.toFixed(3)};               !- Thermal Resistance {m2-K/W}
 
 Construction,
   Ext_Wall,            !- Name
   Wall_R;              !- Outside Layer
 
 Construction,
-  Roof_Const,
-  Roof_R;
+  Roof_Const,          !- Name
+  Roof_R;              !- Outside Layer
 
 Construction,
-  Slab_Const,
-  Floor_R;
+  Slab_Const,          !- Name
+  Floor_R;             !- Outside Layer
+
+
+! ========= SURFACES =========
 
 BuildingSurface:Detailed,
   MainZone_Floor,      !- Name

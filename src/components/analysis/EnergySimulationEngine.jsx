@@ -128,8 +128,10 @@ async function parseEPW(weatherDataSource, audit) {
 // Extract HVAC efficiency from audit data
 function getHVACEfficiency(audit) {
   // Default efficiencies
-  let heatingEff = 0.80; // 80% AFUE for gas furnace
-  let coolingCOP = 3.0;  // SEER 13 equivalent
+  let baseHeatingEff = 0.80; // 80% AFUE for gas furnace
+  let baseCoolingCOP = 3.0;  // SEER 13 equivalent
+  let heatingSystemType = 'furnace'; // Track for temperature-dependent calculations
+  let coolingSystemType = 'central_air';
   
   if (audit.hvac_systems && audit.hvac_systems.length > 0) {
     // Get the primary heating system
@@ -139,6 +141,7 @@ function getHVACEfficiency(audit) {
     
     if (heatingSystems.length > 0) {
       const primaryHeating = heatingSystems[0];
+      heatingSystemType = primaryHeating.system_type || 'furnace';
       const rating = primaryHeating.efficiency_rating || '';
       
       // Parse efficiency rating (e.g., "80% AFUE", "AFUE 80", "0.8")
@@ -148,7 +151,7 @@ function getHVACEfficiency(audit) {
         // If it's a percentage (>1), convert to decimal
         if (eff > 1) eff = eff / 100;
         // Clamp between reasonable values
-        heatingEff = Math.max(0.6, Math.min(0.98, eff));
+        baseHeatingEff = Math.max(0.6, Math.min(0.98, eff));
       }
     }
     
@@ -160,6 +163,7 @@ function getHVACEfficiency(audit) {
     
     if (coolingSystems.length > 0) {
       const primaryCooling = coolingSystems[0];
+      coolingSystemType = primaryCooling.system_type || 'central_air';
       const rating = primaryCooling.efficiency_rating || '';
       
       // Parse SEER or EER rating (e.g., "SEER 13", "EER 11", "13 SEER")
@@ -168,17 +172,65 @@ function getHVACEfficiency(audit) {
         const seer = parseFloat(numMatch[1]);
         // Convert SEER to COP (approximate: COP = SEER / 3.413)
         if (seer >= 8 && seer <= 30) {
-          coolingCOP = seer / 3.413;
+          baseCoolingCOP = seer / 3.413;
         }
         // If it's already a COP value (typically 2-5)
         else if (seer >= 2 && seer <= 5) {
-          coolingCOP = seer;
+          baseCoolingCOP = seer;
         }
       }
     }
   }
   
-  return { heatingEff, coolingCOP };
+  return { 
+    baseHeatingEff, 
+    baseCoolingCOP, 
+    heatingSystemType, 
+    coolingSystemType,
+    
+    // Temperature-dependent heating efficiency
+    // For heat pumps: COP degrades as outdoor temp drops
+    // For furnaces/boilers: relatively constant
+    getHeatingEfficiency: function(outdoorTempF) {
+      if (heatingSystemType === 'heat_pump') {
+        // Heat pump COP degrades with colder temperatures
+        // At 47°F (rated condition): COP = baseHeatingEff (as COP, not %)
+        // At 17°F: COP drops ~30-40%
+        // At 0°F: COP drops ~50-60%
+        const ratedTemp = 47; // °F, standard rating condition
+        const tempDiff = ratedTemp - outdoorTempF;
+        // COP degradation factor: ~1.5% per °F below rated temp
+        const degradationFactor = Math.max(0.4, 1 - (Math.max(0, tempDiff) * 0.015));
+        // For heat pumps, baseHeatingEff is actually stored as COP (typically 2-4)
+        // If it was parsed as AFUE (<1), assume it's a COP value that needs adjustment
+        const hpCOP = baseHeatingEff > 1 ? baseHeatingEff : 3.0;
+        return Math.max(1.0, hpCOP * degradationFactor); // Minimum COP of 1.0
+      }
+      // Furnaces and boilers: efficiency is relatively constant
+      return baseHeatingEff;
+    },
+    
+    // Temperature-dependent cooling COP
+    // COP degrades as outdoor temp rises (condenser works harder)
+    getCoolingCOP: function(outdoorTempF) {
+      // At 95°F (rated condition): COP = baseCoolingCOP
+      // COP degrades ~2% per °F above rated temp
+      // COP improves ~1% per °F below rated temp (diminishing returns)
+      const ratedTemp = 95; // °F, standard rating condition
+      const tempDiff = outdoorTempF - ratedTemp;
+      
+      let adjustmentFactor;
+      if (tempDiff > 0) {
+        // Above rated temp: efficiency drops
+        adjustmentFactor = Math.max(0.5, 1 - (tempDiff * 0.02));
+      } else {
+        // Below rated temp: efficiency improves (with diminishing returns)
+        adjustmentFactor = Math.min(1.5, 1 + (Math.abs(tempDiff) * 0.01));
+      }
+      
+      return Math.max(1.5, baseCoolingCOP * adjustmentFactor); // Minimum COP of 1.5
+    }
+  };
 }
 
 // Calculate building envelope parameters from audit
@@ -573,15 +625,30 @@ export async function runSimulation(audit, weatherDataSource) {
         zoneTemp = projectedZoneTemp;
       }
       
-      // Convert loads to energy consumption using actual HVAC efficiency from audit
-      const heatingEnergyBtu = heatingLoad / hvacEfficiency.heatingEff;
-      const gasUsage = heatingEnergyBtu / BTU_PER_THERM;
+      // Convert loads to energy consumption using temperature-dependent efficiencies
+      // Heating: therms = Q_heat_BTU/hr / (efficiency * 100000)
+      const currentHeatingEff = hvacEfficiency.getHeatingEfficiency(outdoorTemp);
+      let gasUsage = 0;
+      let heatingElec = 0;
+      
+      if (hvacEfficiency.heatingSystemType === 'heat_pump') {
+        // Heat pump uses electricity: kWh = (Q_heat_BTU/hr / 3412.14) / COP
+        heatingElec = (heatingLoad / BTU_PER_KWH) / currentHeatingEff;
+      } else {
+        // Furnace/boiler uses gas: therms = Q_heat_BTU/hr / (efficiency * 100000)
+        gasUsage = heatingLoad / (currentHeatingEff * BTU_PER_THERM);
+      }
       annualHeatingGas += gasUsage;
       monthlyData[monthIndex].gas += gasUsage;
       
-      const coolingElec = (coolingLoad / BTU_PER_KWH) / hvacEfficiency.coolingCOP;
+      // Cooling: kWh = (Q_cool_BTU/hr / 3412.14) / COP
+      const currentCoolingCOP = hvacEfficiency.getCoolingCOP(outdoorTemp);
+      const coolingElec = (coolingLoad / BTU_PER_KWH) / currentCoolingCOP;
       annualCoolingElec += coolingElec;
       monthlyData[monthIndex].electricity += coolingElec;
+      
+      // Track electric heating for heat pumps
+      monthlyData[monthIndex].electricity += heatingElec;
       
       // Lighting and equipment with occupancy
       const lightingElec = (internalGains.lightingWatts / 1000) * occupancyFactor;
@@ -643,8 +710,12 @@ export async function runSimulation(audit, weatherDataSource) {
         eui_kbtu_per_sf: Math.round(eui * 10) / 10
       },
       hvac_efficiency: {
-        heating_efficiency: Math.round(hvacEfficiency.heatingEff * 100) + '%',
-        cooling_cop: Math.round(hvacEfficiency.coolingCOP * 10) / 10
+        heating_efficiency: hvacEfficiency.heatingSystemType === 'heat_pump' 
+          ? `COP ${Math.round(hvacEfficiency.baseHeatingEff * 10) / 10} (temp-dependent)`
+          : `${Math.round(hvacEfficiency.baseHeatingEff * 100)}% AFUE`,
+        cooling_cop: `${Math.round(hvacEfficiency.baseCoolingCOP * 10) / 10} (temp-dependent)`,
+        heating_system_type: hvacEfficiency.heatingSystemType,
+        cooling_system_type: hvacEfficiency.coolingSystemType
       },
       monthly_data: monthlyData.map((m, i) => ({
         month: i + 1,

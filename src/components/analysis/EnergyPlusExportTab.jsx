@@ -434,12 +434,15 @@ export default function EnergyPlusExportTab({ audit }) {
                             </TableRow>
                           </TableHeader>
                           <TableBody>
-                            {simulationResults.peak_day_reports.cooling.hourly_profile_btu_hr.map((v, idx) => (
-                              <TableRow key={`cool-${idx}`}>
-                                <TableCell>{String(idx).padStart(2, '0')}:00</TableCell>
-                                <TableCell className="text-right">{v.toLocaleString()}</TableCell>
-                              </TableRow>
-                            ))}
+                            {simulationResults.peak_day_reports.cooling.hourly_profile_btu_hr.map((v, idx) => {
+                              const hourOfDay = simulationResults.peak_day_reports.cooling.hours_of_day?.[idx] ?? idx;
+                              return (
+                                <TableRow key={`cool-${idx}`}>
+                                  <TableCell>{String(hourOfDay).padStart(2, '0')}:00</TableCell>
+                                  <TableCell className="text-right">{v.toLocaleString()}</TableCell>
+                                </TableRow>
+                              );
+                            })}
                           </TableBody>
                         </Table>
                       </CardContent>
@@ -464,12 +467,15 @@ export default function EnergyPlusExportTab({ audit }) {
                             </TableRow>
                           </TableHeader>
                           <TableBody>
-                            {simulationResults.peak_day_reports.heating.hourly_profile_btu_hr.map((v, idx) => (
-                              <TableRow key={`heat-${idx}`}>
-                                <TableCell>{String(idx).padStart(2, '0')}:00</TableCell>
-                                <TableCell className="text-right">{v.toLocaleString()}</TableCell>
-                              </TableRow>
-                            ))}
+                            {simulationResults.peak_day_reports.heating.hourly_profile_btu_hr.map((v, idx) => {
+                              const hourOfDay = simulationResults.peak_day_reports.heating.hours_of_day?.[idx] ?? idx;
+                              return (
+                                <TableRow key={`heat-${idx}`}>
+                                  <TableCell>{String(hourOfDay).padStart(2, '0')}:00</TableCell>
+                                  <TableCell className="text-right">{v.toLocaleString()}</TableCell>
+                                </TableRow>
+                              );
+                            })}
                           </TableBody>
                         </Table>
                       </CardContent>

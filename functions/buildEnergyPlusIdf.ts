@@ -464,22 +464,36 @@ ElectricEquipment,
   ${defaults.epd.toFixed(2)};                 !- Watts per Zone Floor Area {W/m2}
 
 
-! ========= ZONE HVAC NODES / CONNECTIONS =========
+! ========= THERMOSTAT =========
+ThermostatSetpoint:DualSetpoint,
+  Thermostat_Dual,      !- Name
+  Heat_Setpoint_SCH,    !- Heating Setpoint Temperature Schedule Name
+  Cool_Setpoint_SCH;    !- Cooling Setpoint Temperature Schedule Name
+
+ZoneControl:Thermostat,
+  MainZone_Tstat,              !- Name
+  MainZone,                    !- Zone or ZoneList Name
+  MainZone_ControlType_SCH,    !- Control Type Schedule Name
+  ThermostatSetpoint:DualSetpoint, !- Control 1 Object Type
+  Thermostat_Dual;             !- Control 1 Name
+
+
+! ========= ZONE HVAC CONNECTIONS (VALID NODELIST SETUP) =========
 ZoneHVAC:EquipmentList,
-  MainZone_EquipList,        !- Name
-  SequentialLoad,            !- Load Distribution Scheme
-  ZoneHVAC:IdealLoadsAirSystem, !- Zone Equipment 1 Object Type
-  MainZone_IdealLoads,       !- Zone Equipment 1 Name
-  1,                         !- Zone Equipment 1 Cooling Sequence
-  1;                         !- Zone Equipment 1 Heating or No-Load Sequence
+  MainZone_EquipList,              !- Name
+  SequentialLoad,                  !- Load Distribution Scheme
+  ZoneHVAC:IdealLoadsAirSystem,    !- Zone Equipment 1 Object Type
+  MainZone_IdealLoads,             !- Zone Equipment 1 Name
+  1,                               !- Zone Equipment 1 Cooling Sequence
+  1;                               !- Zone Equipment 1 Heating or No-Load Sequence
 
 ZoneHVAC:EquipmentConnections,
-  MainZone,                  !- Zone Name
-  MainZone_EquipList,        !- Zone Conditioning Equipment List Name
-  MainZone_InletNodes,       !- Zone Air Inlet Node or NodeList Name
-  MainZone_ExhaustNodes,     !- Zone Air Exhaust Node or NodeList Name
-  MainZone_AirNode,          !- Zone Air Node Name
-  MainZone_ReturnNodes;      !- Zone Return Air Node or NodeList Name
+  MainZone,              !- Zone Name
+  MainZone_EquipList,    !- Zone Conditioning Equipment List Name
+  MainZone_InletNodes,   !- Zone Air Inlet Node or NodeList Name
+  MainZone_ExhaustNodes, !- Zone Air Exhaust Node or NodeList Name
+  MainZone_AirNode,      !- Zone Air Node Name
+  MainZone_ReturnNodes;  !- Zone Return Air Node or NodeList Name
 
 NodeList,
   MainZone_InletNodes,
@@ -493,28 +507,11 @@ NodeList,
   MainZone_ReturnNodes,
   MainZone_Return;
 
-
-! ========= THERMOSTAT =========
-ThermostatSetpoint:DualSetpoint,
-  Thermostat_Dual,       !- Name
-  Heat_Setpoint_SCH,     !- Heating Setpoint Temperature Schedule Name
-  Cool_Setpoint_SCH;     !- Cooling Setpoint Temperature Schedule Name
-
-ZoneControl:Thermostat,
-  MainZone_Tstat,              !- Name
-  MainZone,                    !- Zone or ZoneList Name
-  MainZone_ControlType_SCH,    !- Control Type Schedule Name
-  ThermostatSetpoint:DualSetpoint, !- Control 1 Object Type
-  Thermostat_Dual;             !- Control 1 Name
-
-
-! ========= IDEAL LOADS SYSTEM =========
 ZoneHVAC:IdealLoadsAirSystem,
-  MainZone_IdealLoads,     !- Name
-  ,                        !- Availability Schedule Name
-  MainZone_SupplyInlet,    !- Zone Supply Air Node Name
-  MainZone_Exhaust,        !- Zone Exhaust Air Node Name
-  ;                        !- (all remaining fields defaulted)
+  MainZone_IdealLoads,   !- Name
+  ,                      !- Availability Schedule Name
+  MainZone_SupplyInlet,  !- Zone Supply Air Node Name
+  MainZone_Exhaust;      !- Zone Exhaust Air Node Name
 
 
 ! ========= OUTPUT =========

@@ -656,11 +656,25 @@ export async function runSimulation(audit, weatherDataSource) {
       }
     }
     
-    // Hourly simulation loop
+    // Simulation timestep configuration
+    const TIMESTEPS_PER_HOUR = 4; // 15-minute intervals (use 6 for 10-min)
+    const dt_hr = 1 / TIMESTEPS_PER_HOUR; // Timestep in hours (0.25 for 15-min)
+
+    // Sub-hourly simulation loop
     for (let h = 0; h < hourlyData.length; h++) {
       const hour = hourlyData[h];
-      const outdoorTemp = hour.dryBulbTemp * 9/5 + 32; // Convert C to F
+      const outdoorTempHourly = hour.dryBulbTemp * 9/5 + 32; // Convert C to F
       const monthIndex = hour.month - 1;
+
+      // Get next hour's temperature for interpolation (wrap to same if last hour)
+      const nextHourIdx = Math.min(h + 1, hourlyData.length - 1);
+      const nextOutdoorTemp = hourlyData[nextHourIdx].dryBulbTemp * 9/5 + 32;
+
+      // Sub-hourly loop within each hour
+      for (let ts = 0; ts < TIMESTEPS_PER_HOUR; ts++) {
+        // Interpolate outdoor temperature within the hour
+        const interpFraction = ts / TIMESTEPS_PER_HOUR;
+        const outdoorTemp = outdoorTempHourly + (nextOutdoorTemp - outdoorTempHourly) * interpFraction;
       
       // Heat transfer calculations
       const deltaT = zoneTemp - outdoorTemp;
@@ -765,11 +779,9 @@ export async function runSimulation(audit, weatherDataSource) {
       let heatingLoad = 0;
       let coolingLoad = 0;
       
-      // Numerically stable 1-hour temperature update:
+      // Numerically stable sub-hourly temperature update:
       // T_next = T_zone + (Q_net_BTU/hr / C_total_BTU/°F) * dt_hr
-      // With dt_hr = 1 hour, this simplifies to:
-      // T_next = T_zone + Q_net / C_total
-      const dt_hr = 1; // 1-hour timestep
+      // With dt_hr = 0.25 hour (15 min), finer resolution is achieved
       const deltaZoneTemp = (netHeatBtuHr / thermalCapacitance) * dt_hr;
       const projectedZoneTemp = zoneTemp + deltaZoneTemp;
       
@@ -858,13 +870,18 @@ export async function runSimulation(audit, weatherDataSource) {
       annualEquipmentElec += equipmentElec;
       monthlyData[monthIndex].electricity += equipmentElec;
       
-      // Store hourly data
-      const totalHourlyElec = coolingElec + lightingElec + equipmentElec;
+      // Store sub-hourly data (aggregated to hourly for output compatibility)
+      const totalTimestepElec = coolingElec + lightingElec + equipmentElec;
+
+      // Store each timestep (for detailed analysis)
+      const timestepIndex = h * TIMESTEPS_PER_HOUR + ts;
+      const fractionalHour = hour.hour + (ts / TIMESTEPS_PER_HOUR);
+
       hourlyAnalysis.push({
-        hour: h + 1,
+        hour: timestepIndex + 1,
         month: hour.month,
         day: hour.day,
-        hour_of_day: hour.hour,
+        hour_of_day: Math.round(fractionalHour * 100) / 100, // e.g., 8.25, 8.5, 8.75
         outdoor_temp_f: Math.round(outdoorTemp * 10) / 10,
         zone_temp_f: Math.round(zoneTemp * 10) / 10,
         heating_load_btu: Math.round(heatingLoad),
@@ -873,16 +890,18 @@ export async function runSimulation(audit, weatherDataSource) {
         cooling_energy_kwh: Math.round(coolingElec * 1000) / 1000,
         lighting_kwh: Math.round(lightingElec * 1000) / 1000,
         equipment_kwh: Math.round(equipmentElec * 1000) / 1000,
-        total_electricity_kwh: Math.round(totalHourlyElec * 1000) / 1000,
+        total_electricity_kwh: Math.round(totalTimestepElec * 1000) / 1000,
         total_gas_therms: Math.round(gasUsage * 1000) / 1000,
         net_heat_balance_btu_hr: Math.round(netHeatBtuHr),
         projected_zone_temp_f: Math.round(projectedZoneTemp * 10) / 10,
-        conduction_loss_btu: Math.round(conductionLoss),
-        infiltration_loss_btu: Math.round(infiltrationLoss),
-        solar_gain_btu: Math.round(solarGain),
-        internal_gain_btu: Math.round(internalGainBtu)
+        conduction_loss_btu: Math.round(conductionLoss * dt_hr), // Scale to timestep
+        infiltration_loss_btu: Math.round(infiltrationLoss * dt_hr),
+        solar_gain_btu: Math.round(solarGain * dt_hr),
+        internal_gain_btu: Math.round(internalGainBtu * dt_hr),
+        timestep_minutes: 60 / TIMESTEPS_PER_HOUR
       });
-    }
+      } // End sub-hourly loop
+      }
     
     // Calculate simulated totals by end-use (with NaN protection)
     const simulatedHvacCoolingKwh = ensureNonNegative(annualCoolingElec, 0);
@@ -1074,7 +1093,7 @@ export async function runSimulation(audit, weatherDataSource) {
         hours: hourlyAnalysis
       },
       warnings: [
-        'Simulation completed using simplified heat balance method',
+        `Simulation completed using simplified heat balance method (${60/TIMESTEPS_PER_HOUR}-minute timestep)`,
         ...(building.actualAnnualElecKwh || building.actualAnnualGasTherms 
           ? ['Results calibrated to actual annual consumption from audit'] 
           : ['No actual consumption data - results are estimated only']),

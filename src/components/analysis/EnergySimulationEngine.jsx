@@ -390,6 +390,29 @@ export async function runSimulation(audit, weatherDataSource) {
     // Total thermal capacitance includes air + effective building mass
     const thermalCapacitance = airCapacitance * effectiveMassMultiplier; // BTU/°F
     
+    // HVAC system capacities from audit or estimated from floor area
+    // Typical sizing: 20-30 BTU/hr per sqft for cooling, 25-35 BTU/hr per sqft for heating
+    let heatingCapacityBtuHr = building.floorArea * 30; // Default 30 BTU/hr/sqft
+    let coolingCapacityBtuHr = building.floorArea * 25; // Default 25 BTU/hr/sqft
+    
+    // Override with actual system capacity from audit if available
+    if (audit.hvac_systems && audit.hvac_systems.length > 0) {
+      const heatingSystem = audit.hvac_systems.find(sys => 
+        sys.system_type === 'furnace' || sys.system_type === 'boiler' || sys.system_type === 'heat_pump'
+      );
+      const coolingSystem = audit.hvac_systems.find(sys => 
+        sys.system_type === 'central_air' || sys.system_type === 'split_system' || 
+        sys.system_type === 'packaged_unit' || sys.system_type === 'heat_pump'
+      );
+      
+      if (heatingSystem?.capacity_btu) {
+        heatingCapacityBtuHr = heatingSystem.capacity_btu;
+      }
+      if (coolingSystem?.capacity_btu) {
+        coolingCapacityBtuHr = coolingSystem.capacity_btu;
+      }
+    }
+    
     // Hourly simulation loop
     for (let h = 0; h < hourlyData.length; h++) {
       const hour = hourlyData[h];
@@ -511,10 +534,17 @@ export async function runSimulation(audit, weatherDataSource) {
       const activeHeatingSetpoint = isOccupied ? heatingSetpoint : (heatingSetpoint - 5);
       const activeCoolingSetpoint = isOccupied ? coolingSetpoint : (coolingSetpoint + 5);
       
-      // HVAC load calculation
+      // Capacity-limited HVAC load calculation
+      // Compute required load to reach setpoint, then clamp by system capacity
       if (projectedZoneTemp < activeHeatingSetpoint) {
-        heatingLoad = Math.abs((activeHeatingSetpoint - projectedZoneTemp) * thermalCapacitance);
-        zoneTemp = activeHeatingSetpoint;
+        // Required heating load to reach setpoint: Q = (T_set - T_proj) * C / dt
+        const requiredHeatingLoad = (activeHeatingSetpoint - projectedZoneTemp) * thermalCapacitance / dt_hr;
+        // Clamp to system capacity
+        heatingLoad = Math.min(Math.max(requiredHeatingLoad, 0), heatingCapacityBtuHr);
+        // Update zone temp based on actual delivered load (not instant snap to setpoint)
+        // T_new = T_proj + (Q_delivered * dt) / C
+        zoneTemp = projectedZoneTemp + (heatingLoad * dt_hr) / thermalCapacitance;
+        
         annualHeatingLoad += heatingLoad;
         monthlyData[monthIndex].heatingLoad += heatingLoad;
         
@@ -523,8 +553,14 @@ export async function runSimulation(audit, weatherDataSource) {
           peakHeatingHour = { ...hour, temp: outdoorTemp, load: heatingLoad, zoneTemp };
         }
       } else if (projectedZoneTemp > activeCoolingSetpoint) {
-        coolingLoad = Math.abs((projectedZoneTemp - activeCoolingSetpoint) * thermalCapacitance);
-        zoneTemp = activeCoolingSetpoint;
+        // Required cooling load to reach setpoint: Q = (T_proj - T_set) * C / dt
+        const requiredCoolingLoad = (projectedZoneTemp - activeCoolingSetpoint) * thermalCapacitance / dt_hr;
+        // Clamp to system capacity
+        coolingLoad = Math.min(Math.max(requiredCoolingLoad, 0), coolingCapacityBtuHr);
+        // Update zone temp based on actual delivered load (cooling removes heat)
+        // T_new = T_proj - (Q_delivered * dt) / C
+        zoneTemp = projectedZoneTemp - (coolingLoad * dt_hr) / thermalCapacitance;
+        
         annualCoolingLoad += coolingLoad;
         monthlyData[monthIndex].coolingLoad += coolingLoad;
         
@@ -533,6 +569,7 @@ export async function runSimulation(audit, weatherDataSource) {
           peakCoolingHour = { ...hour, temp: outdoorTemp, load: coolingLoad, zoneTemp };
         }
       } else {
+        // No HVAC needed - zone floats
         zoneTemp = projectedZoneTemp;
       }
       

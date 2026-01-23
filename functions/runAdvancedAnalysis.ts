@@ -39,11 +39,15 @@ Deno.serve(async (req) => {
 
     const results = { bin_analysis: binAnalysis, interval_analysis: intervalAnalysis };
 
+    // Generate ECM recommendations with corrected CO2 calculations
+    const recommendations = await generateECMRecommendations(auditData);
+
     await base44.entities.EnergyAudit.update(audit_id, {
       advanced_analysis_results: results,
+      recommendations: recommendations,
     });
 
-    return Response.json({ success: true, results });
+    return Response.json({ success: true, results, recommendations });
   } catch (error) {
     console.error('Error in runAdvancedAnalysis:', error);
     return Response.json(
@@ -297,6 +301,121 @@ async function analyzeIntervalData(base44, fileUri) {
   } catch (_e) {
     return null;
   }
+}
+
+// Generate ECM Recommendations
+async function generateECMRecommendations(audit) {
+  const recommendations = [];
+  const electricityRate = audit.energy_data?.electricity_cost_per_kwh || 0.12;
+  const gasRate = audit.energy_data?.gas_cost_per_therm || 1.25;
+  const floorArea = audit.floor_area || 1000;
+  const nationalAvgElecRate = 0.12; // National average for CO2 calculations
+
+  // Wall Insulation
+  const wallR = audit.building_envelope?.wall_construction?.insulation_r_value;
+  if (wallR && wallR < 20) {
+    const wallArea = floorArea * 0.4;
+    const savingsPercent = (20 - wallR) / 20 * 0.15; // 15% max improvement
+    const annualSavings = (audit.energy_data?.annual_electricity_kwh || 0) * electricityRate * savingsPercent;
+    if (annualSavings > 100) {
+      const kwhSaved = annualSavings / nationalAvgElecRate;
+      const co2Tons = (kwhSaved * 0.85) / 2204.6;
+      const cost = wallArea * 2.5;
+      recommendations.push({
+        category: 'Envelope',
+        title: 'Wall Insulation Upgrade',
+        description: `Upgrade wall insulation from R-${wallR} to R-20`,
+        specificModel: `Spray foam or blown-in insulation to achieve R-20`,
+        estimated_savings: Math.round(annualSavings),
+        co2_reduction_tons: Math.round(co2Tons * 100) / 100,
+        implementation_cost: Math.round(cost),
+        simple_payback_years: Math.round((cost / annualSavings) * 10) / 10,
+        npv: calculateNPV(annualSavings, cost, 30, 0.05),
+        irr_percent: calculateIRR(annualSavings, cost, 30),
+        lifespan_years: 30,
+        priority: annualSavings > 500 ? 'High' : 'Medium'
+      });
+    }
+  }
+
+  // Lighting Retrofit
+  const lightingSystems = audit.lighting_systems || [];
+  for (const system of lightingSystems) {
+    if (system.lamp_type !== 'led') {
+      const watts = parseFloat(system.wattage_per_fixture) || 0;
+      const quantity = parseInt(system.quantity) || 0;
+      const hours = parseFloat(system.hours_per_day) || 8;
+      const currentKwh = (watts * quantity * hours * 365) / 1000;
+      const newKwh = (watts * 0.25 * quantity * hours * 365) / 1000;
+      const kwhSaved = currentKwh - newKwh;
+      const annualSavings = kwhSaved * electricityRate;
+      if (annualSavings > 0) {
+        const co2Tons = (kwhSaved * 0.85) / 2204.6;
+        const cost = quantity * 50;
+        recommendations.push({
+          category: 'Lighting',
+          title: `LED Retrofit - ${system.location || 'Lighting Zone'}`,
+          description: `Replace ${system.lamp_type} with LED`,
+          specificModel: `${Math.round(watts * 0.25)}W LED fixtures (${quantity} units)`,
+          estimated_savings: Math.round(annualSavings),
+          co2_reduction_tons: Math.round(co2Tons * 100) / 100,
+          implementation_cost: cost,
+          simple_payback_years: Math.round((cost / annualSavings) * 10) / 10,
+          npv: calculateNPV(annualSavings, cost, 15, 0.05),
+          irr_percent: calculateIRR(annualSavings, cost, 15),
+          lifespan_years: 15,
+          priority: annualSavings > 300 ? 'High' : 'Medium'
+        });
+      }
+    }
+  }
+
+  // HVAC Upgrade
+  const hvacSystems = audit.hvac_systems || [];
+  for (const system of hvacSystems) {
+    const currentEff = parseFloat(system.efficiency_rating?.match(/[\d.]+/)?.[0]);
+    if (currentEff && currentEff < 16) {
+      const hvacEnergy = (audit.energy_data?.annual_electricity_kwh || 0) * 0.4;
+      const savingsPercent = (16 - currentEff) / 16 * 0.3;
+      const kwhSaved = hvacEnergy * savingsPercent;
+      const annualSavings = kwhSaved * electricityRate;
+      if (annualSavings > 100) {
+        const co2Tons = (kwhSaved * 0.85) / 2204.6;
+        const cost = (system.capacity_btu || floorArea * 30) * 0.05;
+        recommendations.push({
+          category: 'HVAC',
+          title: `HVAC Efficiency Upgrade - ${system.system_name || 'System'}`,
+          description: `Replace with high-efficiency heat pump`,
+          specificModel: `16 SEER heat pump system`,
+          estimated_savings: Math.round(annualSavings),
+          co2_reduction_tons: Math.round(co2Tons * 100) / 100,
+          implementation_cost: Math.round(cost),
+          simple_payback_years: Math.round((cost / annualSavings) * 10) / 10,
+          npv: calculateNPV(annualSavings, cost, 20, 0.05),
+          irr_percent: calculateIRR(annualSavings, cost, 20),
+          lifespan_years: 20,
+          priority: 'High'
+        });
+      }
+    }
+  }
+
+  return recommendations.sort((a, b) => (b.estimated_savings || 0) - (a.estimated_savings || 0));
+}
+
+function calculateNPV(annualSavings, initialCost, lifespan, discountRate) {
+  let npv = -initialCost;
+  for (let year = 1; year <= lifespan; year++) {
+    npv += annualSavings / Math.pow(1 + discountRate, year);
+  }
+  return Math.round(npv);
+}
+
+function calculateIRR(annualSavings, initialCost, lifespan) {
+  if (annualSavings <= 0 || initialCost <= 0) return 0;
+  const simplePayback = initialCost / annualSavings;
+  if (simplePayback >= lifespan) return 0;
+  return Math.min((1 / simplePayback) * 100, 50);
 }
 
 // utils

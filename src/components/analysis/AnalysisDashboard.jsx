@@ -1,4 +1,3 @@
-
 import React, { useState, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { createPageUrl } from '@/utils';
@@ -275,7 +274,7 @@ export default function AnalysisDashboard({ audit, onAuditUpdate }) {
                   </CardTitle>
                 </CardHeader>
                 <CardContent>
-                  <p className="text-3xl font-bold text-emerald-600">{formatNumber(summaryStats.totalCO2.toFixed(1))}</p>
+                  <p className="text-3xl font-bold text-emerald-600">{summaryStats.totalCO2.toFixed(1)}</p>
                 </CardContent>
               </Card>
               <Card className="bg-white border border-slate-200">

@@ -735,24 +735,52 @@ export async function runSimulation(audit, weatherDataSource) {
         heating_gas_therms: Math.round(annualHeatingGas * gasScaleFactor)
       },
       peak_day_reports: {
-        cooling: peakCoolingHour ? {
-          date: `${peakCoolingHour.month}/${peakCoolingHour.day}`,
-          time_24h: `${peakCoolingHour.hour}:00`,
-          peak_load_btu_hr: Math.round(peakCoolingHour.load * elecScaleFactor),
-          outdoor_temp_f: Math.round(peakCoolingHour.temp),
-          hourly_profile_btu_hr: Array(24).fill(0).map((_, i) => 
-            Math.round(peakCoolingHour.load * elecScaleFactor * Math.max(0, 0.3 + 0.7 * Math.sin((i - 6) * Math.PI / 12)))
-          )
-        } : null,
-        heating: peakHeatingHour ? {
-          date: `${peakHeatingHour.month}/${peakHeatingHour.day}`,
-          time_24h: `${peakHeatingHour.hour}:00`,
-          peak_load_btu_hr: Math.round(peakHeatingHour.load * gasScaleFactor),
-          outdoor_temp_f: Math.round(peakHeatingHour.temp),
-          hourly_profile_btu_hr: Array(24).fill(0).map((_, i) => 
-            Math.round(peakHeatingHour.load * gasScaleFactor * Math.max(0, 0.5 + 0.5 * Math.cos((i - 18) * Math.PI / 12)))
-          )
-        } : null
+        cooling: peakCoolingHour ? (() => {
+          // Find the index of the peak cooling hour in hourlyAnalysis
+          const peakIndex = hourlyAnalysis.findIndex(h => 
+            h.month === peakCoolingHour.month && 
+            h.day === peakCoolingHour.day && 
+            h.hour_of_day === peakCoolingHour.hour
+          );
+          // Extract actual 24 hours centered on peak (±12 hours, clamped)
+          const startIdx = Math.max(0, peakIndex - 12);
+          const endIdx = Math.min(hourlyAnalysis.length, startIdx + 24);
+          const peakDayHours = hourlyAnalysis.slice(startIdx, endIdx);
+          
+          return {
+            date: `${peakCoolingHour.month}/${peakCoolingHour.day}`,
+            time_24h: `${peakCoolingHour.hour}:00`,
+            peak_load_btu_hr: Math.round(peakCoolingHour.load * elecScaleFactor),
+            outdoor_temp_f: Math.round(peakCoolingHour.temp),
+            hourly_profile_btu_hr: peakDayHours.map(h => Math.round(h.cooling_load_btu * elecScaleFactor)),
+            hourly_outdoor_temp_f: peakDayHours.map(h => h.outdoor_temp_f),
+            hourly_zone_temp_f: peakDayHours.map(h => h.zone_temp_f),
+            hours_of_day: peakDayHours.map(h => h.hour_of_day)
+          };
+        })() : null,
+        heating: peakHeatingHour ? (() => {
+          // Find the index of the peak heating hour in hourlyAnalysis
+          const peakIndex = hourlyAnalysis.findIndex(h => 
+            h.month === peakHeatingHour.month && 
+            h.day === peakHeatingHour.day && 
+            h.hour_of_day === peakHeatingHour.hour
+          );
+          // Extract actual 24 hours centered on peak (±12 hours, clamped)
+          const startIdx = Math.max(0, peakIndex - 12);
+          const endIdx = Math.min(hourlyAnalysis.length, startIdx + 24);
+          const peakDayHours = hourlyAnalysis.slice(startIdx, endIdx);
+          
+          return {
+            date: `${peakHeatingHour.month}/${peakHeatingHour.day}`,
+            time_24h: `${peakHeatingHour.hour}:00`,
+            peak_load_btu_hr: Math.round(peakHeatingHour.load * gasScaleFactor),
+            outdoor_temp_f: Math.round(peakHeatingHour.temp),
+            hourly_profile_btu_hr: peakDayHours.map(h => Math.round(h.heating_load_btu * gasScaleFactor)),
+            hourly_outdoor_temp_f: peakDayHours.map(h => h.outdoor_temp_f),
+            hourly_zone_temp_f: peakDayHours.map(h => h.zone_temp_f),
+            hours_of_day: peakDayHours.map(h => h.hour_of_day)
+          };
+        })() : null
       },
       hourly_analysis: {
         hours: hourlyAnalysis

@@ -233,72 +233,132 @@ function getHVACEfficiency(audit) {
   };
 }
 
+// Validation helper: clamp value to range with warning
+function clampWithWarning(value, min, max, name, warnings) {
+  if (value < min) {
+    warnings.push(`${name} (${value}) below minimum, using ${min}`);
+    return min;
+  }
+  if (value > max) {
+    warnings.push(`${name} (${value}) above maximum, using ${max}`);
+    return max;
+  }
+  return value;
+}
+
 // Calculate building envelope parameters from audit
 function calculateBuildingParams(audit) {
-  // Core building dimensions from audit
+  const warnings = [];
+  
+  // Core building dimensions from audit (REQUIRED - use conservative defaults if missing)
   const floorArea = audit.floor_area || 1000;
   const stories = audit.number_of_stories || 1;
   const ceilingHeight = 10; // Standard commercial ceiling height
   const volume = floorArea * stories * ceilingHeight;
   
+  if (!audit.floor_area) {
+    warnings.push('Floor area not specified, using default 1000 sqft');
+  }
+  
   // Actual annual consumption from audit (for calibration and end-use breakdown)
   const actualAnnualElecKwh = audit.energy_data?.annual_electricity_kwh || null;
   const actualAnnualGasTherms = audit.energy_data?.annual_gas_therms || null;
   
-  // Envelope R-values from audit
-  const wallR = audit.building_envelope?.wall_construction?.insulation_r_value || 11;
-  const roofR = audit.building_envelope?.roof_construction?.insulation_r_value || 19;
+  // Envelope R-values from audit with validated ranges
+  // Typical ranges: Wall R-5 to R-40, Roof R-10 to R-60
+  let wallR = audit.building_envelope?.wall_construction?.insulation_r_value;
+  if (!wallR || wallR <= 0) {
+    // Conservative default based on building age
+    const age = audit.year_built ? (new Date().getFullYear() - audit.year_built) : 30;
+    wallR = age > 40 ? 7 : age > 20 ? 11 : 13; // Older = less insulation
+    warnings.push(`Wall R-value not specified, estimating R-${wallR} based on building age`);
+  }
+  wallR = clampWithWarning(wallR, 3, 50, 'Wall R-value', warnings);
   
-  // Window U-factor based on type from audit
-  let windowU = 0.5; // Default for double pane
+  let roofR = audit.building_envelope?.roof_construction?.insulation_r_value;
+  if (!roofR || roofR <= 0) {
+    const age = audit.year_built ? (new Date().getFullYear() - audit.year_built) : 30;
+    roofR = age > 40 ? 11 : age > 20 ? 19 : 30;
+    warnings.push(`Roof R-value not specified, estimating R-${roofR} based on building age`);
+  }
+  roofR = clampWithWarning(roofR, 5, 80, 'Roof R-value', warnings);
+  
+  // Window U-factor and SHGC based on type from audit
+  // U-factor ranges: 0.2 (best) to 1.2 (worst single pane)
+  // SHGC ranges: 0.25 (low solar gain) to 0.80 (clear glass)
+  let windowU = 0.5;
+  let windowSHGC = 0.4; // Default moderate SHGC
+  
   if (audit.windows_doors?.windows?.length > 0) {
     const windowType = audit.windows_doors.windows[0].window_type;
     switch (windowType) {
-      case 'single_pane': windowU = 1.1; break;
-      case 'double_pane': windowU = 0.5; break;
-      case 'triple_pane': windowU = 0.3; break;
-      case 'low_e': windowU = 0.35; break;
-      case 'argon_filled': windowU = 0.3; break;
-      default: windowU = 0.5;
+      case 'single_pane': windowU = 1.1; windowSHGC = 0.75; break;
+      case 'double_pane': windowU = 0.5; windowSHGC = 0.6; break;
+      case 'triple_pane': windowU = 0.3; windowSHGC = 0.4; break;
+      case 'low_e': windowU = 0.35; windowSHGC = 0.35; break;
+      case 'argon_filled': windowU = 0.3; windowSHGC = 0.35; break;
+      default: windowU = 0.5; windowSHGC = 0.5;
     }
+  } else {
+    warnings.push('Window type not specified, assuming double-pane (U=0.5, SHGC=0.4)');
   }
+  windowU = clampWithWarning(windowU, 0.15, 1.3, 'Window U-factor', warnings);
+  windowSHGC = clampWithWarning(windowSHGC, 0.2, 0.85, 'Window SHGC', warnings);
   
   // Calculate wall and window areas from audit
   const perimeter = 4 * Math.sqrt(floorArea);
   const wallHeight = ceilingHeight;
   const wallAreaGross = perimeter * wallHeight;
   
-  // Get actual window area from audit
+  // Window-to-wall ratio (WWR) - explicit input preferred
+  // Valid range: 5% to 80%, typical commercial: 20-40%
   let windowArea = 0;
+  let wwrPercent = 0;
+  
   if (audit.windows_doors?.windows?.length > 0) {
     windowArea = audit.windows_doors.windows.reduce((sum, w) => sum + (w.total_area_sqft || 0), 0);
-  } else {
-    windowArea = wallAreaGross * 0.2; // Default 20% WWR
+    wwrPercent = (windowArea / wallAreaGross) * 100;
   }
   
-  // Clamp window area to reasonable limits
-  windowArea = Math.min(windowArea, wallAreaGross * 0.9);
+  // If no window area specified or unreasonable, use conservative default
+  if (windowArea <= 0 || wwrPercent > 90) {
+    wwrPercent = 15; // Conservative 15% WWR default (not aggressive 20%)
+    windowArea = wallAreaGross * (wwrPercent / 100);
+    warnings.push(`Window area not specified or invalid, using conservative ${wwrPercent}% WWR`);
+  }
+  
+  // Clamp WWR to reasonable limits
+  wwrPercent = clampWithWarning(wwrPercent, 5, 80, 'Window-to-wall ratio %', warnings);
+  windowArea = wallAreaGross * (wwrPercent / 100);
   
   // Net wall area
   const wallArea = wallAreaGross - windowArea;
   const roofArea = floorArea;
   
-  // Infiltration from blower door test or default
-  const ach50 = audit.building_envelope?.air_sealing?.air_changes_per_hour || 15;
+  // Infiltration from blower door test - REQUIRE explicit input or use very conservative default
+  // ACH50 ranges: 1-3 (tight), 5-10 (average), 15-25 (leaky), 30+ (very leaky)
+  let ach50 = audit.building_envelope?.air_sealing?.air_changes_per_hour;
+  
+  if (!ach50 || ach50 <= 0) {
+    // Conservative default based on building age and type
+    const age = audit.year_built ? (new Date().getFullYear() - audit.year_built) : 30;
+    const buildingType = audit.building_type || 'commercial';
+    
+    if (buildingType === 'residential') {
+      ach50 = age > 40 ? 12 : age > 20 ? 8 : 5;
+    } else {
+      // Commercial buildings are typically tighter
+      ach50 = age > 40 ? 8 : age > 20 ? 5 : 3;
+    }
+    warnings.push(`ACH50 not specified, estimating ${ach50} based on building age/type (blower door test recommended)`);
+  }
+  ach50 = clampWithWarning(ach50, 0.5, 50, 'ACH50', warnings);
 
   // ACH50 to natural ACH conversion using LBL correlation factor
-  // Factor typically ranges from 15-25 depending on building height, shielding, climate
-  // N = ACH50 / LBL_factor, where LBL_factor accounts for stack + wind effects
-  const buildingStories = stories; // Use stories already defined above
   const shieldingClass = 3; // 1=no shielding, 3=moderate, 5=heavy urban
-
-  // LBL correlation factor: accounts for building height and wind exposure
-  // Base factor ~20 for 1-story, decreases with height (more stack effect)
-  const heightFactor = 1 + (buildingStories - 1) * 0.1; // Taller buildings have more stack effect
-  const shieldingFactor = 1 + (shieldingClass - 3) * 0.1; // More shielding = less wind
+  const heightFactor = 1 + (stories - 1) * 0.1;
+  const shieldingFactor = 1 + (shieldingClass - 3) * 0.1;
   const lbl_factor = 20 / (heightFactor * shieldingFactor);
-
-  // Base natural ACH (calm conditions)
   const ach_natural_base = ach50 / lbl_factor;
   
   return {
@@ -308,54 +368,135 @@ function calculateBuildingParams(audit) {
     wallR,
     roofR,
     windowU,
+    windowSHGC,
     windowArea,
+    wwrPercent,
     wallArea,
     roofArea,
+    ach50,
     ach_natural_base,
     perimeter,
     actualAnnualElecKwh,
-    actualAnnualGasTherms
+    actualAnnualGasTherms,
+    warnings
   };
 }
 
 // Calculate internal gains from audit equipment and lighting data
 function calculateInternalGains(audit, buildingParams) {
   const floorArea = buildingParams.floorArea;
+  const warnings = buildingParams.warnings || [];
   
-  // Calculate installed lighting watts from audit inventory
+  // Lighting power density (LPD) - explicit input preferred
+  // Valid ranges by building type (W/sqft):
+  // Office: 0.6-1.2, Retail: 0.8-1.5, Warehouse: 0.4-0.8, School: 0.7-1.1
+  const LPD_RANGES = {
+    commercial: { min: 0.4, max: 1.5, default: 0.7 },
+    residential: { min: 0.3, max: 1.0, default: 0.5 },
+    industrial: { min: 0.3, max: 1.2, default: 0.6 },
+    institutional: { min: 0.5, max: 1.2, default: 0.8 }
+  };
+  
+  const buildingType = audit.building_type || 'commercial';
+  const lpdRange = LPD_RANGES[buildingType] || LPD_RANGES.commercial;
+  
   let lightingWatts = 0;
+  let lightingWPerSqft = 0;
+  
   if (audit.lighting_systems?.length > 0) {
     lightingWatts = audit.lighting_systems.reduce((sum, sys) => {
       const watts = (sys.wattage_per_fixture || 0) * (sys.quantity || 0);
       return sum + watts;
     }, 0);
+    lightingWPerSqft = lightingWatts / floorArea;
+    
+    // Validate calculated LPD
+    if (lightingWPerSqft < lpdRange.min || lightingWPerSqft > lpdRange.max) {
+      warnings.push(`Calculated lighting density (${lightingWPerSqft.toFixed(2)} W/sqft) outside typical range (${lpdRange.min}-${lpdRange.max}), verify lighting inventory`);
+    }
   } else {
-    // Fallback: estimate from floor area (0.8 W/sqft for commercial)
-    lightingWatts = floorArea * 0.8;
+    // Conservative default LPD
+    lightingWPerSqft = lpdRange.default;
+    lightingWatts = floorArea * lightingWPerSqft;
+    warnings.push(`Lighting not specified, using conservative ${lightingWPerSqft} W/sqft for ${buildingType}`);
   }
   
-  // Calculate installed equipment watts from audit inventory
+  // Clamp LPD to reasonable range
+  lightingWPerSqft = Math.max(lpdRange.min, Math.min(lpdRange.max * 1.5, lightingWPerSqft));
+  lightingWatts = floorArea * lightingWPerSqft;
+  
+  // Equipment power density (EPD) - explicit input preferred
+  // Valid ranges by building type (W/sqft):
+  // Office: 0.5-2.0, Retail: 0.3-1.0, Warehouse: 0.1-0.5, Data center: 20-100+
+  const EPD_RANGES = {
+    commercial: { min: 0.2, max: 3.0, default: 0.5 },
+    residential: { min: 0.1, max: 1.0, default: 0.3 },
+    industrial: { min: 0.5, max: 10.0, default: 1.5 },
+    institutional: { min: 0.3, max: 2.0, default: 0.6 }
+  };
+  
+  const epdRange = EPD_RANGES[buildingType] || EPD_RANGES.commercial;
+  
   let equipmentWatts = 0;
+  let equipmentWPerSqft = 0;
+  
   if (audit.appliances_equipment?.length > 0) {
     equipmentWatts = audit.appliances_equipment.reduce((sum, eq) => {
       const watts = (eq.power_rating_watts || 0) * (eq.quantity || 1);
       return sum + watts;
     }, 0);
+    equipmentWPerSqft = equipmentWatts / floorArea;
+    
+    // Validate calculated EPD
+    if (equipmentWPerSqft < epdRange.min || equipmentWPerSqft > epdRange.max) {
+      warnings.push(`Calculated equipment density (${equipmentWPerSqft.toFixed(2)} W/sqft) outside typical range (${epdRange.min}-${epdRange.max}), verify equipment inventory`);
+    }
   } else {
-    // Fallback: estimate from floor area (0.5 W/sqft for commercial)
-    equipmentWatts = floorArea * 0.5;
+    // Conservative default EPD
+    equipmentWPerSqft = epdRange.default;
+    equipmentWatts = floorArea * equipmentWPerSqft;
+    warnings.push(`Equipment not specified, using conservative ${equipmentWPerSqft} W/sqft for ${buildingType}`);
   }
   
+  // Clamp EPD to reasonable range
+  equipmentWPerSqft = Math.max(epdRange.min, Math.min(epdRange.max * 1.5, equipmentWPerSqft));
+  equipmentWatts = floorArea * equipmentWPerSqft;
+  
   // People load from audit occupancy data
-  const occupantCount = audit.occupancy_hours?.people_count || Math.ceil(floorArea / 200);
+  // Typical occupancy density: Office 150-250 sqft/person, Retail 50-100, Warehouse 1000+
+  const OCCUPANCY_DENSITY = {
+    commercial: 200,  // sqft per person
+    residential: 400,
+    industrial: 1000,
+    institutional: 100
+  };
+  
+  const defaultDensity = OCCUPANCY_DENSITY[buildingType] || 200;
+  let occupantCount = audit.occupancy_hours?.people_count;
+  
+  if (!occupantCount || occupantCount <= 0) {
+    occupantCount = Math.ceil(floorArea / defaultDensity);
+    warnings.push(`Occupant count not specified, estimating ${occupantCount} people (${defaultDensity} sqft/person)`);
+  }
+  
+  // Validate occupant count
+  const minOccupants = Math.ceil(floorArea / 2000);
+  const maxOccupants = Math.ceil(floorArea / 50);
+  if (occupantCount < minOccupants || occupantCount > maxOccupants) {
+    warnings.push(`Occupant count (${occupantCount}) outside typical range (${minOccupants}-${maxOccupants}), verify`);
+  }
+  
   const peopleWatts = occupantCount * 200; // 200 W per person (sensible + latent)
   
   return {
     lightingWatts,
+    lightingWPerSqft,
     equipmentWatts,
+    equipmentWPerSqft,
     peopleWatts,
     occupantCount,
-    totalWatts: lightingWatts + equipmentWatts + peopleWatts
+    totalWatts: lightingWatts + equipmentWatts + peopleWatts,
+    warnings
   };
 }
 
@@ -503,7 +644,7 @@ export async function runSimulation(audit, weatherDataSource) {
       
       // Solar gains through windows with proper geometry
       const windowAreaM2 = building.windowArea / 10.7639;
-      const SHGC = 0.6; // Could be made configurable based on window type
+      const SHGC = building.windowSHGC; // From audit window type
 
       // Calculate sun position (simplified solar geometry)
       const dayOfYearCalc = monthlyData.slice(0, monthIndex).reduce((sum, m, idx) => 
@@ -825,7 +966,11 @@ export async function runSimulation(audit, weatherDataSource) {
       },
       warnings: [
         'Simulation completed using simplified heat balance method',
-        'Results calibrated to actual annual consumption from audit'
+        ...(building.actualAnnualElecKwh || building.actualAnnualGasTherms 
+          ? ['Results calibrated to actual annual consumption from audit'] 
+          : ['No actual consumption data - results are estimated only']),
+        ...(building.warnings || []),
+        ...(internalGains.warnings || [])
       ]
     };
     

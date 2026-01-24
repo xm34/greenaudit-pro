@@ -880,7 +880,7 @@ export async function runSimulation(audit, weatherDataSource) {
 
       // Store each timestep (for detailed analysis)
       const timestepIndex = h * TIMESTEPS_PER_HOUR + ts;
-      const fractionalHour = hour.hour + (ts / TIMESTEPS_PER_HOUR);
+      const fractionalHour = (hour.hour % 24) + (ts / TIMESTEPS_PER_HOUR);
 
       hourlyAnalysis.push({
         hour: timestepIndex + 1,
@@ -1045,6 +1045,11 @@ export async function runSimulation(audit, weatherDataSource) {
           if (maxCoolingLoad === 0) return null;
           
           const peakHourData = hourlyAnalysis[maxCoolingIdx];
+
+          // Format peak time as HH:MM (24h)
+          const hh_c = Math.floor(peakHourData.hour_of_day);
+          const mm_c = Math.round((peakHourData.hour_of_day - hh_c) * 60);
+          const timeStrCooling = `${String(hh_c).padStart(2, '0')}:${String(mm_c).padStart(2, '0')}`;
           
           // Extract actual 24 hours centered on peak (±12 hours, clamped)
           const startIdx = Math.max(0, maxCoolingIdx - 12);
@@ -1053,7 +1058,7 @@ export async function runSimulation(audit, weatherDataSource) {
           
           return {
             date: `${peakHourData.month}/${peakHourData.day}`,
-            time_24h: `${peakHourData.hour_of_day}:00`,
+            time_24h: timeStrCooling,
             peak_load_btu_hr: Math.round(maxCoolingLoad),
             outdoor_temp_f: peakHourData.outdoor_temp_f,
             hourly_profile_btu_hr: peakDayHours.map(h => Math.round(h.cooling_load_btu)),
@@ -1076,6 +1081,11 @@ export async function runSimulation(audit, weatherDataSource) {
           if (maxHeatingLoad === 0) return null;
           
           const peakHourData = hourlyAnalysis[maxHeatingIdx];
+
+          // Format peak time as HH:MM (24h)
+          const hh_h = Math.floor(peakHourData.hour_of_day);
+          const mm_h = Math.round((peakHourData.hour_of_day - hh_h) * 60);
+          const timeStrHeating = `${String(hh_h).padStart(2, '0')}:${String(mm_h).padStart(2, '0')}`;
           
           // Extract actual 24 hours centered on peak (±12 hours, clamped)
           const startIdx = Math.max(0, maxHeatingIdx - 12);
@@ -1084,7 +1094,7 @@ export async function runSimulation(audit, weatherDataSource) {
           
           return {
             date: `${peakHourData.month}/${peakHourData.day}`,
-            time_24h: `${peakHourData.hour_of_day}:00`,
+            time_24h: timeStrHeating,
             peak_load_btu_hr: Math.round(maxHeatingLoad),
             outdoor_temp_f: peakHourData.outdoor_temp_f,
             hourly_profile_btu_hr: peakDayHours.map(h => Math.round(h.heating_load_btu)),

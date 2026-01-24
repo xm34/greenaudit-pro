@@ -1047,24 +1047,40 @@ export async function runSimulation(audit, weatherDataSource) {
           const peakHourData = hourlyAnalysis[maxCoolingIdx];
 
           // Format peak time as HH:MM (24h)
-          const hh_c = Math.floor(peakHourData.hour_of_day);
-          const mm_c = Math.round((peakHourData.hour_of_day - hh_c) * 60);
+          const raw_c = peakHourData.hour_of_day || 0;
+          const hh_c = Math.floor(raw_c) % 24;
+          const mm_c = Math.round((raw_c - Math.floor(raw_c)) * 60);
           const timeStrCooling = `${String(hh_c).padStart(2, '0')}:${String(mm_c).padStart(2, '0')}`;
-          
-          // Extract actual 24 hours centered on peak (±12 hours, clamped)
-          const startIdx = Math.max(0, maxCoolingIdx - 12);
-          const endIdx = Math.min(hourlyAnalysis.length, startIdx + 24);
-          const peakDayHours = hourlyAnalysis.slice(startIdx, endIdx);
-          
+
+          // Build full peak day (00:00-23:00) profile by averaging 15-min steps per hour
+          const peakMonth = peakHourData.month;
+          const peakDay = peakHourData.day;
+          const dayEntries = hourlyAnalysis.filter(h => h.month === peakMonth && h.day === peakDay);
+          const coolingBuckets = Array.from({ length: 24 }, () => ({ sum: 0, n: 0 }));
+          for (const e of dayEntries) {
+            const hr = Math.floor(e.hour_of_day) % 24;
+            coolingBuckets[hr].sum += e.cooling_load_btu;
+            coolingBuckets[hr].n += 1;
+          }
+          const hourlyProfileCooling = coolingBuckets.map(b => b.n > 0 ? Math.round(b.sum / b.n) : 0);
+
           return {
             date: `${peakHourData.month}/${peakHourData.day}`,
             time_24h: timeStrCooling,
             peak_load_btu_hr: Math.round(maxCoolingLoad),
             outdoor_temp_f: peakHourData.outdoor_temp_f,
-            hourly_profile_btu_hr: peakDayHours.map(h => Math.round(h.cooling_load_btu)),
-            hourly_outdoor_temp_f: peakDayHours.map(h => h.outdoor_temp_f),
-            hourly_zone_temp_f: peakDayHours.map(h => h.zone_temp_f),
-            hours_of_day: peakDayHours.map(h => h.hour_of_day)
+            hourly_profile_btu_hr: hourlyProfileCooling,
+            hourly_outdoor_temp_f: dayEntries.length ? Array.from({length:24}, (_,i) => {
+              const vals = dayEntries.filter(e => Math.floor(e.hour_of_day)%24===i).map(e=>e.outdoor_temp_f);
+              if (vals.length===0) return null;
+              return Math.round(vals.reduce((a,b)=>a+b,0)/vals.length);
+            }) : Array(24).fill(null),
+            hourly_zone_temp_f: dayEntries.length ? Array.from({length:24}, (_,i) => {
+              const vals = dayEntries.filter(e => Math.floor(e.hour_of_day)%24===i).map(e=>e.zone_temp_f);
+              if (vals.length===0) return null;
+              return Math.round(vals.reduce((a,b)=>a+b,0)/vals.length);
+            }) : Array(24).fill(null),
+            hours_of_day: Array.from({ length: 24 }, (_, i) => i)
           };
         })(),
         heating: (() => {
@@ -1083,24 +1099,40 @@ export async function runSimulation(audit, weatherDataSource) {
           const peakHourData = hourlyAnalysis[maxHeatingIdx];
 
           // Format peak time as HH:MM (24h)
-          const hh_h = Math.floor(peakHourData.hour_of_day);
-          const mm_h = Math.round((peakHourData.hour_of_day - hh_h) * 60);
+          const raw_h = peakHourData.hour_of_day || 0;
+          const hh_h = Math.floor(raw_h) % 24;
+          const mm_h = Math.round((raw_h - Math.floor(raw_h)) * 60);
           const timeStrHeating = `${String(hh_h).padStart(2, '0')}:${String(mm_h).padStart(2, '0')}`;
-          
-          // Extract actual 24 hours centered on peak (±12 hours, clamped)
-          const startIdx = Math.max(0, maxHeatingIdx - 12);
-          const endIdx = Math.min(hourlyAnalysis.length, startIdx + 24);
-          const peakDayHours = hourlyAnalysis.slice(startIdx, endIdx);
-          
+
+          // Build full peak day (00:00-23:00) profile by averaging 15-min steps per hour
+          const peakMonth = peakHourData.month;
+          const peakDay = peakHourData.day;
+          const dayEntries = hourlyAnalysis.filter(h => h.month === peakMonth && h.day === peakDay);
+          const heatingBuckets = Array.from({ length: 24 }, () => ({ sum: 0, n: 0 }));
+          for (const e of dayEntries) {
+            const hr = Math.floor(e.hour_of_day) % 24;
+            heatingBuckets[hr].sum += e.heating_load_btu;
+            heatingBuckets[hr].n += 1;
+          }
+          const hourlyProfileHeating = heatingBuckets.map(b => b.n > 0 ? Math.round(b.sum / b.n) : 0);
+
           return {
             date: `${peakHourData.month}/${peakHourData.day}`,
             time_24h: timeStrHeating,
             peak_load_btu_hr: Math.round(maxHeatingLoad),
             outdoor_temp_f: peakHourData.outdoor_temp_f,
-            hourly_profile_btu_hr: peakDayHours.map(h => Math.round(h.heating_load_btu)),
-            hourly_outdoor_temp_f: peakDayHours.map(h => h.outdoor_temp_f),
-            hourly_zone_temp_f: peakDayHours.map(h => h.zone_temp_f),
-            hours_of_day: peakDayHours.map(h => h.hour_of_day)
+            hourly_profile_btu_hr: hourlyProfileHeating,
+            hourly_outdoor_temp_f: dayEntries.length ? Array.from({length:24}, (_,i) => {
+              const vals = dayEntries.filter(e => Math.floor(e.hour_of_day)%24===i).map(e=>e.outdoor_temp_f);
+              if (vals.length===0) return null;
+              return Math.round(vals.reduce((a,b)=>a+b,0)/vals.length);
+            }) : Array(24).fill(null),
+            hourly_zone_temp_f: dayEntries.length ? Array.from({length:24}, (_,i) => {
+              const vals = dayEntries.filter(e => Math.floor(e.hour_of_day)%24===i).map(e=>e.zone_temp_f);
+              if (vals.length===0) return null;
+              return Math.round(vals.reduce((a,b)=>a+b,0)/vals.length);
+            }) : Array(24).fill(null),
+            hours_of_day: Array.from({ length: 24 }, (_, i) => i)
           };
         })()
       },

@@ -435,7 +435,7 @@ export default function EnergyPlusExportTab({ audit }) {
                           </TableHeader>
                           <TableBody>
                             {simulationResults.peak_day_reports.cooling.hourly_profile_btu_hr.map((v, idx) => {
-                              const hourOfDay = simulationResults.peak_day_reports.cooling.hours_of_day?.[idx] ?? idx;
+                              const hourOfDay = idx; // display 0-23 without fractional increments
                               return (
                                 <TableRow key={`cool-${idx}`}>
                                   <TableCell>{String(hourOfDay).padStart(2, '0')}:00</TableCell>
@@ -468,7 +468,7 @@ export default function EnergyPlusExportTab({ audit }) {
                           </TableHeader>
                           <TableBody>
                             {simulationResults.peak_day_reports.heating.hourly_profile_btu_hr.map((v, idx) => {
-                              const hourOfDay = simulationResults.peak_day_reports.heating.hours_of_day?.[idx] ?? idx;
+                              const hourOfDay = idx; // display 0-23 without fractional increments
                               return (
                                 <TableRow key={`heat-${idx}`}>
                                   <TableCell>{String(hourOfDay).padStart(2, '0')}:00</TableCell>

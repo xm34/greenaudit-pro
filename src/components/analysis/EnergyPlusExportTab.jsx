@@ -402,7 +402,7 @@ export default function EnergyPlusExportTab({ audit }) {
                   <TableBody>
                     {simulationResults.monthly_data.map((month, index) => (
                       <TableRow key={index}>
-                        <TableCell>{new Date(2024, month.month - 1).toLocaleString('default', { month: 'long' })}</TableCell>
+                        <TableCell>{new Date(2026, month.month - 1).toLocaleString('default', { month: 'long' })}</TableCell>
                         <TableCell className="text-right">{month.electricity_kwh?.toLocaleString() || '-'}</TableCell>
                         <TableCell className="text-right">{month.natural_gas_therms?.toLocaleString() || '-'}</TableCell>
                       </TableRow>

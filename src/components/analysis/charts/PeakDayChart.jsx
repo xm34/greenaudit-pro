@@ -56,7 +56,7 @@ export default function PeakDayChart({ title, loads = [], outdoorTemps = [], zon
               ]} />
               <Legend />
               {show.load && <Line yAxisId="left" type="monotone" dataKey="Load" stroke="#ef4444" dot={false} isAnimationActive={false} connectNulls />}
-              {show.cfm && <Line yAxisId="left" type="monotone" dataKey="CFM" stroke="#8b5cf6" dot={false} />}
+              {show.cfm && <Line yAxisId="left" type="monotone" dataKey="CFM" stroke="#8b5cf6" dot={false} isAnimationActive={false} connectNulls />}
               {show.outdoor && <Line yAxisId="right" type="monotone" dataKey="Outdoor" stroke="#10b981" dot={false} isAnimationActive={false} connectNulls />}
               {show.zone && <Line yAxisId="right" type="monotone" dataKey="Zone" stroke="#3b82f6" dot={false} strokeDasharray="4 3" isAnimationActive={false} connectNulls />}
               <Brush dataKey="name" height={20} travellerWidth={8} />

@@ -23,7 +23,12 @@ export class AdvancedECMEngine {
      */
     async generateAIRecommendations(auditData) {
         try {
-            const prompt = `You are an expert energy engineer analyzing a building audit. Based on the provided data, identify the most impactful energy conservation measures (ECMs) and provide detailed analysis.
+            const sim = simulationResults || {};
+            const endUse = sim.end_use_breakdown || {};
+            const peak = sim.peak_loads || {};
+            const ecElec = sim.energy_consumption?.electricity_kwh;
+            const ecGas = sim.energy_consumption?.natural_gas_therms;
+            const prompt = `You are an expert energy engineer analyzing a building audit and a recent simulation. Based on the provided data, identify the most impactful energy conservation measures (ECMs) and provide detailed analysis.
 
 Building Data:
 - Type: ${auditData.building_type}
@@ -31,30 +36,23 @@ Building Data:
 - Year Built: ${auditData.year_built}
 - Location: ${auditData.location?.city}, ${auditData.location?.state}
 - Climate Zone: ${auditData.location?.climate_zone}
-- Annual Electricity: ${auditData.energy_data?.annual_electricity_kwh} kWh
-- Annual Gas: ${auditData.energy_data?.annual_gas_therms} therms
+- Annual Electricity: ${auditData.energy_data?.annual_electricity_kwh ?? ecElec} kWh
+- Annual Gas: ${auditData.energy_data?.annual_gas_therms ?? ecGas} therms
 - Electricity Rate: $${auditData.energy_data?.electricity_cost_per_kwh}/kWh
 - Gas Rate: $${auditData.energy_data?.gas_cost_per_therm}/therm
+
+Simulation Highlights:
+- Cooling kWh: ${endUse.hvac_cooling_kwh ?? 'n/a'}; Heating gas (therms): ${endUse.heating_gas_therms ?? 'n/a'}; Lighting kWh: ${endUse.lighting_kwh ?? 'n/a'}; Equipment kWh: ${endUse.equipment_kwh ?? 'n/a'}
+- Peak cooling load (BTU/hr): ${peak.cooling_load_btu_hr ?? 'n/a'}; Peak heating load (BTU/hr): ${peak.heating_load_btu_hr ?? 'n/a'}
 
 HVAC Systems: ${JSON.stringify(auditData.hvac_systems || [])}
 Lighting Systems: ${JSON.stringify(auditData.lighting_systems || [])}
 Building Envelope: ${JSON.stringify(auditData.building_envelope || {})}
 
-Analyze this data and recommend 5-8 specific ECMs prioritized by:
-1. Energy savings potential
-2. Cost-effectiveness (payback < 7 years)
-3. Implementation feasibility
-4. Building type and climate appropriateness
-
-For each recommendation, provide:
-- Specific ECM name and description
-- Estimated energy savings (kWh/year and therms/year)
-- Implementation cost estimate
-- Simple payback period
-- Priority level (High/Medium/Low)
-- Technical notes and considerations
-
-Focus on measurable, implementable solutions specific to this building's characteristics.`;
+Recommend 5–8 specific ECMs prioritized by:
+1) Energy savings potential; 2) Payback < 7 years; 3) Implementation feasibility; 4) Fit for building type & climate.
+For each, return: name, category (hvac|lighting|envelope|controls|water_heating|other), description, energy_savings_kwh, energy_savings_therms, cost_estimate, annual_savings, payback_years, priority, technical_notes, implementation_complexity.
+Be concrete and data-driven, referencing the simulation where useful.`;
 
             const aiResponse = await InvokeLLM({
                 prompt: prompt,
@@ -206,6 +204,31 @@ Focus on measurable, implementable solutions specific to this building's charact
             implementation_cost: Math.round(implementationCost),
             simple_payback_years: implementationCost > 0 ? (implementationCost / annualSavings).toFixed(1) : 0,
             area_treated_sqft: floorArea
+        };
+    }
+
+    mapToAuditRec(aiRec, auditData) {
+        const catMap = { hvac: 'HVAC', lighting: 'Lighting', envelope: 'Other', controls: 'Other', water_heating: 'Other', other: 'Other' };
+        const elecRate = parseFloat(auditData.energy_data?.electricity_cost_per_kwh) || 0.12;
+        const gasRate = parseFloat(auditData.energy_data?.gas_cost_per_therm) || 1.25;
+        const annualSavings = aiRec.annual_savings || (aiRec.energy_savings_kwh || 0) * elecRate + (aiRec.energy_savings_therms || 0) * gasRate;
+        const cost = aiRec.cost_estimate || 0;
+        const payback = aiRec.payback_years || (annualSavings > 0 ? cost / annualSavings : 0);
+        const assumptions = auditData.financial_assumptions || {};
+        const r = (assumptions.discount_rate_percent || 5) / 100;
+        const n = assumptions.analysis_period_years || 10;
+        const npv = annualSavings * ((1 - Math.pow(1 + r, -n)) / r) - cost;
+        const irr = Math.min(100, Math.max(0, (annualSavings / Math.max(1, cost)) * 100));
+        return {
+            title: aiRec.name,
+            category: catMap[aiRec.category] || 'Other',
+            description: aiRec.description,
+            estimated_savings: Math.round(annualSavings),
+            implementation_cost: Math.round(cost),
+            simple_payback_years: typeof payback === 'number' ? payback : parseFloat(payback),
+            npv: Math.round(npv),
+            irr_percent: irr,
+            priority: (aiRec.priority || 'Medium').replace(/\b\w/g, c => c.toUpperCase())
         };
     }
 

@@ -200,7 +200,7 @@ async function runBinAnalysis(base44, audit) {
   const cooling_kWh = annualCoolingBTU / (coolingEER * 3412);
 
   // Heating: if gas-heated, AFUE 0.9 default; (if heat pump, CoP would be used; here, assume gas by default)
-  const AFUE = 0.9;
+  const AFUE = Number.isFinite(overrides.heating_afue) ? overrides.heating_afue : 0.9;
   const heating_therms = annualHeatingBTU / (100000 * AFUE);
 
   // Emissions (EPA eGRID / EPA factors)
@@ -431,6 +431,19 @@ async function generateECMRecommendations(base44, audit) {
   const gasRate = audit.energy_data?.gas_cost_per_therm || 1.25;
   const floorArea = audit.floor_area || 1000;
 
+  // Determine baseline heating AFUE from audit if gas furnace exists
+  const hvacSystems = audit.hvac_systems || [];
+  let baselineAFUE = 0.9;
+  for (const sys of hvacSystems) {
+    if ((sys.system_type === 'furnace' || sys.system_type === 'boiler') && sys.fuel_type === 'natural_gas') {
+      const effNum = parseFloat(sys.efficiency_rating?.match(/[\d.]+/)?.[0]);
+      if (Number.isFinite(effNum) && effNum > 0 && effNum <= 100) {
+        baselineAFUE = Math.max(0.5, Math.min(0.98, effNum / 100));
+        break;
+      }
+    }
+  }
+
   // Helper: fetch climate bins once per call
   async function getBins() {
     const climateRes = await base44.functions.invoke('getClimateData', {
@@ -460,7 +473,8 @@ async function generateECMRecommendations(base44, audit) {
 
     const baseRWall = clampMin(toNum(audit.building_envelope?.wall_construction?.insulation_r_value, 13), 1);
     const R_wall = overrides.wall_r_value ? clampMin(toNum(overrides.wall_r_value, baseRWall), 1) : baseRWall;
-    const R_roof = clampMin(toNum(audit.building_envelope?.roof_construction?.insulation_r_value, 30), 1);
+    const baseRRoof = clampMin(toNum(audit.building_envelope?.roof_construction?.insulation_r_value, 30), 1);
+    const R_roof = overrides.roof_r_value ? clampMin(toNum(overrides.roof_r_value, baseRRoof), 1) : baseRRoof;
     const U_wall = 1 / R_wall; const U_roof = 1 / R_roof;
     const providedWindowArea = (audit.windows_doors?.windows || []).reduce((sum, w) => sum + toNum(w?.total_area_sqft, 0), 0);
     const windowAreaFt2 = providedWindowArea > 0 ? providedWindowArea : 0.15 * wallAreaFt2;
@@ -534,14 +548,14 @@ async function generateECMRecommendations(base44, audit) {
     };
   }
 
-  const base = await computeWithOverrides({});
+  const base = await computeWithOverrides({ heating_afue: baselineAFUE });
   if (!base) return [];
 
   const recommendations = [];
 
   // 1) Envelope: Wall insulation to R-20
   const wallR = audit.building_envelope?.wall_construction?.insulation_r_value;
-  if (wallR && wallR < 20) {
+  if (!wallR || wallR < 20) {
     const after = await computeWithOverrides({ wall_r_value: 20 });
     if (after) {
       const annualSavings = Math.max(0, base.totals.annual_cost - after.totals.annual_cost);
@@ -551,7 +565,7 @@ async function generateECMRecommendations(base44, audit) {
       recommendations.push({
         category: 'Envelope',
         title: 'Wall Insulation Upgrade',
-        description: `Upgrade wall insulation from R-${wallR} to R-20`,
+        description: `Upgrade wall insulation from ${wallR ? `R-${wallR}` : 'unknown'} to R-20`,
         specificModel: `Insulation to achieve R-20`,
         estimated_savings: Math.round(annualSavings),
         co2_reduction_tons: round3(co2Saved),
@@ -561,6 +575,32 @@ async function generateECMRecommendations(base44, audit) {
         irr_percent: calculateIRR(annualSavings, cost, 30),
         lifespan_years: 30,
         priority: annualSavings > 500 ? 'High' : 'Medium'
+      });
+    }
+  }
+
+  // Roof Insulation (to R-30)
+  const roofR = audit.building_envelope?.roof_construction?.insulation_r_value;
+  if (!roofR || roofR < 30) {
+    const after = await computeWithOverrides({ roof_r_value: 30, heating_afue: baselineAFUE });
+    if (after) {
+      const annualSavings = Math.max(0, base.totals.annual_cost - after.totals.annual_cost);
+      const co2Saved = Math.max(0, base.totals.co2_tons - after.totals.co2_tons);
+      const roofArea = floorArea;
+      const cost = Math.round(roofArea * 2.0);
+      recommendations.push({
+        category: 'Envelope',
+        title: 'Roof Insulation Upgrade',
+        description: `Increase roof insulation to R-30`,
+        specificModel: `Blown-in insulation to achieve R-30`,
+        estimated_savings: Math.round(annualSavings),
+        co2_reduction_tons: round3(co2Saved),
+        implementation_cost: cost,
+        simple_payback_years: annualSavings > 0 ? Math.round((cost / annualSavings) * 10) / 10 : null,
+        npv: calculateNPV(annualSavings, cost, 25, 0.05),
+        irr_percent: calculateIRR(annualSavings, cost, 25),
+        lifespan_years: 25,
+        priority: annualSavings > 300 ? 'High' : 'Medium'
       });
     }
   }
@@ -599,7 +639,7 @@ async function generateECMRecommendations(base44, audit) {
   }
 
   // 3) HVAC cooling efficiency upgrade to EER 16 (per system; evaluated vs baseline)
-  const hvacSystems = audit.hvac_systems || [];
+  // Using hvacSystems defined above
   for (const system of hvacSystems) {
     const currentEff = parseFloat(system.efficiency_rating?.match(/[\d.]+/)?.[0]);
     if (currentEff && currentEff < 16) {
@@ -624,6 +664,34 @@ async function generateECMRecommendations(base44, audit) {
             priority: 'High'
           });
         }
+      }
+    }
+  }
+
+  // 3b) Heating system upgrade to 95% AFUE (if baseline AFUE is low)
+  if (baselineAFUE < 0.92) {
+    const after = await computeWithOverrides({ heating_afue: 0.95 });
+    if (after) {
+      const annualSavings = Math.max(0, base.totals.annual_cost - after.totals.annual_cost);
+      const co2Saved = Math.max(0, base.totals.co2_tons - after.totals.co2_tons);
+      const furnace = (hvacSystems || []).find(s => (s.system_type === 'furnace' || s.system_type === 'boiler') && s.capacity_btu);
+      const capacity = toNum(furnace?.capacity_btu, floorArea * 30);
+      const cost = Math.round((capacity || floorArea * 30) * 0.04);
+      if (annualSavings > 25) {
+        recommendations.push({
+          category: 'HVAC',
+          title: 'High-Efficiency Furnace Upgrade',
+          description: `Upgrade heating from ~${Math.round(baselineAFUE*100)}% AFUE to 95% AFUE`,
+          specificModel: `Condensing furnace (95% AFUE)`,
+          estimated_savings: Math.round(annualSavings),
+          co2_reduction_tons: round3(co2Saved),
+          implementation_cost: cost,
+          simple_payback_years: annualSavings > 0 ? Math.round((cost / annualSavings) * 10) / 10 : null,
+          npv: calculateNPV(annualSavings, cost, 20, 0.05),
+          irr_percent: calculateIRR(annualSavings, cost, 20),
+          lifespan_years: 20,
+          priority: annualSavings > 300 ? 'High' : 'Medium'
+        });
       }
     }
   }

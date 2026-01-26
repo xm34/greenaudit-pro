@@ -199,8 +199,19 @@ async function runBinAnalysis(base44, audit) {
   const coolingEER = 11.0;
   const cooling_kWh = annualCoolingBTU / (coolingEER * 3412);
 
-  // Heating: if gas-heated, AFUE 0.9 default; (if heat pump, CoP would be used; here, assume gas by default)
-  const AFUE = Number.isFinite(overrides.heating_afue) ? overrides.heating_afue : 0.9;
+  // Heating: derive baseline AFUE from audit (gas furnace) if available, otherwise default 0.9
+  let baselineAFUE = 0.9;
+  const hvacSystemsRB = audit.hvac_systems || [];
+  for (const sys of hvacSystemsRB) {
+    if ((sys.system_type === 'furnace' || sys.system_type === 'boiler') && sys.fuel_type === 'natural_gas') {
+      const effNum = parseFloat(sys.efficiency_rating?.match(/[\d.]+/)?.[0]);
+      if (Number.isFinite(effNum) && effNum > 0 && effNum <= 100) {
+        baselineAFUE = Math.max(0.5, Math.min(0.98, effNum / 100));
+        break;
+      }
+    }
+  }
+  const AFUE = baselineAFUE;
   const heating_therms = annualHeatingBTU / (100000 * AFUE);
 
   // Emissions (EPA eGRID / EPA factors)

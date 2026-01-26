@@ -476,6 +476,7 @@ export default function EnergyPlusExportTab({ audit }) {
                                 <TableRow key={`heat-${idx}`}>
                                   <TableCell>{String(hourOfDay).padStart(2, '0')}:00</TableCell>
                                   <TableCell className="text-right">{v.toLocaleString()}</TableCell>
+                                  <TableCell className="text-right">{simulationResults.peak_day_reports.heating.hourly_supply_cfm?.[idx]?.toLocaleString() || '-'}</TableCell>
                                 </TableRow>
                               );
                             })}

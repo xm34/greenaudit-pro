@@ -8,10 +8,10 @@ export default function PeakDayChart({ title, loads = [], outdoorTemps = [], zon
   const [show, setShow] = React.useState({ load: true, outdoor: true, zone: false, cfm: false });
 
   const data = React.useMemo(() => {
-    const n = Math.max(loads.length, outdoorTemps.length, zoneTemps.length, supplyCfm.length);
+    const n = (hours && hours.length) ? hours.length : Math.max(loads.length, outdoorTemps.length, zoneTemps.length, supplyCfm.length);
     return Array.from({ length: n }).map((_, i) => ({
       name: hours?.[i] ?? i,
-      Load: loads[i] ?? 0,
+      Load: (Number.isFinite(Number(loads[i])) ? Number(loads[i]) : null),
       Outdoor: outdoorTemps[i] ?? null,
       Zone: zoneTemps[i] ?? null,
       CFM: supplyCfm[i] ?? null,

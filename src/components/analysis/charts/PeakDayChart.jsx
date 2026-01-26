@@ -48,7 +48,7 @@ export default function PeakDayChart({ title, loads = [], outdoorTemps = [], zon
             <LineChart data={data} margin={{ top: 10, right: 20, left: 0, bottom: 0 }}>
               <CartesianGrid strokeDasharray="3 3" />
               <XAxis dataKey="name" tickFormatter={(v) => String(Math.floor(v)).padStart(2, '0') + ":00"} />
-              <YAxis yAxisId="left" orientation="left" tickFormatter={(v) => v.toLocaleString()} />
+              <YAxis yAxisId="left" orientation="left" tickFormatter={(v) => (v ?? 0).toLocaleString()} allowDataOverflow domain={[dataMin => Math.min(0, dataMin), 'auto']} />
               <YAxis yAxisId="right" orientation="right" />
               <Tooltip formatter={(value, name) => [
                 name.includes("Temp") ? value + " °F" : name === "CFM" ? value?.toLocaleString?.() : value?.toLocaleString?.(),

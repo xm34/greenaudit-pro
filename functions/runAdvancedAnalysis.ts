@@ -431,16 +431,17 @@ async function generateECMRecommendations(base44, audit) {
   const gasRate = audit.energy_data?.gas_cost_per_therm || 1.25;
   const floorArea = audit.floor_area || 1000;
 
-  // Fetch climate bins once and reuse
-  const base44 = { functions: { invoke: async (...args) => { /* dummy placeholder */ return null; } } };
-  // Reuse existing climate fetch from this file in a small helper
+  // Helper: fetch climate bins once per call
   async function getBins() {
-    const res = await (await import('npm:@base44/sdk@0.8.6')).then(() => null);
-    // We cannot import SDK here; instead, call the same internal helper by leveraging runBinAnalysis path
-    // Quick fetch using getClimateData via service role from within the same request context is not accessible here.
-    // So we simulate by calling getClimateData through a dynamic request from within runAdvancedAnalysis earlier.
-    // To avoid complexity, we'll refetch bins here similarly to runBinAnalysis using global fetch through the same function call path.
-    return null;
+    const climateRes = await base44.functions.invoke('getClimateData', {
+      city: audit.location?.city,
+      state: audit.location?.state,
+    });
+    const climateData = climateRes?.data;
+    if (!climateData?.success || !Array.isArray(climateData.data?.bin_data_f)) {
+      throw new Error('Could not retrieve temperature bin data.');
+    }
+    return climateData.data.bin_data_f;
   }
 
   // Instead of duplicating climate call, we piggyback on runBinAnalysis to obtain bins and core assumptions

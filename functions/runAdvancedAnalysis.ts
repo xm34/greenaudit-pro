@@ -426,7 +426,7 @@ function epComputeAnnual(audit, overrides = {}) {
 }
 
 // Generate ECM Recommendations via EP-style baseline vs scenario simulation
-async function generateECMRecommendations(audit) {
+async function generateECMRecommendations(base44, audit) {
   const electricityRate = audit.energy_data?.electricity_cost_per_kwh || 0.12;
   const gasRate = audit.energy_data?.gas_cost_per_therm || 1.25;
   const floorArea = audit.floor_area || 1000;

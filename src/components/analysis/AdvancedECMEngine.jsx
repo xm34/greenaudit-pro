@@ -21,7 +21,7 @@ export class AdvancedECMEngine {
     /**
      * Generate AI-powered ECM recommendations based on audit data
      */
-    async generateAIRecommendations(auditData) {
+    async generateAIRecommendations(auditData, simulationResults = null) {
         try {
             const sim = simulationResults || {};
             const endUse = sim.end_use_breakdown || {};

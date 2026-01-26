@@ -789,36 +789,27 @@ export async function runSimulation(audit, weatherDataSource) {
       const activeHeatingSetpoint = isOccupied ? heatingSetpoint : (heatingSetpoint - 5);
       const activeCoolingSetpoint = isOccupied ? coolingSetpoint : (coolingSetpoint + 5);
       
-      // Capacity-limited HVAC load calculation
-      // Compute required load to reach setpoint, then clamp by system capacity
+      // Ideal Loads model (unlimited capacity): deliver exactly the load to meet setpoint each timestep
       if (projectedZoneTemp < activeHeatingSetpoint) {
-        // Required heating load to reach setpoint: Q = (T_set - T_proj) * C / dt
         const requiredHeatingLoad = (activeHeatingSetpoint - projectedZoneTemp) * thermalCapacitance / dt_hr;
-        // Clamp to system capacity
-        heatingLoad = Math.min(Math.max(requiredHeatingLoad, 0), heatingCapacityBtuHr);
-        // Update zone temp based on actual delivered load (not instant snap to setpoint)
-        // T_new = T_proj + (Q_delivered * dt) / C
-        zoneTemp = projectedZoneTemp + (heatingLoad * dt_hr) / thermalCapacitance;
-        
+        heatingLoad = Math.max(0, requiredHeatingLoad);
+        zoneTemp = activeHeatingSetpoint;
+
         annualHeatingLoad += heatingLoad;
         monthlyData[monthIndex].heatingLoad += heatingLoad;
-        
+
         if (heatingLoad > peakHeatingLoad) {
           peakHeatingLoad = heatingLoad;
           peakHeatingHour = { ...hour, temp: outdoorTemp, load: heatingLoad, zoneTemp };
         }
       } else if (projectedZoneTemp > activeCoolingSetpoint) {
-        // Required cooling load to reach setpoint: Q = (T_proj - T_set) * C / dt
         const requiredCoolingLoad = (projectedZoneTemp - activeCoolingSetpoint) * thermalCapacitance / dt_hr;
-        // Clamp to system capacity
-        coolingLoad = Math.min(Math.max(requiredCoolingLoad, 0), coolingCapacityBtuHr);
-        // Update zone temp based on actual delivered load (cooling removes heat)
-        // T_new = T_proj - (Q_delivered * dt) / C
-        zoneTemp = projectedZoneTemp - (coolingLoad * dt_hr) / thermalCapacitance;
-        
+        coolingLoad = Math.max(0, requiredCoolingLoad);
+        zoneTemp = activeCoolingSetpoint;
+
         annualCoolingLoad += coolingLoad;
         monthlyData[monthIndex].coolingLoad += coolingLoad;
-        
+
         if (coolingLoad > peakCoolingLoad) {
           peakCoolingLoad = coolingLoad;
           peakCoolingHour = { ...hour, temp: outdoorTemp, load: coolingLoad, zoneTemp };
@@ -1098,7 +1089,7 @@ export async function runSimulation(audit, weatherDataSource) {
         hours: hourlyAnalysis
       },
       warnings: [
-        `Simulation completed using simplified heat balance method (${60/TIMESTEPS_PER_HOUR}-minute timestep)`,
+        `Simulation completed using Ideal Loads model (${60/TIMESTEPS_PER_HOUR}-minute timestep)`,
         ...(building.actualAnnualElecKwh || building.actualAnnualGasTherms 
           ? ['Results calibrated to actual annual consumption from audit'] 
           : ['No actual consumption data - results are estimated only']),

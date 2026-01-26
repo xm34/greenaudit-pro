@@ -39,8 +39,8 @@ Deno.serve(async (req) => {
 
     const results = { bin_analysis: binAnalysis, interval_analysis: intervalAnalysis };
 
-    // Generate ECM recommendations with corrected CO2 calculations
-    const recommendations = await generateECMRecommendations(auditData);
+    // Generate ECM recommendations using EnergyPlus-style equations
+    const recommendations = await generateECMRecommendations(base44, auditData);
 
     await base44.entities.EnergyAudit.update(audit_id, {
       advanced_analysis_results: results,

@@ -12,7 +12,8 @@ import {
   Plus,
   Bell,
   User,
-  Layers
+  Layers,
+  Bot
 } from "lucide-react";
 import {
   Sidebar,
@@ -38,6 +39,7 @@ const navigationItems = [
   { title: "Envelope Analysis", url: createPageUrl("BuildingEnvelopeAnalysis"), icon: Layers, description: "Thermal boundary" },
   { title: "M&V Tracking", url: createPageUrl("MeasurementVerification"), icon: BarChart3, description: "Measure performance" },
   { title: "Reports", url: createPageUrl("Reports"), icon: FileText, description: "Analysis & insights" },
+  { title: "Energy Assistant", url: createPageUrl("EnergyAssistant"), icon: Bot, description: "Ask and navigate" },
 ];
 
 export default function Layout({ children, currentPageName }) {

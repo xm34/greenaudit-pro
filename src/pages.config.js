@@ -13,6 +13,7 @@ import NewMVPlan from './pages/NewMVPlan';
 import ProjectAnalysis from './pages/ProjectAnalysis';
 import Projects from './pages/Projects';
 import Reports from './pages/Reports';
+import EnergyAssistant from './pages/EnergyAssistant';
 import __Layout from './Layout.jsx';
 
 
@@ -32,6 +33,7 @@ export const PAGES = {
     "ProjectAnalysis": ProjectAnalysis,
     "Projects": Projects,
     "Reports": Reports,
+    "EnergyAssistant": EnergyAssistant,
 }
 
 export const pagesConfig = {

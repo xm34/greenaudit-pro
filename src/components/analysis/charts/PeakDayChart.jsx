@@ -51,8 +51,8 @@ export default function PeakDayChart({ title, loads = [], outdoorTemps = [], zon
               <YAxis yAxisId="left" orientation="left" tickFormatter={(v) => (v ?? 0).toLocaleString()} allowDataOverflow domain={[dataMin => Math.min(0, dataMin), 'auto']} />
               <YAxis yAxisId="right" orientation="right" />
               <Tooltip formatter={(value, name) => [
-                name.includes("Temp") ? value + " °F" : name === "CFM" ? value?.toLocaleString?.() : value?.toLocaleString?.(),
-                name
+               name.includes("Temp") ? (value == null ? '-' : `${value} °F`) : name === "CFM" ? (value == null ? '-' : value.toLocaleString?.()) : (value == null ? '-' : value.toLocaleString?.()),
+               name
               ]} />
               <Legend />
               {show.load && <Line yAxisId="left" type="monotone" dataKey="Load" stroke="#ef4444" dot={false} isAnimationActive={false} connectNulls />}

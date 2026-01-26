@@ -484,24 +484,8 @@ async function generateECMRecommendations(base44, audit) {
     let T_hbp = clamp(T_heat_set - Q_internal_BTUh / UA_total, 35, 75);
     let T_cbp = clamp(T_cool_set - (Q_internal_BTUh + Q_solar_avg_BTUh) / UA_total, 35, 80);
 
-    // Fetch climate bins
-    const climateRes = await (await (globalThis.base44Client || Promise.resolve(null)))?.functions?.invoke?.('getClimateData', {
-      city: audit.location?.city,
-      state: audit.location?.state,
-    });
-    // Fallback to same path as runBinAnalysis
-    let binData = null;
-    try {
-      const res = await fetch('/functions/getClimateData', { method: 'POST', body: JSON.stringify({ city: audit.location?.city, state: audit.location?.state }) });
-      const json = await res.json();
-      if (json?.success && Array.isArray(json.data?.bin_data_f)) binData = json.data.bin_data_f;
-    } catch (_) {}
-    if (!binData) {
-      // Last resort: call the existing helper once through runBinAnalysis-like method
-      const res = await fetch('/functions/getClimateData', { method: 'POST', body: JSON.stringify({ city: audit.location?.city, state: audit.location?.state }) });
-      const json = await res.json();
-      binData = Array.isArray(json?.data?.bin_data_f) ? json.data.bin_data_f : [];
-    }
+    // Fetch climate bins using the same integration as runBinAnalysis
+    const binData = await getBins();
     if (!Array.isArray(binData) || binData.length === 0) return null;
 
     let annualHeatingBTU = 0; let annualCoolingBTU = 0;

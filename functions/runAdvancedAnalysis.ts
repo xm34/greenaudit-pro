@@ -166,7 +166,7 @@ async function runBinAnalysis(base44, audit) {
   T_cbp = clamp(T_cbp, 35, 80);
 
   // Get temperature bin data (°F bins with hours per bin)
-  const climateRes = await base44.functions.invoke('getClimateData', {
+  const climateRes = await base44.asServiceRole.functions.invoke('getClimateData', {
     city: audit.location?.city,
     state: audit.location?.state,
   });
@@ -446,7 +446,7 @@ async function generateECMRecommendations(base44, audit) {
 
   // Helper: fetch climate bins once per call
   async function getBins() {
-    const climateRes = await base44.functions.invoke('getClimateData', {
+    const climateRes = await base44.asServiceRole.functions.invoke('getClimateData', {
       city: audit.location?.city,
       state: audit.location?.state,
     });

@@ -431,6 +431,7 @@ export default function EnergyPlusExportTab({ audit }) {
                             <TableRow>
                               <TableHead>Hour</TableHead>
                               <TableHead className="text-right">Cooling Load (BTU/hr)</TableHead>
+                              <TableHead className="text-right">Supply Airflow (CFM)</TableHead>
                             </TableRow>
                           </TableHeader>
                           <TableBody>
@@ -440,6 +441,7 @@ export default function EnergyPlusExportTab({ audit }) {
                                 <TableRow key={`cool-${idx}`}>
                                   <TableCell>{String(hourOfDay).padStart(2, '0')}:00</TableCell>
                                   <TableCell className="text-right">{v.toLocaleString()}</TableCell>
+                                  <TableCell className="text-right">{simulationResults.peak_day_reports.cooling.hourly_supply_cfm?.[idx]?.toLocaleString() || '-'}</TableCell>
                                 </TableRow>
                               );
                             })}
@@ -464,6 +466,7 @@ export default function EnergyPlusExportTab({ audit }) {
                             <TableRow>
                               <TableHead>Hour</TableHead>
                               <TableHead className="text-right">Heating Load (BTU/hr)</TableHead>
+                              <TableHead className="text-right">Supply Airflow (CFM)</TableHead>
                             </TableRow>
                           </TableHeader>
                           <TableBody>

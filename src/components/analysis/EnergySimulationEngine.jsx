@@ -660,6 +660,10 @@ export async function runSimulation(audit, weatherDataSource) {
     const TIMESTEPS_PER_HOUR = 4; // 15-minute intervals (use 6 for 10-min)
     const dt_hr = 1 / TIMESTEPS_PER_HOUR; // Timestep in hours (0.25 for 15-min)
 
+    // Supply air temperatures (configurable via audit.hvac_supply_temps)
+    const supplyAirTempCoolingF = ensureRange((audit?.hvac_supply_temps?.cooling_f ?? 55), 40, 65, 55, 'Cooling supply temp', building.warnings);
+    const supplyAirTempHeatingF = ensureRange((audit?.hvac_supply_temps?.heating_f ?? 100), 85, 140, 100, 'Heating supply temp', building.warnings);
+
     // Sub-hourly simulation loop
     for (let h = 0; h < hourlyData.length; h++) {
       const hour = hourlyData[h];
@@ -865,6 +869,19 @@ export async function runSimulation(audit, weatherDataSource) {
       const equipmentElec = ((internalGains.equipmentWatts / 1000) * (isOccupied ? 1.0 : 0.1)) * dt_hr;
       annualEquipmentElec += equipmentElec;
       monthlyData[monthIndex].electricity += equipmentElec;
+
+      // Compute supply airflow (CFM) to meet sensible load this timestep
+      let supplyCfmCooling = 0;
+      let supplyCfmHeating = 0;
+      if (coolingLoad > 0) {
+        const deltaTsaCool = Math.max(1, activeCoolingSetpoint - supplyAirTempCoolingF);
+        supplyCfmCooling = coolingLoad / (1.08 * deltaTsaCool);
+      }
+      if (heatingLoad > 0) {
+        const deltaTsaHeat = Math.max(1, supplyAirTempHeatingF - activeHeatingSetpoint);
+        supplyCfmHeating = heatingLoad / (1.08 * deltaTsaHeat);
+      }
+      const supplyCfmTotal = supplyCfmCooling + supplyCfmHeating;
       
       // Store sub-hourly data
       const totalTimestepElec = coolingElec + lightingElec + equipmentElec;
@@ -894,6 +911,9 @@ export async function runSimulation(audit, weatherDataSource) {
         infiltration_loss_btu: Math.round(infiltrationLoss * dt_hr),
         solar_gain_btu: Math.round(solarGain * dt_hr),
         internal_gain_btu: Math.round(internalGainBtu * dt_hr),
+        supply_cfm_cooling: Math.round(supplyCfmCooling),
+        supply_cfm_heating: Math.round(supplyCfmHeating),
+        supply_cfm_total: Math.round(supplyCfmTotal),
         timestep_minutes: 60 / TIMESTEPS_PER_HOUR
       });
       } // End sub-hourly loop
@@ -1050,6 +1070,7 @@ export async function runSimulation(audit, weatherDataSource) {
             hourly_profile_btu_hr: peakDayHours.map(h => Math.round(h.cooling_load_btu)),
             hourly_outdoor_temp_f: peakDayHours.map(h => h.outdoor_temp_f),
             hourly_zone_temp_f: peakDayHours.map(h => h.zone_temp_f),
+            hourly_supply_cfm: peakDayHours.map(h => Math.round(h.supply_cfm_total || 0)),
             hours_of_day: peakDayHours.map(h => h.hour_of_day)
           };
         })(),
@@ -1081,6 +1102,7 @@ export async function runSimulation(audit, weatherDataSource) {
             hourly_profile_btu_hr: peakDayHours.map(h => Math.round(h.heating_load_btu)),
             hourly_outdoor_temp_f: peakDayHours.map(h => h.outdoor_temp_f),
             hourly_zone_temp_f: peakDayHours.map(h => h.zone_temp_f),
+            hourly_supply_cfm: peakDayHours.map(h => Math.round(h.supply_cfm_total || 0)),
             hours_of_day: peakDayHours.map(h => h.hour_of_day)
           };
         })()

@@ -34,6 +34,8 @@ import {
 import { UploadPrivateFile } from "@/integrations/Core";
 import { Switch } from "@/components/ui/switch";
 import HourlyAnalysisViewer from "./HourlyAnalysisViewer"; // NEW: Import HourlyAnalysisViewer
+import PeakDayChart from "./charts/PeakDayChart";
+import MonthlyEnergyChart from "./charts/MonthlyEnergyChart";
 
 export default function EnergyPlusExportTab({ audit }) {
   const [idfContent, setIdfContent] = useState("");
@@ -389,8 +391,9 @@ export default function EnergyPlusExportTab({ audit }) {
             )}
 
             {simulationResults.monthly_data && simulationResults.monthly_data.length > 0 && (
-              <div>
-                <h4 className="font-semibold mb-4">Monthly Energy Consumption</h4>
+              <div className="space-y-4">
+                <h4 className="font-semibold">Monthly Energy Consumption</h4>
+                <MonthlyEnergyChart monthlyData={simulationResults.monthly_data} />
                 <Table>
                   <TableHeader>
                     <TableRow>
@@ -417,73 +420,93 @@ export default function EnergyPlusExportTab({ audit }) {
                 <h4 className="font-semibold mb-4">Peak Day Load Profiles (24h)</h4>
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                   {simulationResults.peak_day_reports.cooling && (
-                    <Card className="bg-white/90">
-                      <CardContent className="p-4">
-                        <div className="flex items-center justify-between mb-2">
-                          <h5 className="font-medium text-gray-800">Cooling Peak Day</h5>
-                          <div className="text-sm text-gray-600">
-                            <span className="mr-4">Date: {simulationResults.peak_day_reports.cooling.date}</span>
-                            <span>Peak at {simulationResults.peak_day_reports.cooling.time_24h}</span>
+                    <>
+                      <PeakDayChart
+                        title="Cooling Peak Day (Interactive)"
+                        loads={simulationResults.peak_day_reports.cooling.hourly_profile_btu_hr}
+                        outdoorTemps={simulationResults.peak_day_reports.cooling.hourly_outdoor_temp_f}
+                        zoneTemps={simulationResults.peak_day_reports.cooling.hourly_zone_temp_f}
+                        supplyCfm={simulationResults.peak_day_reports.cooling.hourly_supply_cfm}
+                        hours={simulationResults.peak_day_reports.cooling.hours_of_day}
+                      />
+                      <Card className="bg-white/90">
+                        <CardContent className="p-4">
+                          <div className="flex items-center justify-between mb-2">
+                            <h5 className="font-medium text-gray-800">Cooling Peak Day (Table)</h5>
+                            <div className="text-sm text-gray-600">
+                              <span className="mr-4">Date: {simulationResults.peak_day_reports.cooling.date}</span>
+                              <span>Peak at {simulationResults.peak_day_reports.cooling.time_24h}</span>
+                            </div>
                           </div>
-                        </div>
-                        <Table>
-                          <TableHeader>
-                            <TableRow>
-                              <TableHead>Hour</TableHead>
-                              <TableHead className="text-right">Cooling Load (BTU/hr)</TableHead>
-                              <TableHead className="text-right">Supply Airflow (CFM)</TableHead>
-                            </TableRow>
-                          </TableHeader>
-                          <TableBody>
-                            {simulationResults.peak_day_reports.cooling.hourly_profile_btu_hr.map((v, idx) => {
-                              const hourOfDay = idx; // display 0-23 without fractional increments
-                              return (
-                                <TableRow key={`cool-${idx}`}>
-                                  <TableCell>{String(hourOfDay).padStart(2, '0')}:00</TableCell>
-                                  <TableCell className="text-right">{v.toLocaleString()}</TableCell>
-                                  <TableCell className="text-right">{simulationResults.peak_day_reports.cooling.hourly_supply_cfm?.[idx]?.toLocaleString() || '-'}</TableCell>
-                                </TableRow>
-                              );
-                            })}
-                          </TableBody>
-                        </Table>
-                      </CardContent>
-                    </Card>
+                          <Table>
+                            <TableHeader>
+                              <TableRow>
+                                <TableHead>Hour</TableHead>
+                                <TableHead className="text-right">Cooling Load (BTU/hr)</TableHead>
+                                <TableHead className="text-right">Supply Airflow (CFM)</TableHead>
+                              </TableRow>
+                            </TableHeader>
+                            <TableBody>
+                              {simulationResults.peak_day_reports.cooling.hourly_profile_btu_hr.map((v, idx) => {
+                                const hourOfDay = idx;
+                                return (
+                                  <TableRow key={`cool-${idx}`}>
+                                    <TableCell>{String(hourOfDay).padStart(2, '0')}:00</TableCell>
+                                    <TableCell className="text-right">{v.toLocaleString()}</TableCell>
+                                    <TableCell className="text-right">{simulationResults.peak_day_reports.cooling.hourly_supply_cfm?.[idx]?.toLocaleString() || '-'}</TableCell>
+                                  </TableRow>
+                                );
+                              })}
+                            </TableBody>
+                          </Table>
+                        </CardContent>
+                      </Card>
+                    </>
                   )}
 
                   {simulationResults.peak_day_reports.heating && (
-                    <Card className="bg-white/90">
-                      <CardContent className="p-4">
-                        <div className="flex items-center justify-between mb-2">
-                          <h5 className="font-medium text-gray-800">Heating Peak Day</h5>
-                          <div className="text-sm text-gray-600">
-                            <span className="mr-4">Date: {simulationResults.peak_day_reports.heating.date}</span>
-                            <span>Peak at {simulationResults.peak_day_reports.heating.time_24h}</span>
+                    <>
+                      <PeakDayChart
+                        title="Heating Peak Day (Interactive)"
+                        loads={simulationResults.peak_day_reports.heating.hourly_profile_btu_hr}
+                        outdoorTemps={simulationResults.peak_day_reports.heating.hourly_outdoor_temp_f}
+                        zoneTemps={simulationResults.peak_day_reports.heating.hourly_zone_temp_f}
+                        supplyCfm={simulationResults.peak_day_reports.heating.hourly_supply_cfm}
+                        hours={simulationResults.peak_day_reports.heating.hours_of_day}
+                      />
+                      <Card className="bg-white/90">
+                        <CardContent className="p-4">
+                          <div className="flex items-center justify-between mb-2">
+                            <h5 className="font-medium text-gray-800">Heating Peak Day (Table)</h5>
+                            <div className="text-sm text-gray-600">
+                              <span className="mr-4">Date: {simulationResults.peak_day_reports.heating.date}</span>
+                              <span>Peak at {simulationResults.peak_day_reports.heating.time_24h}</span>
+                            </div>
                           </div>
-                        </div>
-                        <Table>
-                          <TableHeader>
-                            <TableRow>
-                              <TableHead>Hour</TableHead>
-                              <TableHead className="text-right">Heating Load (BTU/hr)</TableHead>
-                              <TableHead className="text-right">Supply Airflow (CFM)</TableHead>
-                            </TableRow>
-                          </TableHeader>
-                          <TableBody>
-                            {simulationResults.peak_day_reports.heating.hourly_profile_btu_hr.map((v, idx) => {
-                              const hourOfDay = idx; // display 0-23 without fractional increments
-                              return (
-                                <TableRow key={`heat-${idx}`}>
-                                  <TableCell>{String(hourOfDay).padStart(2, '0')}:00</TableCell>
-                                  <TableCell className="text-right">{v.toLocaleString()}</TableCell>
-                                  <TableCell className="text-right">{simulationResults.peak_day_reports.heating.hourly_supply_cfm?.[idx]?.toLocaleString() || '-'}</TableCell>
-                                </TableRow>
-                              );
-                            })}
-                          </TableBody>
-                        </Table>
-                      </CardContent>
-                    </Card>
+                          <Table>
+                            <TableHeader>
+                              <TableRow>
+                                <TableHead>Hour</TableHead>
+                                <TableHead className="text-right">Heating Load (BTU/hr)</TableHead>
+                                <TableHead className="text-right">Supply Airflow (CFM)</TableHead>
+                              </TableRow>
+                            </TableHeader>
+                            <TableBody>
+                              {simulationResults.peak_day_reports.heating.hourly_profile_btu_hr.map((v, idx) => {
+                                const hourOfDay = idx;
+                                return (
+                                  <TableRow key={`heat-${idx}`}>
+                                    <TableCell>{String(hourOfDay).padStart(2, '0')}:00</TableCell>
+                                    <TableCell className="text-right">{v.toLocaleString()}</TableCell>
+                                    <TableCell className="text-right">{simulationResults.peak_day_reports.heating.hourly_supply_cfm?.[idx]?.toLocaleString() || '-'}</TableCell>
+                                  </TableRow>
+                                );
+                              })}
+                            </TableBody>
+                          </Table>
+                        </CardContent>
+                      </Card>
+                    </>
                   )}
                 </div>
               </div>

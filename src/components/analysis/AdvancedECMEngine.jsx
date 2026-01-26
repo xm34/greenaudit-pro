@@ -93,6 +93,66 @@ Be concrete and data-driven, referencing the simulation where useful.`;
     }
 
     /**
+     * Generate normalized ECMs from simulation + AI + heuristics
+     */
+    async generateFromSimulation(auditData, simulationResults) {
+        const ai = await this.generateAIRecommendations(auditData, simulationResults);
+        const recs = (ai?.recommendations || []).map(r => this.mapToAuditRec(r, auditData));
+        const end = simulationResults?.end_use_breakdown || {};
+        const peak = simulationResults?.peak_loads || {};
+        // Heuristic: lighting-heavy buildings
+        if ((end.lighting_kwh || 0) > (end.hvac_cooling_kwh || 0)) {
+            recs.push(this.mapToAuditRec({
+                name: "LED Lighting Retrofit",
+                category: "lighting",
+                description: "Replace legacy fixtures with high-efficacy LED and add controls",
+                energy_savings_kwh: Math.round((end.lighting_kwh || 0) * 0.35),
+                energy_savings_therms: 0,
+                cost_estimate: (auditData.floor_area || 1000) * 3,
+                annual_savings: Math.round(((end.lighting_kwh || 0) * 0.35) * (auditData.energy_data?.electricity_cost_per_kwh || 0.12)),
+                payback_years: 3.0,
+                priority: "High",
+                technical_notes: "Target long-hour zones first; add occupancy and daylight sensors",
+                implementation_complexity: "Low"
+            }, auditData));
+        }
+        // Heuristic: high specific peak cooling load
+        const specCool = (peak.cooling_load_btu_hr || 0) / Math.max(1, auditData.floor_area || 1);
+        if (specCool > 25) {
+            recs.push(this.mapToAuditRec({
+                name: "HVAC Upgrade / Right-sizing",
+                category: "hvac",
+                description: "Upgrade to higher-efficiency equipment and optimize controls",
+                energy_savings_kwh: Math.round((end.hvac_cooling_kwh || 0) * 0.15),
+                energy_savings_therms: 0,
+                cost_estimate: (auditData.floor_area || 1000) * 6,
+                annual_savings: Math.round(((end.hvac_cooling_kwh || 0) * 0.15) * (auditData.energy_data?.electricity_cost_per_kwh || 0.12)),
+                payback_years: 5.0,
+                priority: "Medium",
+                technical_notes: "Consider VFDs on fans/pumps and tuning supply air temps",
+                implementation_complexity: "Medium"
+            }, auditData));
+        }
+        // Heuristic: heating gas present
+        if ((end.heating_gas_therms || 0) > 0) {
+            recs.push(this.mapToAuditRec({
+                name: "Envelope Air Sealing & Insulation",
+                category: "envelope",
+                description: "Reduce infiltration and improve roof/wall insulation where lacking",
+                energy_savings_kwh: 0,
+                energy_savings_therms: Math.round((end.heating_gas_therms || 0) * 0.12),
+                cost_estimate: (auditData.floor_area || 1000) * 2.5,
+                annual_savings: Math.round(((end.heating_gas_therms || 0) * 0.12) * (auditData.energy_data?.gas_cost_per_therm || 1.25)),
+                payback_years: 4.0,
+                priority: "Medium",
+                technical_notes: "Focus on leakage paths and roof insulation upgrades",
+                implementation_complexity: "Low"
+            }, auditData));
+        }
+        return recs;
+    }
+
+    /**
      * Calculate detailed ECM savings using engineering methods
      */
     calculateECMSavings(ecm, auditData, applicableSystem = null) {

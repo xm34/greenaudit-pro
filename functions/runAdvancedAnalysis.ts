@@ -720,7 +720,12 @@ async function generateECMRecommendations(base44, audit) {
   // Solar PV ECM (via PVWatts; offsets site kWh up to system size)
   try {
     const measuredKwh = toNum(audit.energy_data?.annual_electricity_kwh, 0);
-    const baselineKwh = (base?.totals?.electric_kwh || 0) || measuredKwh;
+    const breakdownKwh =
+      toNum(audit.energy_data?.lighting_kwh, 0) +
+      toNum(audit.energy_data?.equipment_kwh, 0) +
+      toNum(audit.energy_data?.hvac_cooling_kwh, 0) +
+      toNum(audit.energy_data?.hvac_heating_kwh, 0);
+    const baselineKwh = (base?.totals?.electric_kwh || 0) || measuredKwh || breakdownKwh;
     const city = audit.location?.city;
     const state = audit.location?.state;
     const zip = audit.location?.zip_code;

@@ -254,7 +254,7 @@ Deno.serve(async (req) => {
         if (!user) return Response.json({ error: 'Unauthorized' }, { status: 401 });
 
         const body = await req.json();
-        const { city, state, zip_code, address } = body || {};
+        const { city, state, zip_code, address, latitude, longitude } = body || {};
         if (!city && !address) {
             return Response.json({ error: 'city/state or address is required' }, { status: 400 });
         }
@@ -262,10 +262,39 @@ Deno.serve(async (req) => {
         // Prefer full address if provided
         const query = address ? address : `${city || ''}${city && state ? ', ' : ''}${state || ''}${zip_code ? ' ' + zip_code : ''}`.trim();
 
-        // Try real data path: geocode -> hourly temps -> build climate
+        // Try real data path: manual lat/lon override -> geocode -> hourly temps -> build climate
         const contactEmail = Deno.env.get('NREL_EMAIL') || user?.email;
         let climateData = null;
         try {
+            if (Number.isFinite(latitude) && Number.isFinite(longitude)) {
+                const hourly = await fetchHourlyTemps(latitude, longitude);
+                const hw = await fetchHourlyWeather(latitude, longitude);
+                if (hourly) {
+                    const real = buildClimateFromHourly(hourly.time, hourly.tempsF);
+                    if (real) {
+                        let hourly_epw_like = [];
+                        if (hw && Array.isArray(hw.time)) {
+                            hourly_epw_like = hw.time.map((t, i) => {
+                                const d = new Date(t);
+                                return {
+                                    month: d.getUTCMonth() + 1,
+                                    day: d.getUTCDate(),
+                                    hour: d.getUTCHours() + 1,
+                                    dryBulbC: ((hw.tempsF?.[i] ?? 0) - 32) * 5/9,
+                                    dewPointC: hw.dewF?.[i] != null ? ((hw.dewF[i] - 32) * 5/9) : null,
+                                    relHum: hw.rh?.[i] ?? null,
+                                    windSpeed: hw.wind?.[i] ?? null,
+                                    dni: hw.dni?.[i] ?? null,
+                                    dhi: hw.dhi?.[i] ?? null
+                                };
+                            });
+                        }
+                        const locLabel = city && state ? `${city}, ${state}` : `${latitude}, ${longitude}`;
+                        return Response.json({ success: true, data: { location: locLabel, ...real, hourly_epw_like }, source: 'open-meteo_era5' });
+                    }
+                }
+            }
+
             const geo = await geocodeLocation(query, contactEmail);
             if (geo) {
                 const hourly = await fetchHourlyTemps(geo.lat, geo.lon);

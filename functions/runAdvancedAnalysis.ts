@@ -58,6 +58,78 @@ Deno.serve(async (req) => {
   }
 });
 
+// Real-weather helpers (geocoding + hourly temps via Open-Meteo ERA5)
+async function geocodeLocation(query, contactEmail) {
+  const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(query)}`;
+  const res = await fetch(url, {
+    headers: { 'User-Agent': `EnergyAuditPro/1.0 (${contactEmail || 'contact@example.com'})` }
+  });
+  if (!res.ok) return null;
+  const data = await res.json();
+  if (!Array.isArray(data) || data.length === 0) return null;
+  const item = data[0];
+  const lat = parseFloat(item.lat);
+  const lon = parseFloat(item.lon);
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
+  return { lat, lon, display_name: item.display_name };
+}
+
+async function fetchHourlyTemps(lat, lon) {
+  const url = `https://archive-api.open-meteo.com/v1/era5?latitude=${lat}&longitude=${lon}&start_date=2020-01-01&end_date=2020-12-31&hourly=temperature_2m&temperature_unit=fahrenheit&timezone=UTC`;
+  const res = await fetch(url);
+  if (!res.ok) return null;
+  const data = await res.json();
+  const time = data?.hourly?.time;
+  const tempsF = data?.hourly?.temperature_2m;
+  if (!Array.isArray(time) || !Array.isArray(tempsF) || time.length !== tempsF.length || time.length === 0) return null;
+  return { time, tempsF };
+}
+
+function buildBinsFromHourly(time, tempsF) {
+  const finiteTemps = tempsF.filter((t)=>Number.isFinite(t));
+  if (finiteTemps.length === 0) return null;
+  const minT = Math.min(...finiteTemps);
+  const maxT = Math.max(...finiteTemps);
+  const start = Math.floor(minT/5)*5;
+  const end = Math.ceil(maxT/5)*5;
+  const binMap = new Map();
+  for (let t of finiteTemps) {
+    const key = Math.round(t/5)*5;
+    binMap.set(key, (binMap.get(key) || 0) + 1);
+  }
+  for (let k=start; k<=end; k+=5) { if (!binMap.has(k)) binMap.set(k, 0); }
+  return Array.from(binMap.entries()).sort((a,b)=>a[0]-b[0]).map(([temp_f, hours])=>({ temp_f, hours }));
+}
+
+async function getBinsForAudit(audit) {
+  try {
+    const city = audit.location?.city;
+    const state = audit.location?.state;
+    const zip = audit.location?.zip_code;
+    const address = audit.location?.address;
+    const query = address || (city && state ? `${city}, ${state}${zip ? ' ' + zip : ''}` : null);
+    if (query) {
+      const contactEmail = Deno.env.get('NREL_EMAIL');
+      const geo = await geocodeLocation(query, contactEmail);
+      if (geo) {
+        const hourly = await fetchHourlyTemps(geo.lat, geo.lon);
+        if (hourly) {
+          const bins = buildBinsFromHourly(hourly.time, hourly.tempsF);
+          if (bins && bins.length) return bins;
+        }
+      }
+    }
+  } catch (_e) {}
+  // Fallback synthetic (~warm-dry) scaled to 8760 hrs
+  const pairs = [
+    { temp_f: 30, hours: 400 }, { temp_f: 40, hours: 900 }, { temp_f: 50, hours: 1200 }, { temp_f: 60, hours: 1700 },
+    { temp_f: 70, hours: 1800 }, { temp_f: 80, hours: 1400 }, { temp_f: 90, hours: 1000 }, { temp_f: 100, hours: 360 }
+  ];
+  const total = pairs.reduce((s, p) => s + p.hours, 0);
+  const scale = 8760 / total;
+  return pairs.map(p => ({ temp_f: p.temp_f, hours: Math.round(p.hours * scale) }));
+}
+
 /*
 BIN METHOD IMPLEMENTATION (referencable):
 - UA_total = Σ(U_i * A_i) + UA_infiltration          [ASHRAE Fundamentals]
@@ -166,31 +238,9 @@ async function runBinAnalysis(base44, audit) {
   T_hbp = clamp(T_hbp, 35, 75);
   T_cbp = clamp(T_cbp, 35, 80);
 
-  // Get temperature bin data (°F bins with hours per bin)
-  let climateData = null;
-  try {
-    const climateRes = await base44.functions.invoke('getClimateData', {
-      city: audit.location?.city,
-      state: audit.location?.state,
-    });
-    climateData = climateRes?.data;
-  } catch (_) {
-    climateData = null;
-  }
-  let bins = [];
-  if (climateData?.success && Array.isArray(climateData.data?.bin_data_f)) {
-    bins = climateData.data.bin_data_f;
-  } else {
-    // Fallback synthetic bins (~warm-dry profile) scaled to 8760 hrs
-    const pairs = [
-      { temp_f: 30, hours: 400 }, { temp_f: 40, hours: 900 }, { temp_f: 50, hours: 1200 }, { temp_f: 60, hours: 1700 },
-      { temp_f: 70, hours: 1800 }, { temp_f: 80, hours: 1400 }, { temp_f: 90, hours: 1000 }, { temp_f: 100, hours: 360 }
-    ];
-    const total = pairs.reduce((s, p) => s + p.hours, 0);
-    const scale = 8760 / total;
-    bins = pairs.map(p => ({ temp_f: p.temp_f, hours: Math.round(p.hours * scale) }));
-  }
-  // bins now guaranteed populated // [{ temp_f, hours }]
+  // Get temperature bin data (°F bins with hours per bin) from real weather if possible
+  const bins = await getBinsForAudit(audit);
+  // bins guaranteed populated
 
   // Degree-hour summations
   let annualHeatingBTU = 0;
@@ -473,26 +523,7 @@ async function generateECMRecommendations(base44, audit) {
 
   // Helper: fetch climate bins once per call
   async function getBins() {
-    try {
-      const climateRes = await base44.functions.invoke('getClimateData', {
-        city: audit.location?.city,
-        state: audit.location?.state,
-      });
-      const climateData = climateRes?.data;
-      if (climateData?.success && Array.isArray(climateData.data?.bin_data_f)) {
-        return climateData.data.bin_data_f;
-      }
-    } catch (e) {
-      // fall through to synthetic
-    }
-    // Fallback synthetic bins (~Las Cruces NM-like warm-dry climate)
-    const pairs = [
-      { t: 30, h: 400 }, { t: 40, h: 900 }, { t: 50, h: 1200 }, { t: 60, h: 1700 },
-      { t: 70, h: 1800 }, { t: 80, h: 1400 }, { t: 90, h: 1000 }, { t: 100, h: 360 }
-    ];
-    const total = pairs.reduce((s,p)=>s+p.h,0);
-    const scale = 8760/total;
-    return pairs.map(p=>({ temp_f: p.t, hours: Math.round(p.h*scale) }));
+    return await getBinsForAudit(audit);
   }
 
   // Instead of duplicating climate call, we piggyback on runBinAnalysis to obtain bins and core assumptions

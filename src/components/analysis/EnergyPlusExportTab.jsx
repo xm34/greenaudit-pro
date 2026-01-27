@@ -134,14 +134,8 @@ export default function EnergyPlusExportTab({ audit }) {
       // Generate IDF first for display purposes
       await handleGenerateIdf();
 
-      // Determine weather data source (optional - simulation will use synthetic data if not available)
-      let weatherDataSource = weatherUrl || null;
-      if (weatherFile?.uri) {
-        weatherDataSource = weatherUrl; // For now, prioritize URL
-      }
-
-      // Run simulation entirely in browser (will fall back to synthetic weather if fetch fails)
-      const response = await runSimulation(audit, weatherDataSource);
+      // Determine weather data source (in-app engine now fetches real hourly weather via getClimateData)
+      const response = await runSimulation(audit, weatherFile?.uri ? weatherUrl : weatherUrl);
 
       clearInterval(progressInterval);
       setSimulationProgress(100);

@@ -753,7 +753,13 @@ async function generateECMRecommendations(base44, audit) {
 
       // Final PVWatts run at chosen size
       const pvPayload = { system_capacity: systemKW, array_type };
-      if (fullAddress) pvPayload.address = fullAddress;
+      if (fullAddress) {
+        pvPayload.address = fullAddress;
+      } else if (city && state) {
+        pvPayload.city = city;
+        pvPayload.state = state;
+        if (zip) pvPayload.zip_code = zip;
+      }
       const pvRes = await base44.functions.invoke('getPVWattsData', pvPayload);
       const pv = pvRes?.data;
       const annualProd = pv?.system_metrics?.annual_production_kwh;

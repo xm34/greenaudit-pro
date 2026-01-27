@@ -166,11 +166,16 @@ async function runBinAnalysis(base44, audit) {
   T_cbp = clamp(T_cbp, 35, 80);
 
   // Get temperature bin data (°F bins with hours per bin)
-  const climateRes = await base44.functions.invoke('getClimateData', {
-    city: audit.location?.city,
-    state: audit.location?.state,
-  });
-  const climateData = climateRes?.data;
+  let climateData = null;
+  try {
+    const climateRes = await base44.functions.invoke('getClimateData', {
+      city: audit.location?.city,
+      state: audit.location?.state,
+    });
+    climateData = climateRes?.data;
+  } catch (_) {
+    climateData = null;
+  }
   let bins = [];
   if (climateData?.success && Array.isArray(climateData.data?.bin_data_f)) {
     bins = climateData.data.bin_data_f;

@@ -1226,9 +1226,11 @@ export async function runSimulation(audit, weatherDataSource) {
           
           const peakHourData = hourlyAnalysis[maxCoolingIdx];
           
-          // Extract actual 24 hours centered on peak (±12 hours, clamped)
-          const startIdx = Math.max(0, maxCoolingIdx - 12);
-          const endIdx = Math.min(hourlyAnalysis.length, startIdx + 24);
+          // Extract 24 hours (96 timesteps at 15‑min) centered on peak
+          const window = 96;
+          const half = Math.floor(window / 2);
+          const startIdx = Math.max(0, maxCoolingIdx - half);
+          const endIdx = Math.min(hourlyAnalysis.length, startIdx + window);
           const peakDayHours = hourlyAnalysis.slice(startIdx, endIdx);
           
           return {
@@ -1258,9 +1260,11 @@ export async function runSimulation(audit, weatherDataSource) {
           
           const peakHourData = hourlyAnalysis[maxHeatingIdx];
           
-          // Extract actual 24 hours centered on peak (±12 hours, clamped)
-          const startIdx = Math.max(0, maxHeatingIdx - 12);
-          const endIdx = Math.min(hourlyAnalysis.length, startIdx + 24);
+          // Extract 24 hours (96 timesteps at 15‑min) centered on peak
+          const window = 96;
+          const half = Math.floor(window / 2);
+          const startIdx = Math.max(0, maxHeatingIdx - half);
+          const endIdx = Math.min(hourlyAnalysis.length, startIdx + window);
           const peakDayHours = hourlyAnalysis.slice(startIdx, endIdx);
           
           return {

@@ -6,7 +6,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Download, BarChart3, Table as TableIcon } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
-import { ResponsiveContainer, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend } from "recharts";
+import { ResponsiveContainer, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, Brush } from "recharts";
 
 export default function HourlyAnalysisViewer({ hourlyAnalysis }) {
   // Hooks must be called unconditionally at the top
@@ -21,6 +21,7 @@ export default function HourlyAnalysisViewer({ hourlyAnalysis }) {
     gas: false,
     cfm: false,
   });
+  const [smooth, setSmooth] = React.useState(1); // rolling window (points): 1,3,5,9
   const [visibleRows, setVisibleRows] = React.useState(200);
 
   // Normalize hours array even if prop is missing
@@ -29,58 +30,49 @@ export default function HourlyAnalysisViewer({ hourlyAnalysis }) {
   // Build daily averaged series for chart (365 points) to keep it fast
   const dailySeries = React.useMemo(() => {
     if (!hours || hours.length === 0) return [];
-    const days = [];
-    let dayIdx = -1;
-    let acc = { count: 0, cool: 0, heat: 0, out: 0, zone: 0, elec: 0, gas: 0, cfm: 0 };
-    let currentDay = null;
-
-    const pushDay = () => {
-      if (acc.count > 0) {
-        days.push({
-          name: `Day ${dayIdx + 1}`,
-          Cooling: Math.round(acc.cool / acc.count),
-          Heating: Math.round(acc.heat / acc.count),
-          "Outdoor (F)": Math.round((acc.out / acc.count) * 10) / 10,
-          "Zone (F)": Math.round((acc.zone / acc.count) * 10) / 10,
-          Elec: Math.round((acc.elec / acc.count) * 1000) / 1000,
-          Gas: Math.round((acc.gas / acc.count) * 1000) / 1000,
-          CFM: Math.round(acc.cfm / acc.count),
-        });
-      }
-      acc = { count: 0, cool: 0, heat: 0, out: 0, zone: 0, elec: 0, gas: 0, cfm: 0 };
-    };
-
-    hours.forEach((h, i) => {
-      const d = h.timestamp ? h.timestamp.split("T")[0] : `day_${Math.floor(i / 24) + 1}`;
-      if (d !== currentDay) {
-        if (currentDay !== null) pushDay();
-        currentDay = d;
-        dayIdx += 1;
-      }
-      acc.count += 1;
-      acc.cool += h.cooling_load_btu || 0;
-      acc.heat += h.heating_load_btu || 0;
-      acc.out += h.outdoor_temp_f || 0;
-      acc.zone += h.zone_temp_f || 0;
-      acc.elec += h.total_electricity_kwh || 0;
-      acc.gas += h.total_gas_therms || 0;
-      acc.cfm += h.supply_cfm_total || 0;
+    const byDay = new Map(); // key: `${month}-${day}`
+    hours.forEach((h) => {
+      const key = `${h.month || 1}-${h.day || 1}`;
+      const a = byDay.get(key) || { count: 0, cool: 0, heat: 0, out: 0, zone: 0, elec: 0, gas: 0, cfm: 0 };
+      a.count += 1;
+      a.cool += h.cooling_load_btu || 0;
+      a.heat += h.heating_load_btu || 0;
+      a.out += h.outdoor_temp_f || 0;
+      a.zone += h.zone_temp_f || 0;
+      a.elec += h.total_electricity_kwh || 0;
+      a.gas += h.total_gas_therms || 0;
+      a.cfm += h.supply_cfm_total || 0;
+      byDay.set(key, a);
     });
-    pushDay();
-    return days;
+    let idx = 0;
+    return Array.from(byDay.values()).map((a) => ({
+      name: `Day ${++idx}`,
+      Cooling: Math.round(a.cool / a.count),
+      Heating: Math.round(a.heat / a.count),
+      "Outdoor (F)": Math.round((a.out / a.count) * 10) / 10,
+      "Zone (F)": Math.round((a.zone / a.count) * 10) / 10,
+      Elec: Math.round(a.elec * 1000) / 1000,
+      Gas: Math.round(a.gas * 1000) / 1000,
+      CFM: Math.round(a.cfm / a.count),
+    }));
   }, [hours]); // Dependency on the memoized hours array
 
   const fullData = React.useMemo(() => (
-    hours.map((h) => ({
-      name: `${h.month}/${h.day} ${String(Math.floor(h.hour_of_day || 0)).padStart(2,'0')}:00`,
-      Cooling: h.cooling_load_btu || 0,
-      Heating: h.heating_load_btu || 0,
-      "Outdoor (F)": h.outdoor_temp_f || null,
-      "Zone (F)": h.zone_temp_f || null,
-      Elec: h.total_electricity_kwh || 0,
-      Gas: h.total_gas_therms || 0,
-      CFM: h.supply_cfm_total || 0,
-    }))
+    hours.map((h) => {
+      const hourDec = h.hour_of_day || 0;
+      const hr = Math.floor(hourDec);
+      const min = Math.round((hourDec - hr) * 60);
+      return {
+        name: `${h.month}/${h.day} ${String(hr).padStart(2,'0')}:${String(min).padStart(2,'0')}`,
+        Cooling: h.cooling_load_btu || 0,
+        Heating: h.heating_load_btu || 0,
+        "Outdoor (F)": h.outdoor_temp_f || null,
+        "Zone (F)": h.zone_temp_f || null,
+        Elec: h.total_electricity_kwh || 0,
+        Gas: h.total_gas_therms || 0,
+        CFM: h.supply_cfm_total || 0,
+      };
+    })
   ), [hours]);
 
   const monthlySeries = React.useMemo(() => {
@@ -110,11 +102,31 @@ export default function HourlyAnalysisViewer({ hourlyAnalysis }) {
     }));
   }, [hours]);
 
+  // Smoothing helper for full 15-min view
+  const smoothedFullData = React.useMemo(() => {
+    if (!fullData || smooth <= 1) return fullData;
+    const keys = ["Cooling","Heating","Elec","Gas","CFM","Outdoor (F)","Zone (F)"];
+    const w = smooth;
+    const half = Math.floor(w/2);
+    return fullData.map((row, i) => {
+      const out = { ...row };
+      for (const k of keys) {
+        if (row[k] == null) continue;
+        let sum = 0, n = 0;
+        for (let j = i - half; j <= i + half; j++) {
+          if (j >= 0 && j < fullData.length && fullData[j][k] != null) { sum += fullData[j][k]; n++; }
+        }
+        out[k] = n > 0 ? sum / n : row[k];
+      }
+      return out;
+    });
+  }, [fullData, smooth]);
+
   const chartData = React.useMemo(() => {
-    if (viewMode === "full") return fullData;
+    if (viewMode === "full") return smoothedFullData;
     if (viewMode === "monthly") return monthlySeries;
     return dailySeries;
-  }, [viewMode, dailySeries, fullData, monthlySeries]);
+  }, [viewMode, dailySeries, smoothedFullData, monthlySeries]);
 
   // If no data, return after hooks are declared
   if (!hours || hours.length === 0) return null;
@@ -191,7 +203,7 @@ export default function HourlyAnalysisViewer({ hourlyAnalysis }) {
               onChange={(e) => setViewMode(e.target.value)}
             >
               <option value="daily">Daily averages</option>
-              <option value="full">Full 8760</option>
+              <option value="full">Full 8760 (15‑min)</option>
               <option value="monthly">Monthly averages</option>
             </select>
           </div>
@@ -203,6 +215,20 @@ export default function HourlyAnalysisViewer({ hourlyAnalysis }) {
             <div className="flex items-center gap-2"><Checkbox id="s-elec" checked={series.elec} onCheckedChange={(v)=>setSeries(s=>({...s,elec:!!v}))} /><Label htmlFor="s-elec">Elec (kWh)</Label></div>
             <div className="flex items-center gap-2"><Checkbox id="s-gas" checked={series.gas} onCheckedChange={(v)=>setSeries(s=>({...s,gas:!!v}))} /><Label htmlFor="s-gas">Gas (therms)</Label></div>
             <div className="flex items-center gap-2"><Checkbox id="s-cfm" checked={series.cfm} onCheckedChange={(v)=>setSeries(s=>({...s,cfm:!!v}))} /><Label htmlFor="s-cfm">CFM</Label></div>
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="text-gray-600">Smoothing:</span>
+            <select
+              className="border rounded px-2 py-1 text-sm"
+              value={String(smooth)}
+              onChange={(e)=> setSmooth(parseInt(e.target.value,10))}
+              disabled={viewMode !== 'full'}
+            >
+              <option value="1">Off</option>
+              <option value="3">3‑pt</option>
+              <option value="5">5‑pt</option>
+              <option value="9">9‑pt</option>
+            </select>
           </div>
         </div>
 
@@ -277,8 +303,8 @@ export default function HourlyAnalysisViewer({ hourlyAnalysis }) {
             <TableBody>
               {previewRows.map((h, idx) => (
                 <TableRow key={idx} className={
-                  metric === "cooling_load_btu_hr" ? "hover:bg-red-50" :
-                  metric === "heating_load_btu_hr" ? "hover:bg-blue-50" :
+                  metric === "cooling_load_btu" ? "hover:bg-red-50" :
+                  metric === "heating_load_btu" ? "hover:bg-blue-50" :
                   "hover:bg-emerald-50"
                 }>
                   <TableCell className="font-mono">{h.month}/{h.day} {String(Math.floor(h.hour_of_day || 0)).padStart(2,'0')}:00</TableCell>

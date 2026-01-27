@@ -158,6 +158,23 @@ async function fetchHourlyTemps(lat, lon) {
     return { time, tempsF };
 }
 
+// Extended hourly weather fetch with more parameters suitable for simulation
+async function fetchHourlyWeather(lat, lon) {
+  const url = `https://archive-api.open-meteo.com/v1/era5?latitude=${lat}&longitude=${lon}&start_date=2020-01-01&end_date=2020-12-31&hourly=temperature_2m,dewpoint_2m,relative_humidity_2m,wind_speed_10m,direct_normal_irradiance,direct_radiation,diffuse_radiation&temperature_unit=fahrenheit&windspeed_unit=ms&timezone=UTC`;
+  const res = await fetch(url);
+  if (!res.ok) return null;
+  const data = await res.json();
+  const time = data?.hourly?.time;
+  const tempsF = data?.hourly?.temperature_2m;
+  const dewF = data?.hourly?.dewpoint_2m || data?.hourly?.dew_point_2m;
+  const rh = data?.hourly?.relative_humidity_2m;
+  const wind = data?.hourly?.wind_speed_10m;
+  const dni = data?.hourly?.direct_normal_irradiance || data?.hourly?.direct_normal_irradiance_instant || data?.hourly?.direct_radiation;
+  const dhi = data?.hourly?.diffuse_radiation;
+  if (!Array.isArray(time) || !Array.isArray(tempsF) || time.length !== tempsF.length) return null;
+  return { time, tempsF, dewF, rh, wind, dni, dhi };
+}
+
 function percentile(arr, p) {
     if (!arr?.length) return null;
     const sorted = [...arr].sort((a,b)=>a-b);
@@ -252,10 +269,28 @@ Deno.serve(async (req) => {
             const geo = await geocodeLocation(query, contactEmail);
             if (geo) {
                 const hourly = await fetchHourlyTemps(geo.lat, geo.lon);
+                const hw = await fetchHourlyWeather(geo.lat, geo.lon);
                 if (hourly) {
                     const real = buildClimateFromHourly(hourly.time, hourly.tempsF);
                     if (real) {
-                        return Response.json({ success: true, data: { location: geo.display_name, ...real }, source: 'open-meteo_era5' });
+                        let hourly_epw_like = [];
+                        if (hw && Array.isArray(hw.time)) {
+                            hourly_epw_like = hw.time.map((t, i) => {
+                                const d = new Date(t);
+                                return {
+                                    month: d.getUTCMonth() + 1,
+                                    day: d.getUTCDate(),
+                                    hour: d.getUTCHours() + 1,
+                                    dryBulbC: ((hw.tempsF?.[i] ?? 0) - 32) * 5/9,
+                                    dewPointC: hw.dewF?.[i] != null ? ((hw.dewF[i] - 32) * 5/9) : null,
+                                    relHum: hw.rh?.[i] ?? null,
+                                    windSpeed: hw.wind?.[i] ?? null,
+                                    dni: hw.dni?.[i] ?? null,
+                                    dhi: hw.dhi?.[i] ?? null
+                                };
+                            });
+                        }
+                        return Response.json({ success: true, data: { location: geo.display_name, ...real, hourly_epw_like }, source: 'open-meteo_era5' });
                     }
                 }
             }

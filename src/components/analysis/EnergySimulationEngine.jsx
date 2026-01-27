@@ -1,3 +1,4 @@
+import { base44 } from "@/api/base44Client";
 // Pure frontend EnergyPlus-style simulation engine
 // No backend dependencies - runs entirely in browser
 // ALL calculations are tied directly to audit inputs
@@ -95,23 +96,135 @@ async function parseEPW(weatherDataSource, audit) {
         
         if (!response.ok) {
           console.warn(`Weather file fetch failed: ${response.statusText}, using synthetic data`);
-          return generateSyntheticWeather(audit);
+          {
+  try {
+    const payload = {
+      city: audit?.location?.city || null,
+      state: audit?.location?.state || null,
+      zip_code: audit?.location?.zip_code || null,
+      address: audit?.location?.address || null
+    };
+    const res = await base44.functions.invoke('getClimateData', payload);
+    const hourly = res?.data?.data?.hourly_epw_like;
+    const loc = res?.data?.data?.location;
+    if (Array.isArray(hourly) && hourly.length > 0) {
+      const hourlyData = hourly.map(h => ({
+        month: h.month,
+        day: h.day,
+        hour: h.hour,
+        dryBulbTemp: h.dryBulbC,
+        dewPointTemp: (h.dewPointC != null ? h.dewPointC : (h.dryBulbC - 5)),
+        relativeHumidity: (h.relHum != null ? h.relHum : 40),
+        windSpeed: (h.windSpeed != null ? h.windSpeed : 3),
+        directNormalRadiation: (h.dni != null ? h.dni : 0),
+        diffuseHorizontalRadiation: (h.dhi != null ? h.dhi : 0)
+      }));
+      const location = { city: loc || (payload.city || 'Unknown'), state: payload.state || '', country: 'USA', latitude: 0, longitude: 0 };
+      return { location, hourlyData };
+    }
+  } catch (_e) {}
+  return generateSyntheticWeather(audit);
+}
         }
         epwText = await response.text();
       } catch (fetchError) {
         console.warn('Weather file fetch error:', fetchError.message, '- using synthetic data');
-        return generateSyntheticWeather(audit);
+        {
+  try {
+    const payload = {
+      city: audit?.location?.city || null,
+      state: audit?.location?.state || null,
+      zip_code: audit?.location?.zip_code || null,
+      address: audit?.location?.address || null
+    };
+    const res = await base44.functions.invoke('getClimateData', payload);
+    const hourly = res?.data?.data?.hourly_epw_like;
+    const loc = res?.data?.data?.location;
+    if (Array.isArray(hourly) && hourly.length > 0) {
+      const hourlyData = hourly.map(h => ({
+        month: h.month,
+        day: h.day,
+        hour: h.hour,
+        dryBulbTemp: h.dryBulbC,
+        dewPointTemp: (h.dewPointC != null ? h.dewPointC : (h.dryBulbC - 5)),
+        relativeHumidity: (h.relHum != null ? h.relHum : 40),
+        windSpeed: (h.windSpeed != null ? h.windSpeed : 3),
+        directNormalRadiation: (h.dni != null ? h.dni : 0),
+        diffuseHorizontalRadiation: (h.dhi != null ? h.dhi : 0)
+      }));
+      const location = { city: loc || (payload.city || 'Unknown'), state: payload.state || '', country: 'USA', latitude: 0, longitude: 0 };
+      return { location, hourlyData };
+    }
+  } catch (_e) {}
+  return generateSyntheticWeather(audit);
+}
       }
     } else if (weatherDataSource) {
       epwText = weatherDataSource;
     } else {
-      return generateSyntheticWeather(audit);
+      {
+  try {
+    const payload = {
+      city: audit?.location?.city || null,
+      state: audit?.location?.state || null,
+      zip_code: audit?.location?.zip_code || null,
+      address: audit?.location?.address || null
+    };
+    const res = await base44.functions.invoke('getClimateData', payload);
+    const hourly = res?.data?.data?.hourly_epw_like;
+    const loc = res?.data?.data?.location;
+    if (Array.isArray(hourly) && hourly.length > 0) {
+      const hourlyData = hourly.map(h => ({
+        month: h.month,
+        day: h.day,
+        hour: h.hour,
+        dryBulbTemp: h.dryBulbC,
+        dewPointTemp: (h.dewPointC != null ? h.dewPointC : (h.dryBulbC - 5)),
+        relativeHumidity: (h.relHum != null ? h.relHum : 40),
+        windSpeed: (h.windSpeed != null ? h.windSpeed : 3),
+        directNormalRadiation: (h.dni != null ? h.dni : 0),
+        diffuseHorizontalRadiation: (h.dhi != null ? h.dhi : 0)
+      }));
+      const location = { city: loc || (payload.city || 'Unknown'), state: payload.state || '', country: 'USA', latitude: 0, longitude: 0 };
+      return { location, hourlyData };
+    }
+  } catch (_e) {}
+  return generateSyntheticWeather(audit);
+}
     }
 
     const lines = epwText.split('\n');
     if (lines.length < 10) {
       console.warn('Invalid EPW file, using synthetic data');
-      return generateSyntheticWeather(audit);
+      {
+  try {
+    const payload = {
+      city: audit?.location?.city || null,
+      state: audit?.location?.state || null,
+      zip_code: audit?.location?.zip_code || null,
+      address: audit?.location?.address || null
+    };
+    const res = await base44.functions.invoke('getClimateData', payload);
+    const hourly = res?.data?.data?.hourly_epw_like;
+    const loc = res?.data?.data?.location;
+    if (Array.isArray(hourly) && hourly.length > 0) {
+      const hourlyData = hourly.map(h => ({
+        month: h.month,
+        day: h.day,
+        hour: h.hour,
+        dryBulbTemp: h.dryBulbC,
+        dewPointTemp: (h.dewPointC != null ? h.dewPointC : (h.dryBulbC - 5)),
+        relativeHumidity: (h.relHum != null ? h.relHum : 40),
+        windSpeed: (h.windSpeed != null ? h.windSpeed : 3),
+        directNormalRadiation: (h.dni != null ? h.dni : 0),
+        diffuseHorizontalRadiation: (h.dhi != null ? h.dhi : 0)
+      }));
+      const location = { city: loc || (payload.city || 'Unknown'), state: payload.state || '', country: 'USA', latitude: 0, longitude: 0 };
+      return { location, hourlyData };
+    }
+  } catch (_e) {}
+  return generateSyntheticWeather(audit);
+}
     }
     
     const locationLine = lines[0];
@@ -146,13 +259,69 @@ async function parseEPW(weatherDataSource, audit) {
 
     if (hourlyData.length === 0) {
       console.warn('No valid hourly data in EPW, using synthetic data');
-      return generateSyntheticWeather(audit);
+      {
+  try {
+    const payload = {
+      city: audit?.location?.city || null,
+      state: audit?.location?.state || null,
+      zip_code: audit?.location?.zip_code || null,
+      address: audit?.location?.address || null
+    };
+    const res = await base44.functions.invoke('getClimateData', payload);
+    const hourly = res?.data?.data?.hourly_epw_like;
+    const loc = res?.data?.data?.location;
+    if (Array.isArray(hourly) && hourly.length > 0) {
+      const hourlyData = hourly.map(h => ({
+        month: h.month,
+        day: h.day,
+        hour: h.hour,
+        dryBulbTemp: h.dryBulbC,
+        dewPointTemp: (h.dewPointC != null ? h.dewPointC : (h.dryBulbC - 5)),
+        relativeHumidity: (h.relHum != null ? h.relHum : 40),
+        windSpeed: (h.windSpeed != null ? h.windSpeed : 3),
+        directNormalRadiation: (h.dni != null ? h.dni : 0),
+        diffuseHorizontalRadiation: (h.dhi != null ? h.dhi : 0)
+      }));
+      const location = { city: loc || (payload.city || 'Unknown'), state: payload.state || '', country: 'USA', latitude: 0, longitude: 0 };
+      return { location, hourlyData };
+    }
+  } catch (_e) {}
+  return generateSyntheticWeather(audit);
+}
     }
 
     return { location, hourlyData };
   } catch (error) {
     console.warn('EPW parsing error:', error.message, '- using synthetic data');
-    return generateSyntheticWeather(audit);
+    {
+  try {
+    const payload = {
+      city: audit?.location?.city || null,
+      state: audit?.location?.state || null,
+      zip_code: audit?.location?.zip_code || null,
+      address: audit?.location?.address || null
+    };
+    const res = await base44.functions.invoke('getClimateData', payload);
+    const hourly = res?.data?.data?.hourly_epw_like;
+    const loc = res?.data?.data?.location;
+    if (Array.isArray(hourly) && hourly.length > 0) {
+      const hourlyData = hourly.map(h => ({
+        month: h.month,
+        day: h.day,
+        hour: h.hour,
+        dryBulbTemp: h.dryBulbC,
+        dewPointTemp: (h.dewPointC != null ? h.dewPointC : (h.dryBulbC - 5)),
+        relativeHumidity: (h.relHum != null ? h.relHum : 40),
+        windSpeed: (h.windSpeed != null ? h.windSpeed : 3),
+        directNormalRadiation: (h.dni != null ? h.dni : 0),
+        diffuseHorizontalRadiation: (h.dhi != null ? h.dhi : 0)
+      }));
+      const location = { city: loc || (payload.city || 'Unknown'), state: payload.state || '', country: 'USA', latitude: 0, longitude: 0 };
+      return { location, hourlyData };
+    }
+  } catch (_e) {}
+  return generateSyntheticWeather(audit);
+}
   }
 }
 

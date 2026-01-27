@@ -824,369 +824,458 @@ function epComputeAnnual(audit, overrides = {}) {
 
 // Generate ECM Recommendations via EP-style baseline vs scenario simulation
 async function generateECMRecommendations(base44, audit) {
-  const electricityRate = audit.energy_data?.electricity_cost_per_kwh || 0.12;
-  const gasRate = audit.energy_data?.gas_cost_per_therm || 1.25;
-  const floorArea = audit.floor_area || 1000;
+        const electricityRate = audit.energy_data?.electricity_cost_per_kwh || 0.12;
+        const gasRate = audit.energy_data?.gas_cost_per_therm || 1.25;
+        const floorArea = audit.floor_area || 1000;
 
-  // Determine baseline heating AFUE from audit if gas furnace exists
-  const hvacSystems = audit.hvac_systems || [];
-  let baselineAFUE = 0.9;
-  for (const sys of hvacSystems) {
-    if ((sys.system_type === 'furnace' || sys.system_type === 'boiler') && sys.fuel_type === 'natural_gas') {
-      const effNum = parseFloat(sys.efficiency_rating?.match(/[\d.]+/)?.[0]);
-      if (Number.isFinite(effNum) && effNum > 0 && effNum <= 100) {
-        baselineAFUE = Math.max(0.5, Math.min(0.98, effNum / 100));
-        break;
-      }
-    }
-  }
+        // Determine baseline heating AFUE from audit if gas furnace exists
+        const hvacSystems = audit.hvac_systems || [];
+        let baselineAFUE = 0.9;
+        for (const sys of hvacSystems) {
+          if ((sys.system_type === 'furnace' || sys.system_type === 'boiler') && sys.fuel_type === 'natural_gas') {
+            const effNum = parseFloat(sys.efficiency_rating?.match(/[\d.]+/)?.[0]);
+            if (Number.isFinite(effNum) && effNum > 0 && effNum <= 100) {
+              baselineAFUE = Math.max(0.5, Math.min(0.98, effNum / 100));
+              break;
+            }
+          }
+        }
 
-  // Helper: fetch climate bins once per call
-  async function getBins() {
-    return await getBinsForAudit(audit);
-  }
+        // Helper: fetch climate bins once per call
+        async function getBins() {
+          return await getBinsForAudit(audit);
+        }
 
-  // Instead of duplicating climate call, we piggyback on runBinAnalysis to obtain bins and core assumptions
-  // Build a thin wrapper to compute EP totals given overrides by reproducing runBinAnalysis steps inline here
-  async function computeWithOverrides(overrides) {
-    // We replicate the geometry + gains and fetch bins like runBinAnalysis does
-    // Essentials
-    const floorArea = toNum(audit.floor_area, 0);
-    if (!(floorArea > 0)) return null;
+        // Thin wrapper to compute EP totals given overrides (same basis as runBinAnalysis)
+        async function computeWithOverrides(overrides) {
+          const floorArea = toNum(audit.floor_area, 0);
+          if (!(floorArea > 0)) return null;
 
-    const stories = Math.max(1, Math.round(toNum(audit.number_of_stories, 1)));
-    const storyHeightFt = 10; const buildingHeightFt = storyHeightFt * stories;
-    const perimeterFt = 4 * Math.sqrt(floorArea);
-    const wallAreaFt2 = perimeterFt * buildingHeightFt;
-    const roofAreaFt2 = floorArea;
+          const stories = Math.max(1, Math.round(toNum(audit.number_of_stories, 1)));
+          const storyHeightFt = 10; const buildingHeightFt = storyHeightFt * stories;
+          const perimeterFt = 4 * Math.sqrt(floorArea);
+          const wallAreaFt2 = perimeterFt * buildingHeightFt;
+          const roofAreaFt2 = floorArea;
 
-    const baseRWall = clampMin(toNum(audit.building_envelope?.wall_construction?.insulation_r_value, 13), 1);
-    const R_wall = overrides.wall_r_value ? clampMin(toNum(overrides.wall_r_value, baseRWall), 1) : baseRWall;
-    const baseRRoof = clampMin(toNum(audit.building_envelope?.roof_construction?.insulation_r_value, 30), 1);
-    const R_roof = overrides.roof_r_value ? clampMin(toNum(overrides.roof_r_value, baseRRoof), 1) : baseRRoof;
-    const U_wall = 1 / R_wall; const U_roof = 1 / R_roof;
-    const providedWindowArea = (audit.windows_doors?.windows || []).reduce((sum, w) => sum + toNum(w?.total_area_sqft, 0), 0);
-    const windowAreaFt2 = providedWindowArea > 0 ? providedWindowArea : 0.15 * wallAreaFt2;
-    const U_window = 0.5;
+          const baseRWall = clampMin(toNum(audit.building_envelope?.wall_construction?.insulation_r_value, 13), 1);
+          const R_wall = overrides.wall_r_value ? clampMin(toNum(overrides.wall_r_value, baseRWall), 1) : baseRWall;
+          const baseRRoof = clampMin(toNum(audit.building_envelope?.roof_construction?.insulation_r_value, 30), 1);
+          const R_roof = overrides.roof_r_value ? clampMin(toNum(overrides.roof_r_value, baseRRoof), 1) : baseRRoof;
+          const U_wall = 1 / R_wall; const U_roof = 1 / R_roof;
+          const providedWindowArea = (audit.windows_doors?.windows || []).reduce((sum, w) => sum + toNum(w?.total_area_sqft, 0), 0);
+          const windowAreaFt2 = providedWindowArea > 0 ? providedWindowArea : 0.15 * wallAreaFt2;
+          const U_window = 0.5;
 
-    const ach = clampMin(toNum(audit.building_envelope?.air_sealing?.air_changes_per_hour, 0.7), 0.1);
-    const volumeFt3 = floorArea * storyHeightFt * stories; const cfm = (ach * volumeFt3) / 60;
-    const UA_infiltration = 1.08 * cfm; const UA_total = U_wall * wallAreaFt2 + U_roof * roofAreaFt2 + U_window * windowAreaFt2 + UA_infiltration;
+          const ach = clampMin(toNum(audit.building_envelope?.air_sealing?.air_changes_per_hour, 0.7), 0.1);
+          const volumeFt3 = floorArea * storyHeightFt * stories; const cfm = (ach * volumeFt3) / 60;
+          const UA_infiltration = 1.08 * cfm; const UA_total = U_wall * wallAreaFt2 + U_roof * roofAreaFt2 + U_window * windowAreaFt2 + UA_infiltration;
 
-    const lightWattsProvided = (audit.lighting_systems || []).reduce((sum, z) => sum + (toNum(z.wattage_per_fixture, 0) * toNum(z.quantity, 0)), 0);
-    const equipWattsProvided = (audit.appliances_equipment || []).reduce((sum, a) => sum + (toNum(a.power_rating_watts, 0) * toNum(a.quantity, 0)), 0);
-    let lightingW = lightWattsProvided > 0 ? lightWattsProvided : 1.0 * floorArea;
-    let equipmentW = equipWattsProvided > 0 ? equipWattsProvided : 0.75 * floorArea;
-    if (Number.isFinite(overrides.delta_lighting_watts)) lightingW = Math.max(0, lightingW + overrides.delta_lighting_watts);
+          const lightWattsProvided = (audit.lighting_systems || []).reduce((sum, z) => sum + (toNum(z.wattage_per_fixture, 0) * toNum(z.quantity, 0)), 0);
+          const equipWattsProvided = (audit.appliances_equipment || []).reduce((sum, a) => sum + (toNum(a.power_rating_watts, 0) * toNum(a.quantity, 0)), 0);
+          let lightingW = lightWattsProvided > 0 ? lightWattsProvided : 1.0 * floorArea;
+          let equipmentW = equipWattsProvided > 0 ? equipWattsProvided : 0.75 * floorArea;
+          if (Number.isFinite(overrides.delta_lighting_watts)) lightingW = Math.max(0, lightingW + overrides.delta_lighting_watts);
 
-    const peopleCount = toNum(audit.occupancy_hours?.people_count, Math.max(1, Math.round(floorArea / 200)));
-    const Q_internal_BTUh = (lightingW + equipmentW) * 3.412 + peopleCount * 245;
-    const Q_solar_avg_BTUh = windowAreaFt2 * 8;
+          const peopleCount = toNum(audit.occupancy_hours?.people_count, Math.max(1, Math.round(floorArea / 200)));
+          const Q_internal_BTUh = (lightingW + equipmentW) * 3.412 + peopleCount * 245;
+          const Q_solar_avg_BTUh = windowAreaFt2 * 8;
 
-    const T_heat_set = 68; const T_cool_set = 75;
-    let T_hbp = clamp(T_heat_set - Q_internal_BTUh / UA_total, 35, 75);
-    let T_cbp = clamp(T_cool_set - (Q_internal_BTUh + Q_solar_avg_BTUh) / UA_total, 35, 80);
+          const T_heat_set = 68; const T_cool_set = 75;
+          let T_hbp = clamp(T_heat_set - Q_internal_BTUh / UA_total, 35, 75);
+          let T_cbp = clamp(T_cool_set - (Q_internal_BTUh + Q_solar_avg_BTUh) / UA_total, 35, 80);
 
-    // Fetch climate bins using the same integration as runBinAnalysis
-    const binData = await getBins();
-    if (!Array.isArray(binData) || binData.length === 0) return null;
+          const binData = await getBins();
+          if (!Array.isArray(binData) || binData.length === 0) return null;
 
-    let annualHeatingBTU = 0; let annualCoolingBTU = 0;
-    for (const bin of binData) {
-      const T = toNum(bin.temp_f, null); const H = toNum(bin.hours, 0);
-      if (T === null || H <= 0) continue;
-      const heatRate = UA_total * Math.max(T_hbp - T, 0);
-      annualHeatingBTU += heatRate * H;
-      const coolRate = Math.max(UA_total * (T - T_cbp) + Q_internal_BTUh + Q_solar_avg_BTUh, 0);
-      annualCoolingBTU += coolRate * H;
-    }
+          let annualHeatingBTU = 0; let annualCoolingBTU = 0;
+          for (const bin of binData) {
+            const T = toNum(bin.temp_f, null); const H = toNum(bin.hours, 0);
+            if (T === null || H <= 0) continue;
+            const heatRate = UA_total * Math.max(T_hbp - T, 0);
+            annualHeatingBTU += heatRate * H;
+            const coolRate = Math.max(UA_total * (T - T_cbp) + Q_internal_BTUh + Q_solar_avg_BTUh, 0);
+            annualCoolingBTU += coolRate * H;
+          }
 
-    const coolingEER = Number.isFinite(overrides.cooling_eer) ? overrides.cooling_eer : 11.0;
-    const cooling_kWh = annualCoolingBTU / (coolingEER * 3412);
+          const coolingEER = Number.isFinite(overrides.cooling_eer) ? overrides.cooling_eer : 11.0;
+          const cooling_kWh = annualCoolingBTU / (coolingEER * 3412);
 
-    let heating_therms = 0; let heating_kWh = 0;
-    const heatingFuel = overrides.heating_fuel || 'gas';
-    if (heatingFuel === 'electric') {
-      const COP = Number.isFinite(overrides.heating_cop) ? overrides.heating_cop : 3.0;
-      heating_kWh = annualHeatingBTU / (COP * 3412);
-    } else {
-      const AFUE = Number.isFinite(overrides.heating_afue) ? overrides.heating_afue : 0.9;
-      heating_therms = annualHeatingBTU / (100000 * AFUE);
-    }
+          let heating_therms = 0; let heating_kWh = 0;
+          const heatingFuel = overrides.heating_fuel || 'gas';
+          if (heatingFuel === 'electric') {
+            const COP = Number.isFinite(overrides.heating_cop) ? overrides.heating_cop : 3.0;
+            heating_kWh = annualHeatingBTU / (COP * 3412);
+          } else {
+            const AFUE = Number.isFinite(overrides.heating_afue) ? overrides.heating_afue : 0.9;
+            heating_therms = annualHeatingBTU / (100000 * AFUE);
+          }
 
-    const hoursPerDay = toNum(audit.occupancy_hours?.hours_per_day, 10) || 10;
-    const daysPerWeek = toNum(audit.occupancy_hours?.days_per_week, 5) || 5;
-    const weeksPerYear = toNum(audit.occupancy_hours?.weeks_per_year, 52) || 52;
-    const opHours = hoursPerDay * daysPerWeek * weeksPerYear;
+          const hoursPerDay = toNum(audit.occupancy_hours?.hours_per_day, 10) || 10;
+          const daysPerWeek = toNum(audit.occupancy_hours?.days_per_week, 5) || 5;
+          const weeksPerYear = toNum(audit.occupancy_hours?.weeks_per_year, 52) || 52;
+          const opHours = hoursPerDay * daysPerWeek * weeksPerYear;
 
-    const lighting_kwh = (lightingW * opHours) / 1000;
-    const equipment_kwh = (equipmentW * opHours) / 1000;
-    const fans_kwh = 0.05 * cooling_kWh;
+          const lighting_kwh = (lightingW * opHours) / 1000;
+          const equipment_kwh = (equipmentW * opHours) / 1000;
+          const fans_kwh = 0.05 * cooling_kWh;
 
-    const total_kwh = lighting_kwh + equipment_kwh + fans_kwh + cooling_kWh + heating_kWh;
-    const total_therms = heating_therms;
+          const total_kwh = lighting_kwh + equipment_kwh + fans_kwh + cooling_kWh + heating_kWh;
+          const total_therms = heating_therms;
 
-    const annual_cost = total_kwh * electricityRate + total_therms * gasRate;
+          const annual_cost = total_kwh * electricityRate + total_therms * gasRate;
 
-    const CO2_tons_per_kWh = 0.000417; const CO2_tons_per_therm = 0.0053;
-    const co2_total = total_kwh * CO2_tons_per_kWh + total_therms * CO2_tons_per_therm;
+          const CO2_tons_per_kWh = 0.000417; const CO2_tons_per_therm = 0.0053;
+          const co2_total = total_kwh * CO2_tons_per_kWh + total_therms * CO2_tons_per_therm;
 
-    return {
-      totals: { electric_kwh: round1(total_kwh), gas_therms: round1(total_therms), annual_cost: Math.round(annual_cost), co2_tons: round3(co2_total) },
-      end_uses: { cooling_kwh: round1(cooling_kWh), heating_kwh: round1(heating_kWh), heating_therms: round1(heating_therms), lighting_kwh: Math.round(lighting_kwh), equipment_kwh: Math.round(equipment_kwh), fans_kwh: Math.round(fans_kwh) },
-    };
-  }
+          return {
+            totals: { electric_kwh: round1(total_kwh), gas_therms: round1(total_therms), annual_cost: Math.round(annual_cost), co2_tons: round3(co2_total) },
+            end_uses: { cooling_kwh: round1(cooling_kWh), heating_kwh: round1(heating_kWh), heating_therms: round1(heating_therms), lighting_kwh: Math.round(lighting_kwh), equipment_kwh: Math.round(equipment_kwh), fans_kwh: Math.round(fans_kwh) },
+          };
+        }
 
-  const base = await computeWithOverrides({ heating_afue: baselineAFUE });
+        const base = await computeWithOverrides({ heating_afue: baselineAFUE });
 
-  const recommendations = [];
+        const engineered = [];
 
-  // 1) Envelope: Wall insulation to R-20
-  const wallR = audit.building_envelope?.wall_construction?.insulation_r_value;
-  if (base && (!wallR || wallR < 20)) {
-    const after = await computeWithOverrides({ wall_r_value: 20 });
-    if (after) {
-      const annualSavings = Math.max(0, base.totals.annual_cost - after.totals.annual_cost);
-      const co2Saved = Math.max(0, base.totals.co2_tons - after.totals.co2_tons);
-      const wallArea = (4 * Math.sqrt(floorArea)) * (10 * (Math.max(1, Math.round(toNum(audit.number_of_stories, 1)))));
-      const cost = Math.round((wallArea || floorArea * 0.4) * 2.5);
-      recommendations.push({
-        category: 'Envelope',
-        title: 'Wall Insulation Upgrade',
-        description: `Upgrade wall insulation from ${wallR ? `R-${wallR}` : 'unknown'} to R-20`,
-        specificModel: `Insulation to achieve R-20`,
-        estimated_savings: Math.round(annualSavings),
-        co2_reduction_tons: round3(co2Saved),
-        implementation_cost: cost,
-        simple_payback_years: annualSavings > 0 ? Math.round((cost / annualSavings) * 10) / 10 : null,
-        npv: calculateNPV(annualSavings, cost, 30, 0.05),
-        irr_percent: calculateIRR(annualSavings, cost, 30),
-        lifespan_years: 30,
-        priority: annualSavings > 500 ? 'High' : 'Medium'
-      });
-    }
-  }
-
-  // Roof Insulation (to R-30)
-  const roofR = audit.building_envelope?.roof_construction?.insulation_r_value;
-  if (base && (!roofR || roofR < 30)) {
-    const after = await computeWithOverrides({ roof_r_value: 30, heating_afue: baselineAFUE });
-    if (after) {
-      const annualSavings = Math.max(0, base.totals.annual_cost - after.totals.annual_cost);
-      const co2Saved = Math.max(0, base.totals.co2_tons - after.totals.co2_tons);
-      const roofArea = floorArea;
-      const cost = Math.round(roofArea * 2.0);
-      recommendations.push({
-        category: 'Envelope',
-        title: 'Roof Insulation Upgrade',
-        description: `Increase roof insulation to R-30`,
-        specificModel: `Blown-in insulation to achieve R-30`,
-        estimated_savings: Math.round(annualSavings),
-        co2_reduction_tons: round3(co2Saved),
-        implementation_cost: cost,
-        simple_payback_years: annualSavings > 0 ? Math.round((cost / annualSavings) * 10) / 10 : null,
-        npv: calculateNPV(annualSavings, cost, 25, 0.05),
-        irr_percent: calculateIRR(annualSavings, cost, 25),
-        lifespan_years: 25,
-        priority: annualSavings > 300 ? 'High' : 'Medium'
-      });
-    }
-  }
-
-  // 2) Lighting: zone-level LED retrofits (simulate cooling interaction via internal gains)
-  const lightingSystems = audit.lighting_systems || [];
-  for (const system of lightingSystems) {
-    if (base && system.lamp_type !== 'led') {
-      const watts = toNum(system.wattage_per_fixture, 0); const quantity = toNum(system.quantity, 0);
-      if (watts > 0 && quantity > 0) {
-        const deltaW = -(watts * 0.75) * quantity; // reduce 75%
-        const after = await computeWithOverrides({ delta_lighting_watts: deltaW });
-        if (after) {
-          const annualSavings = Math.max(0, base.totals.annual_cost - after.totals.annual_cost);
-          const co2Saved = Math.max(0, base.totals.co2_tons - after.totals.co2_tons);
-          const cost = quantity * 50;
-          if (annualSavings > 10) {
-            recommendations.push({
-              category: 'Lighting',
-              title: `LED Retrofit - ${system.location || 'Lighting Zone'}`,
-              description: `Replace ${system.lamp_type} with LED`,
-              specificModel: `${Math.round(watts * 0.25)}W LED fixtures (${quantity} units)`,
+        // 1) Envelope: Wall insulation to R-20
+        const wallR = audit.building_envelope?.wall_construction?.insulation_r_value;
+        if (base && (!wallR || wallR < 20)) {
+          const after = await computeWithOverrides({ wall_r_value: 20 });
+          if (after) {
+            const annualSavings = Math.max(0, base.totals.annual_cost - after.totals.annual_cost);
+            const co2Saved = Math.max(0, base.totals.co2_tons - after.totals.co2_tons);
+            const wallArea = (4 * Math.sqrt(floorArea)) * (10 * (Math.max(1, Math.round(toNum(audit.number_of_stories, 1)))));
+            const cost = Math.round((wallArea || floorArea * 0.4) * 2.5);
+            engineered.push({
+              category: 'Envelope',
+              title: 'Wall Insulation Upgrade',
+              description: `Upgrade wall insulation from ${wallR ? `R-${wallR}` : 'unknown'} to R-20`,
+              specificModel: `Insulation to achieve R-20`,
               estimated_savings: Math.round(annualSavings),
               co2_reduction_tons: round3(co2Saved),
               implementation_cost: cost,
               simple_payback_years: annualSavings > 0 ? Math.round((cost / annualSavings) * 10) / 10 : null,
-              npv: calculateNPV(annualSavings, cost, 15, 0.05),
-              irr_percent: calculateIRR(annualSavings, cost, 15),
-              lifespan_years: 15,
+              npv: calculateNPV(annualSavings, cost, 30, 0.05),
+              irr_percent: calculateIRR(annualSavings, cost, 30),
+              lifespan_years: 30,
+              priority: annualSavings > 500 ? 'High' : 'Medium'
+            });
+          }
+        }
+
+        // Roof Insulation (to R-30)
+        const roofR = audit.building_envelope?.roof_construction?.insulation_r_value;
+        if (base && (!roofR || roofR < 30)) {
+          const after = await computeWithOverrides({ roof_r_value: 30, heating_afue: baselineAFUE });
+          if (after) {
+            const annualSavings = Math.max(0, base.totals.annual_cost - after.totals.annual_cost);
+            const co2Saved = Math.max(0, base.totals.co2_tons - after.totals.co2_tons);
+            const roofArea = floorArea;
+            const cost = Math.round(roofArea * 2.0);
+            engineered.push({
+              category: 'Envelope',
+              title: 'Roof Insulation Upgrade',
+              description: `Increase roof insulation to R-30`,
+              specificModel: `Blown-in insulation to achieve R-30`,
+              estimated_savings: Math.round(annualSavings),
+              co2_reduction_tons: round3(co2Saved),
+              implementation_cost: cost,
+              simple_payback_years: annualSavings > 0 ? Math.round((cost / annualSavings) * 10) / 10 : null,
+              npv: calculateNPV(annualSavings, cost, 25, 0.05),
+              irr_percent: calculateIRR(annualSavings, cost, 25),
+              lifespan_years: 25,
               priority: annualSavings > 300 ? 'High' : 'Medium'
             });
           }
         }
-      }
-    }
-  }
 
-  // 3) HVAC cooling efficiency upgrade to EER 16 (per system; evaluated vs baseline)
-  // Using hvacSystems defined above
-  for (const system of hvacSystems) {
-    const currentEff = parseFloat(system.efficiency_rating?.match(/[\d.]+/)?.[0]);
-    if (base && currentEff && currentEff < 16) {
-      const after = await computeWithOverrides({ cooling_eer: 16 });
-      if (after) {
-        const annualSavings = Math.max(0, base.totals.annual_cost - after.totals.annual_cost);
-        const co2Saved = Math.max(0, base.totals.co2_tons - after.totals.co2_tons);
-        const cost = Math.round((toNum(system.capacity_btu, floorArea * 30)) * 0.05);
-        if (annualSavings > 50) {
-          recommendations.push({
-            category: 'HVAC',
-            title: `HVAC Efficiency Upgrade - ${system.system_name || 'System'}`,
-            description: `Upgrade cooling efficiency to ~16 SEER/EER 16 equivalent`,
-            specificModel: `High-efficiency heat pump / RTU`,
-            estimated_savings: Math.round(annualSavings),
-            co2_reduction_tons: round3(co2Saved),
-            implementation_cost: cost,
-            simple_payback_years: annualSavings > 0 ? Math.round((cost / annualSavings) * 10) / 10 : null,
-            npv: calculateNPV(annualSavings, cost, 20, 0.05),
-            irr_percent: calculateIRR(annualSavings, cost, 20),
-            lifespan_years: 20,
-            priority: 'High'
-          });
-        }
-      }
-    }
-  }
-
-  // 3b) Heating system upgrade to 95% AFUE (if baseline AFUE is low)
-  if (base && baselineAFUE < 0.92) {
-    const after = await computeWithOverrides({ heating_afue: 0.95 });
-    if (after) {
-      const annualSavings = Math.max(0, base.totals.annual_cost - after.totals.annual_cost);
-      const co2Saved = Math.max(0, base.totals.co2_tons - after.totals.co2_tons);
-      const furnace = (hvacSystems || []).find(s => (s.system_type === 'furnace' || s.system_type === 'boiler') && s.capacity_btu);
-      const capacity = toNum(furnace?.capacity_btu, floorArea * 30);
-      const cost = Math.round((capacity || floorArea * 30) * 0.04);
-      if (annualSavings > 25) {
-        recommendations.push({
-          category: 'HVAC',
-          title: 'High-Efficiency Furnace Upgrade',
-          description: `Upgrade heating from ~${Math.round(baselineAFUE*100)}% AFUE to 95% AFUE`,
-          specificModel: `Condensing furnace (95% AFUE)`,
-          estimated_savings: Math.round(annualSavings),
-          co2_reduction_tons: round3(co2Saved),
-          implementation_cost: cost,
-          simple_payback_years: annualSavings > 0 ? Math.round((cost / annualSavings) * 10) / 10 : null,
-          npv: calculateNPV(annualSavings, cost, 20, 0.05),
-          irr_percent: calculateIRR(annualSavings, cost, 20),
-          lifespan_years: 20,
-          priority: annualSavings > 300 ? 'High' : 'Medium'
-        });
-      }
-    }
-  }
-
-  // Solar PV ECM (via PVWatts; offsets site kWh up to system size)
-  try {
-    const measuredKwh = toNum(audit.energy_data?.annual_electricity_kwh, 0);
-    const monthlyKwh = Array.isArray(audit.energy_data?.monthly_utility_data)
-      ? audit.energy_data.monthly_utility_data.reduce((s, m) => s + toNum(m?.electricity_kwh, 0), 0)
-      : 0;
-    const breakdownKwh =
-      toNum(audit.energy_data?.lighting_kwh, 0) +
-      toNum(audit.energy_data?.equipment_kwh, 0) +
-      toNum(audit.energy_data?.hvac_cooling_kwh, 0) +
-      toNum(audit.energy_data?.hvac_heating_kwh, 0);
-    const baselineKwh = (base?.totals?.electric_kwh || 0) || measuredKwh || monthlyKwh || breakdownKwh;
-    const city = audit.location?.city;
-    const state = audit.location?.state;
-    const zip = audit.location?.zip_code;
-    const fullAddress = audit.location?.address || (city && state ? `${city}, ${state}${zip ? ' ' + zip : ''}` : null);
-
-    if (baselineKwh > 0) {
-      // Determine tracking and array type
-      let array_type = 0;
-      const tracking = audit.solar_potential?.tracking_type;
-      if (tracking === 'single_axis') array_type = 1;
-      else if (tracking === 'dual_axis') array_type = 2;
-
-      // Determine system size: use provided, otherwise estimate to offset baseline
-      let systemKW = toNum(audit.solar_potential?.system_size_kw, 0);
-      if (!(systemKW > 0)) {
-        let perKwSafe = 1300; // default nationwide yield if PVWatts not usable
-        // First, estimate per-kW yield using a 1 kW PVWatts run when location is available
-        const probePayload = { system_capacity: 1, array_type };
-        if (fullAddress) {
-          probePayload.address = fullAddress;
-        } else if (city && state) {
-          probePayload.city = city;
-          probePayload.state = state;
-          if (zip) probePayload.zip_code = zip;
-        }
-        if (probePayload.address || (probePayload.city && probePayload.state)) {
-          try {
-            const probeRes = await base44.functions.invoke('getPVWattsData', probePayload);
-            const perKw = probeRes?.data?.system_metrics?.annual_production_kwh;
-            if (Number.isFinite(perKw) && perKw > 0) perKwSafe = perKw;
-          } catch (_e) {
-            // keep fallback perKwSafe
+        // 2) Lighting: zone-level LED retrofits (simulate cooling interaction via internal gains)
+        const lightingSystems = audit.lighting_systems || [];
+        for (const system of lightingSystems) {
+          if (base && system.lamp_type !== 'led') {
+            const watts = toNum(system.wattage_per_fixture, 0); const quantity = toNum(system.quantity, 0);
+            if (watts > 0 && quantity > 0) {
+              const deltaW = -(watts * 0.75) * quantity; // reduce 75%
+              const after = await computeWithOverrides({ delta_lighting_watts: deltaW });
+              if (after) {
+                const annualSavings = Math.max(0, base.totals.annual_cost - after.totals.annual_cost);
+                const co2Saved = Math.max(0, base.totals.co2_tons - after.totals.co2_tons);
+                const cost = quantity * 50;
+                if (annualSavings > 10) {
+                  engineered.push({
+                    category: 'Lighting',
+                    title: `LED Retrofit - ${system.location || 'Lighting Zone'}`,
+                    description: `Replace ${system.lamp_type} with LED`,
+                    specificModel: `${Math.round(watts * 0.25)}W LED fixtures (${quantity} units)`,
+                    estimated_savings: Math.round(annualSavings),
+                    co2_reduction_tons: round3(co2Saved),
+                    implementation_cost: cost,
+                    simple_payback_years: annualSavings > 0 ? Math.round((cost / annualSavings) * 10) / 10 : null,
+                    npv: calculateNPV(annualSavings, cost, 15, 0.05),
+                    irr_percent: calculateIRR(annualSavings, cost, 15),
+                    lifespan_years: 15,
+                    priority: annualSavings > 300 ? 'High' : 'Medium'
+                  });
+                }
+              }
+            }
           }
         }
-        systemKW = Math.max(1, Math.round(baselineKwh / perKwSafe));
-      }
 
-      // Final PVWatts run at chosen size
-      const pvPayload = { system_capacity: systemKW, array_type };
-      if (fullAddress) {
-        pvPayload.address = fullAddress;
-      } else if (city && state) {
-        pvPayload.city = city;
-        pvPayload.state = state;
-        if (zip) pvPayload.zip_code = zip;
-      }
-      let pv = null;
-      let annualProd = Math.round(systemKW * 1300); // default fallback yield
-      let estimated_cost = Math.round(systemKW * 1000 * 3.0); // default cost fallback
-      try {
-        const pvRes = await base44.functions.invoke('getPVWattsData', pvPayload);
-        pv = pvRes?.data;
-        const pvAnnual = pv?.system_metrics?.annual_production_kwh;
-        if (Number.isFinite(pvAnnual) && pvAnnual > 0) {
-          annualProd = pvAnnual;
+        // 3) HVAC cooling efficiency upgrade to EER 16 (per system; evaluated vs baseline)
+        for (const system of hvacSystems) {
+          const currentEff = parseFloat(system.efficiency_rating?.match(/[\d.]+/)?.[0]);
+          if (base && currentEff && currentEff < 16) {
+            const after = await computeWithOverrides({ cooling_eer: 16 });
+            if (after) {
+              const annualSavings = Math.max(0, base.totals.annual_cost - after.totals.annual_cost);
+              const co2Saved = Math.max(0, base.totals.co2_tons - after.totals.co2_tons);
+              const cost = Math.round((toNum(system.capacity_btu, floorArea * 30)) * 0.05);
+              if (annualSavings > 50) {
+                engineered.push({
+                  category: 'HVAC',
+                  title: `HVAC Efficiency Upgrade - ${system.system_name || 'System'}`,
+                  description: `Upgrade cooling efficiency to ~16 SEER/EER 16 equivalent`,
+                  specificModel: `High-efficiency heat pump / RTU`,
+                  estimated_savings: Math.round(annualSavings),
+                  co2_reduction_tons: round3(co2Saved),
+                  implementation_cost: cost,
+                  simple_payback_years: annualSavings > 0 ? Math.round((cost / annualSavings) * 10) / 10 : null,
+                  npv: calculateNPV(annualSavings, cost, 20, 0.05),
+                  irr_percent: calculateIRR(annualSavings, cost, 20),
+                  lifespan_years: 20,
+                  priority: 'High'
+                });
+              }
+            }
+          }
         }
-        const pvCost = pv?.system_metrics?.estimated_cost;
-        if (Number.isFinite(pvCost) && pvCost > 0) {
-          estimated_cost = pvCost;
+
+        // 3b) Heating system upgrade to 95% AFUE (if baseline AFUE is low)
+        if (base && baselineAFUE < 0.92) {
+          const after = await computeWithOverrides({ heating_afue: 0.95 });
+          if (after) {
+            const annualSavings = Math.max(0, base.totals.annual_cost - after.totals.annual_cost);
+            const co2Saved = Math.max(0, base.totals.co2_tons - after.totals.co2_tons);
+            const furnace = (hvacSystems || []).find(s => (s.system_type === 'furnace' || s.system_type === 'boiler') && s.capacity_btu);
+            const capacity = toNum(furnace?.capacity_btu, floorArea * 30);
+            const cost = Math.round((capacity || floorArea * 30) * 0.04);
+            if (annualSavings > 25) {
+              engineered.push({
+                category: 'HVAC',
+                title: 'High-Efficiency Furnace Upgrade',
+                description: `Upgrade heating from ~${Math.round(baselineAFUE*100)}% AFUE to 95% AFUE`,
+                specificModel: `Condensing furnace (95% AFUE)`,
+                estimated_savings: Math.round(annualSavings),
+                co2_reduction_tons: round3(co2Saved),
+                implementation_cost: cost,
+                simple_payback_years: annualSavings > 0 ? Math.round((cost / annualSavings) * 10) / 10 : null,
+                npv: calculateNPV(annualSavings, cost, 20, 0.05),
+                irr_percent: calculateIRR(annualSavings, cost, 20),
+                lifespan_years: 20,
+                priority: annualSavings > 300 ? 'High' : 'Medium'
+              });
+            }
+          }
         }
-      } catch (_) {
-        // keep fallbacks
+
+        // Solar PV ECM (via PVWatts; offsets site kWh up to system size)
+        try {
+          const measuredKwh = toNum(audit.energy_data?.annual_electricity_kwh, 0);
+          const monthlyKwh = Array.isArray(audit.energy_data?.monthly_utility_data)
+            ? audit.energy_data.monthly_utility_data.reduce((s, m) => s + toNum(m?.electricity_kwh, 0), 0)
+            : 0;
+          const breakdownKwh =
+            toNum(audit.energy_data?.lighting_kwh, 0) +
+            toNum(audit.energy_data?.equipment_kwh, 0) +
+            toNum(audit.energy_data?.hvac_cooling_kwh, 0) +
+            toNum(audit.energy_data?.hvac_heating_kwh, 0);
+          const baselineKwh = (base?.totals?.electric_kwh || 0) || measuredKwh || monthlyKwh || breakdownKwh;
+          const city = audit.location?.city;
+          const state = audit.location?.state;
+          const zip = audit.location?.zip_code;
+          const fullAddress = audit.location?.address || (city && state ? `${city}, ${state}${zip ? ' ' + zip : ''}` : null);
+
+          if (baselineKwh > 0) {
+            let array_type = 0;
+            const tracking = audit.solar_potential?.tracking_type;
+            if (tracking === 'single_axis') array_type = 1;
+            else if (tracking === 'dual_axis') array_type = 2;
+
+            let systemKW = toNum(audit.solar_potential?.system_size_kw, 0);
+            if (!(systemKW > 0)) {
+              let perKwSafe = 1300;
+              const probePayload = { system_capacity: 1, array_type };
+              if (fullAddress) {
+                probePayload.address = fullAddress;
+              } else if (city && state) {
+                probePayload.city = city;
+                probePayload.state = state;
+                if (zip) probePayload.zip_code = zip;
+              }
+              if (probePayload.address || (probePayload.city && probePayload.state)) {
+                try {
+                  const probeRes = await base44.functions.invoke('getPVWattsData', probePayload);
+                  const perKw = probeRes?.data?.system_metrics?.annual_production_kwh;
+                  if (Number.isFinite(perKw) && perKw > 0) perKwSafe = perKw;
+                } catch (_e) {}
+              }
+              systemKW = Math.max(1, Math.round(baselineKwh / perKwSafe));
+            }
+
+            const pvPayload = { system_capacity: systemKW, array_type };
+            if (fullAddress) {
+              pvPayload.address = fullAddress;
+            } else if (city && state) {
+              pvPayload.city = city;
+              pvPayload.state = state;
+              if (zip) pvPayload.zip_code = zip;
+            }
+            let pv = null;
+            let annualProd = Math.round(systemKW * 1300);
+            let estimated_cost = Math.round(systemKW * 1000 * 3.0);
+            try {
+              const pvRes = await base44.functions.invoke('getPVWattsData', pvPayload);
+              pv = pvRes?.data;
+              const pvAnnual = pv?.system_metrics?.annual_production_kwh;
+              if (Number.isFinite(pvAnnual) && pvAnnual > 0) annualProd = pvAnnual;
+              const pvCost = pv?.system_metrics?.estimated_cost;
+              if (Number.isFinite(pvCost) && pvCost > 0) estimated_cost = pvCost;
+            } catch (_) {}
+
+            const offsetKwh = Math.max(0, Math.min(annualProd, baselineKwh));
+            const electricityRateLocal = audit.energy_data?.electricity_cost_per_kwh || 0.12;
+            const CO2_tons_per_kWh = 0.000417;
+            const annualSavings = offsetKwh * electricityRateLocal;
+            const co2Saved = offsetKwh * CO2_tons_per_kWh;
+
+            engineered.push({
+              category: 'Renewable',
+              title: `Solar PV - ${systemKW} kW`,
+              description: 'Install rooftop PV to offset site electricity consumption (PVWatts-based or estimated).',
+              specificModel: pv?.system_metrics?.tracking_type ? `${pv.system_metrics.tracking_type} tracking` : 'PV system',
+              estimated_savings: Math.round(annualSavings),
+              co2_reduction_tons: round3(co2Saved),
+              implementation_cost: estimated_cost,
+              simple_payback_years: annualSavings > 0 ? Math.round((estimated_cost / annualSavings) * 10) / 10 : null,
+              npv: calculateNPV(annualSavings, estimated_cost, 25, 0.05),
+              irr_percent: calculateIRR(annualSavings, estimated_cost, 25),
+              lifespan_years: 25,
+              priority: annualSavings > 500 ? 'High' : 'Medium'
+            });
+          }
+        } catch (_e) { }
+
+        // =============== AI-POWERED SUGGESTIONS (merge with engineered) ===============
+        function pick(obj, keys) {
+          const out = {}; keys.forEach(k => { if (obj?.[k] !== undefined) out[k] = obj[k]; }); return out;
+        }
+        const complianceItems = audit.code_compliance?.analysis_results?.compliance_items || [];
+        const nonCompliant = complianceItems.filter(ci => ci?.status === 'non_compliant');
+
+        const minimalAudit = {
+          project_name: audit.project_name,
+          building_name: audit.building_name,
+          building_type: audit.building_type,
+          floor_area: audit.floor_area,
+          location: pick(audit.location || {}, ['address','city','state','zip_code','latitude','longitude','climate_zone']),
+          energy_rates: { electricity_cost_per_kwh: electricityRate, gas_cost_per_therm: gasRate },
+          energy_data: pick(audit.energy_data || {}, ['annual_electricity_kwh','annual_gas_therms','peak_demand_kw']),
+          hvac_systems: (audit.hvac_systems || []).map(s => pick(s, ['system_name','system_type','fuel_type','capacity_btu','efficiency_rating','age_years','condition'])),
+          lighting_summary: {
+            total_watts: (audit.lighting_systems || []).reduce((sum,z)=> sum + (toNum(z.wattage_per_fixture,0)*toNum(z.quantity,0)),0),
+            non_led_fixtures: (audit.lighting_systems || []).filter(z => (z.lamp_type||'').toLowerCase() !== 'led').length
+          },
+          code_compliance_gaps: nonCompliant.map(ci => pick(ci, ['category','requirement','code_value','actual_value','priority'])) ,
+          analysis_results: audit.advanced_analysis_results || null
+        };
+
+        async function generateAiEcmSuggestions() {
+          const prompt = `You are an expert energy auditor. Given the building audit data below, suggest the most impactful Energy Conservation Measures (ECMs). Each ECM must include: category (hvac, lighting, envelope, controls, renewable), title, description, targeted_code_items (IDs or brief names) if it addresses a non-compliant item, savings_kwh, savings_therms, cost_savings_usd (using provided energy rates), co2_reduction_tons, implementation_cost, simple_payback_years, npv, irr_percent, lifespan_years, and priority (critical|high|medium|low).
+
+Use the building type, floor area, climate/location, energy usage, existing systems, and compliance gaps to tailor the list. Prefer measures with strong ROI and those fixing code gaps. Keep numbers reasonable and consistent with provided rates (electricity ${electricityRate}/kWh, gas ${gasRate}/therm). Return 6–10 ECMs.
+
+Existing engineered ECMs (avoid exact duplicates by title): ${JSON.stringify(engineered.map(e=>({title:e.title, category:e.category}))).slice(0, 2000)}
+
+AUDIT DATA (trimmed):\n${JSON.stringify(minimalAudit).slice(0, 7000)}`;
+
+          const schema = {
+            type: 'object',
+            properties: {
+              recommendations: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  properties: {
+                    category: { type: 'string' },
+                    title: { type: 'string' },
+                    description: { type: 'string' },
+                    targeted_code_items: { type: 'array', items: { type: 'string' } },
+                    savings_kwh: { type: 'number' },
+                    savings_therms: { type: 'number' },
+                    cost_savings_usd: { type: 'number' },
+                    co2_reduction_tons: { type: 'number' },
+                    implementation_cost: { type: 'number' },
+                    simple_payback_years: { type: 'number' },
+                    npv: { type: 'number' },
+                    irr_percent: { type: 'number' },
+                    lifespan_years: { type: 'number' },
+                    priority: { type: 'string' }
+                  }
+                }
+              }
+            },
+            required: ['recommendations']
+          };
+
+          const ai = await base44.integrations.Core.InvokeLLM({ prompt, response_json_schema: schema });
+          const aiList = Array.isArray(ai?.recommendations) ? ai.recommendations : [];
+          return aiList;
+        }
+
+        function sanitizeAndMap(rec) {
+          const es = Number.isFinite(rec.cost_savings_usd) ? rec.cost_savings_usd : (
+            (Number(rec.savings_kwh)||0) * electricityRate + (Number(rec.savings_therms)||0) * gasRate
+          );
+          const payback = (es > 0 && Number.isFinite(rec.implementation_cost) && rec.implementation_cost > 0)
+            ? Math.round((rec.implementation_cost / es) * 10) / 10
+            : null;
+          const out = {
+            category: rec.category || 'Other',
+            title: rec.title || 'ECM',
+            description: rec.description || '',
+            specificModel: rec.specificModel || undefined,
+            estimated_savings: Math.round(es || 0),
+            co2_reduction_tons: Number.isFinite(rec.co2_reduction_tons) ? round3(rec.co2_reduction_tons) : undefined,
+            implementation_cost: Number.isFinite(rec.implementation_cost) ? Math.round(rec.implementation_cost) : undefined,
+            simple_payback_years: Number.isFinite(rec.simple_payback_years) ? rec.simple_payback_years : payback,
+            npv: Number.isFinite(rec.npv) ? Math.round(rec.npv) : undefined,
+            irr_percent: Number.isFinite(rec.irr_percent) ? Math.round(rec.irr_percent*10)/10 : undefined,
+            lifespan_years: Number.isFinite(rec.lifespan_years) ? Math.round(rec.lifespan_years) : undefined,
+            priority: rec.priority || 'Medium',
+            // extras (not required in schema but useful in UI)
+            savings_kwh: Number.isFinite(rec.savings_kwh) ? Math.round(rec.savings_kwh) : undefined,
+            savings_therms: Number.isFinite(rec.savings_therms) ? Math.round(rec.savings_therms) : undefined,
+            code_compliance_related: Array.isArray(rec.targeted_code_items) && rec.targeted_code_items.length > 0 ? true : undefined,
+            targeted_code_items: Array.isArray(rec.targeted_code_items) ? rec.targeted_code_items.slice(0,5) : undefined,
+            ai_generated: true
+          };
+          return out;
+        }
+
+        const aiListRaw = await generateAiEcmSuggestions().catch(() => []);
+        const aiMapped = aiListRaw.map(sanitizeAndMap);
+
+        // Merge engineered + AI, dedupe by title (case-insensitive)
+        const seen = new Set();
+        const merged = [];
+        for (const rec of [...engineered, ...aiMapped]) {
+          const key = (rec.title || '').toLowerCase().trim();
+          if (key && !seen.has(key)) { seen.add(key); merged.push(rec); }
+        }
+
+        return merged.sort((a, b) => (b.estimated_savings || 0) - (a.estimated_savings || 0));
       }
-
-      const offsetKwh = Math.max(0, Math.min(annualProd, baselineKwh));
-      const electricityRateLocal = audit.energy_data?.electricity_cost_per_kwh || 0.12;
-      const CO2_tons_per_kWh = 0.000417;
-      const annualSavings = offsetKwh * electricityRateLocal;
-      const co2Saved = offsetKwh * CO2_tons_per_kWh;
-
-      recommendations.push({
-        category: 'Renewable',
-        title: `Solar PV - ${systemKW} kW`,
-        description: 'Install rooftop PV to offset site electricity consumption (PVWatts-based or estimated).',
-        specificModel: pv?.system_metrics?.tracking_type ? `${pv.system_metrics.tracking_type} tracking` : 'PV system',
-        estimated_savings: Math.round(annualSavings),
-        co2_reduction_tons: round3(co2Saved),
-        implementation_cost: estimated_cost,
-        simple_payback_years: annualSavings > 0 ? Math.round((estimated_cost / annualSavings) * 10) / 10 : null,
-        npv: calculateNPV(annualSavings, estimated_cost, 25, 0.05),
-        irr_percent: calculateIRR(annualSavings, estimated_cost, 25),
-        lifespan_years: 25,
-        priority: annualSavings > 500 ? 'High' : 'Medium'
-      });
-    }
-  } catch (_e) {
-    // ignore PV errors; do not block other ECMs
-  }
-
-  return recommendations.sort((a, b) => (b.estimated_savings || 0) - (a.estimated_savings || 0));
-}
 
 function calculateNPV(annualSavings, initialCost, lifespan, discountRate) {
   let npv = -initialCost;

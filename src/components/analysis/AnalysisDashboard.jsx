@@ -38,11 +38,12 @@ import { Tooltip as UiTooltip, TooltipContent, TooltipProvider, TooltipTrigger }
 import CodeComplianceAnalyzer from './CodeComplianceAnalyzer';
 
 const categoryIcons = {
-  HVAC: <Thermometer className="w-4 h-4" />,
-  Lighting: <Lightbulb className="w-4 h-4" />,
-  Appliances: <Settings className="w-4 h-4" />,
-  Other: <Zap className="w-4 h-4" />,
-};
+        HVAC: <Thermometer className="w-4 h-4" />,
+        Lighting: <Lightbulb className="w-4 h-4" />,
+        Appliances: <Settings className="w-4 h-4" />,
+        Renewable: <Leaf className="w-4 h-4" />,
+        Other: <Zap className="w-4 h-4" />,
+      };
 
 const priorityColors = {
   High: "bg-red-100 text-red-800",

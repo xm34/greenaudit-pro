@@ -485,6 +485,203 @@ async function analyzeIntervalData(base44, fileUri, audit) {
   }
 }
 
+// Synthetic 15-min interval generation from monthly utility data
+async function analyzeFromMonthly(base44, audit) {
+  try {
+    // Build monthly electricity totals map (index 0-11)
+    const monthly = new Array(12).fill(0);
+    const items = Array.isArray(audit?.energy_data?.monthly_utility_data) ? audit.energy_data.monthly_utility_data : [];
+    const monthNameToIndex = {
+      jan: 0, january: 0,
+      feb: 1, february: 1,
+      mar: 2, march: 2,
+      apr: 3, april: 3,
+      may: 4,
+      jun: 5, june: 5,
+      jul: 6, july: 6,
+      aug: 7, august: 7,
+      sep: 8, sept: 8, september: 8,
+      oct: 9, october: 9,
+      nov: 10, november: 10,
+      dec: 11, december: 11,
+    };
+    for (const it of items) {
+      const mRaw = (it?.month || '').toString().trim();
+      let mIdx = null;
+      if (/^\d+$/.test(mRaw)) {
+        const n = parseInt(mRaw, 10);
+        if (n >= 1 && n <= 12) mIdx = n - 1;
+      } else if (mRaw) {
+        const key = mRaw.toLowerCase();
+        if (key in monthNameToIndex) mIdx = monthNameToIndex[key];
+      }
+      if (mIdx != null) {
+        const kwh = Number(it?.electricity_kwh) || 0;
+        monthly[mIdx] += Math.max(0, kwh);
+      }
+    }
+    const totalMonthly = monthly.reduce((s,v)=>s+v,0);
+    if (!(totalMonthly > 0)) {
+      return { interval_analysis: null, bin_analysis_15min: null };
+    }
+
+    // Geocode + hourly temps for alignment (2020 ERA5 as in other flows)
+    let hourly = null;
+    try {
+      const city = audit?.location?.city; const state = audit?.location?.state; const zip = audit?.location?.zip_code; const address = audit?.location?.address;
+      const query = address || (city && state ? `${city}, ${state}${zip ? ' ' + zip : ''}` : null);
+      if (query) {
+        const contactEmail = Deno.env.get('NREL_EMAIL');
+        const geo = await geocodeLocation(query, contactEmail);
+        if (geo) hourly = await fetchHourlyTemps(geo.lat, geo.lon);
+      }
+    } catch (_e) {}
+    if (!hourly?.time?.length || !hourly?.tempsF?.length || hourly.time.length !== hourly.tempsF.length) {
+      return { interval_analysis: null, bin_analysis_15min: null };
+    }
+
+    // Build hourly weights by temperature deviation around 60°F, then scale to monthly totals
+    const bp = 60;
+    const time = hourly.time; const tempsF = hourly.tempsF;
+    const hourWeights = new Array(time.length).fill(0);
+    const monthHours = Array.from({length:12}, ()=>({ idxs: [], sumW: 0 }));
+
+    for (let i=0; i<time.length; i++) {
+      const ts = new Date(time[i]);
+      const m = ts.getUTCMonth();
+      const T = tempsF[i];
+      const w = 0.3 + 0.7 * Math.min(1, Math.max(0, Math.abs((T ?? bp) - bp) / 30)); // 0.3..1.0
+      hourWeights[i] = w;
+      monthHours[m].idxs.push(i);
+      monthHours[m].sumW += w;
+    }
+
+    // Distribute monthly kWh to each hour, then expand to 15-min intervals
+    const intervals = []; // {tsMs, kW}
+    let peakKW = 0; let totalKWh = 0; let count = 0;
+    const hourBuckets = {};
+
+    for (let m=0; m<12; m++) {
+      const monthKwh = monthly[m] || 0;
+      const sumW = monthHours[m].sumW || 0;
+      for (const i of monthHours[m].idxs) {
+        const ts = new Date(time[i]);
+        const kwhHour = sumW > 0 ? monthKwh * (hourWeights[i] / sumW) : 0;
+        const kW = kwhHour; // since 1 hour period
+        // Expand to 4 quarters
+        for (let q=0; q<4; q++) {
+          const tsMs = ts.getTime() + q * 15 * 60 * 1000;
+          intervals.push({ tsMs, kW });
+          peakKW = Math.max(peakKW, kW);
+          totalKWh += kW * 0.25;
+          count += 1;
+          const h = new Date(tsMs).getHours();
+          if (!hourBuckets[h]) hourBuckets[h] = { sum: 0, n: 0 };
+          hourBuckets[h].sum += kW; hourBuckets[h].n += 1;
+        }
+      }
+    }
+
+    // Interpolate temps to 15-min intervals
+    const timeMs = time.map(t => new Date(t).getTime());
+    const vals = tempsF;
+    const temps = [];
+    let idx = 0;
+    for (const r of intervals) {
+      while (idx + 1 < timeMs.length && timeMs[idx + 1] <= r.tsMs) idx++;
+      const t0 = timeMs[idx]; const t1 = timeMs[Math.min(idx+1, timeMs.length-1)];
+      const v0 = vals[idx]; const v1 = vals[Math.min(idx+1, vals.length-1)];
+      const frac = t1 > t0 ? (r.tsMs - t0) / (t1 - t0) : 0;
+      const tempF = (v0 != null && v1 != null) ? (v0 + (v1 - v0) * Math.max(0, Math.min(1, frac))) : null;
+      temps.push(tempF);
+    }
+
+    // Build 5°F bins with 15-min weighting
+    const binMap = new Map();
+    const seriesT = []; const seriesKW = [];
+    for (let i=0; i<intervals.length; i++) {
+      const tF = temps[i]; const kW = intervals[i].kW;
+      if (tF == null || !isFinite(kW)) continue;
+      seriesT.push(tF); seriesKW.push(kW);
+      const key = Math.round(tF/5)*5;
+      const cur = binMap.get(key) || { count:0, hours:0, sum_kw:0, min_kw:Infinity, max_kw:-Infinity };
+      cur.count += 1; cur.hours += 0.25; cur.sum_kw += kW; cur.min_kw = Math.min(cur.min_kw, kW); cur.max_kw = Math.max(cur.max_kw, kW);
+      binMap.set(key, cur);
+    }
+
+    const bins_5f = Array.from(binMap.entries()).sort((a,b)=>a[0]-b[0]).map(([temp_f, v]) => ({
+      temp_f,
+      intervals: v.count,
+      hours: Number(v.hours.toFixed(2)),
+      avg_kw: Number((v.sum_kw / Math.max(1, v.count)).toFixed(2)),
+      min_kw: Number(v.min_kw.toFixed(2)),
+      max_kw: Number(v.max_kw.toFixed(2)),
+      total_kwh: Number((v.sum_kw * 0.25).toFixed(1))
+    }));
+
+    function percentile(arr, p) {
+      if (!arr?.length) return null; const s=[...arr].sort((a,b)=>a-b); const i=(s.length-1)*p; const lo=Math.floor(i), hi=Math.ceil(i); return lo===hi?s[lo]:s[lo]+(s[hi]-s[lo])*(i-lo);
+    }
+    function linSlope(xs, ys) {
+      const n = Math.min(xs.length, ys.length); if (n<2) return 0;
+      let sumX=0,sumY=0,sumXY=0,sumXX=0; for (let i=0;i<n;i++){ const x=xs[i], y=ys[i]; sumX+=x; sumY+=y; sumXY+=x*y; sumXX+=x*x; }
+      const denom = n*sumXX - sumX*sumX; if (denom===0) return 0; return (n*sumXY - sumX*sumY)/denom;
+    }
+
+    const base_kw = percentile(seriesKW, 0.10) ?? 0;
+    let bestBP = 60; let bestScore = -Infinity;
+    for (let bpTest=45; bpTest<=75; bpTest++) {
+      const coldX=[]; const coldY=[]; const hotX=[]; const hotY=[];
+      for (let i=0;i<seriesT.length;i++) {
+        const T = seriesT[i]; const K = seriesKW[i];
+        if (T < bpTest) { coldX.push(T); coldY.push(K); } else if (T > bpTest) { hotX.push(T); hotY.push(K); }
+      }
+      const slopeCold = linSlope(coldX, coldY);
+      const slopeHot = linSlope(hotX, hotY);
+      const score = Math.max(0, -slopeCold) + Math.max(0, slopeHot);
+      if (score > bestScore && (coldX.length>=10 || hotX.length>=10)) { bestScore = score; bestBP = bpTest; }
+    }
+
+    let heatingKwh = 0; let coolingKwh = 0; let alignedCount = 0;
+    for (let i=0;i<seriesT.length;i++) {
+      const T = seriesT[i]; const K = seriesKW[i]; const delta = Math.max(0, K - base_kw);
+      if (T < bestBP) heatingKwh += delta * 0.25; else if (T > bestBP) coolingKwh += delta * 0.25;
+      alignedCount++;
+    }
+
+    const hours = Object.keys(hourBuckets).map(h=>parseInt(h,10)).sort((a,b)=>a-b);
+    const hourlyProfile = hours.map(h=>({ hour: h, average_kw: Number((hourBuckets[h].sum/hourBuckets[h].n).toFixed(2)) }));
+    const totalHours = count * 0.25; const avgKW = totalHours>0 ? totalKWh/totalHours : 0; const loadFactor = peakKW>0 ? (avgKW/peakKW)*100 : 0;
+
+    const interval_analysis = {
+      peak_demand_kw: Number(peakKW.toFixed(2)),
+      average_load_kw: Number(avgKW.toFixed(2)),
+      load_factor_percent: Number(loadFactor.toFixed(1)),
+      total_kwh: Number(totalMonthly.toFixed(0)),
+      load_profile_data: hourlyProfile,
+      intervals_parsed: intervals.length,
+      intervals_aligned: alignedCount
+    };
+
+    const bin_analysis_15min = {
+      balance_point_f: bestBP,
+      heating_kwh: Number(heatingKwh.toFixed(1)),
+      heating_therms: 0,
+      cooling_kwh: Number(coolingKwh.toFixed(1)),
+      bins_5f,
+      assumptions: {
+        method: 'synthetic_15min_from_monthly',
+        base_kw: Number((base_kw||0).toFixed(2)),
+        bin_size_f: 5
+      }
+    };
+
+    return { interval_analysis, bin_analysis_15min };
+  } catch (_e) {
+    return { interval_analysis: null, bin_analysis_15min: null };
+  }
+}
+
 // EnergyPlus-style engine: compute annual energy using heat balance equations and bin weather
 function epComputeAnnual(audit, overrides = {}) {
   // Geometry and envelope (same basis as runBinAnalysis but supports overrides)

@@ -35,6 +35,9 @@ Deno.serve(async (req) => {
     let intervalResult = null;
     if (interval_data_file_uri) {
       intervalResult = await analyzeIntervalData(base44, interval_data_file_uri, auditData);
+    } else if (Array.isArray(auditData?.energy_data?.monthly_utility_data) && auditData.energy_data.monthly_utility_data.length > 0) {
+      // NEW: synthesize 15-min from monthly when no CSV
+      intervalResult = await analyzeFromMonthly(base44, auditData);
     }
     let binAnalysis = intervalResult?.bin_analysis_15min || null;
     if (!binAnalysis) {

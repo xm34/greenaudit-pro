@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { createPageUrl } from '@/utils';
 import { EnergyAudit } from '@/entities/EnergyAudit';
@@ -70,6 +70,42 @@ const formatPercent = (value) => {
 export default function AnalysisDashboard({ audit, onAuditUpdate }) {
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [currentAudit, setCurrentAudit] = useState(audit);
+  // Weather/climate info for label + monthly temps chart
+  const [climateInfo, setClimateInfo] = useState({ source: null, location: null, monthlyTemps: [] });
+
+  useEffect(() => {
+    const fetchClimate = async () => {
+      try {
+        const loc = (audit || currentAudit)?.location || {};
+        const payload = {
+          city: loc?.city || null,
+          state: loc?.state || null,
+          zip_code: loc?.zip_code || null,
+          address: loc?.address || null
+        };
+        const res = await base44.functions.invoke('getClimateData', payload);
+        const source = res?.data?.source || null;
+        const location = res?.data?.data?.location || null;
+        const months = res?.data?.data?.monthly_avg_temps_f || null;
+        if (Array.isArray(months) && months.length === 12) {
+          setClimateInfo({
+            source,
+            location,
+            monthlyTemps: months.map((v, i) => ({
+              month: ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][i],
+              temp_f: v
+            }))
+          });
+        } else {
+          setClimateInfo({ source, location, monthlyTemps: [] });
+        }
+      } catch (_e) {
+        setClimateInfo({ source: null, location: null, monthlyTemps: [] });
+      }
+    };
+    fetchClimate();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [audit?.id]);
 
   const handleRunAnalysis = useCallback(async () => {
     if (!audit || !audit.id) return;
@@ -128,6 +164,12 @@ export default function AnalysisDashboard({ audit, onAuditUpdate }) {
                   Bin Method Energy Analysis
                 </CardTitle>
                 <p className="text-slate-600 text-sm">More accurate HVAC consumption based on hourly temperature data.</p>
+                {climateInfo.source && (
+                  <p className="text-xs text-slate-500 mt-1">
+                    Weather source: {climateInfo.source === 'open-meteo_era5' ? 'ERA5 historical (Open‑Meteo)' : climateInfo.source}
+                    {climateInfo.location ? ` • ${climateInfo.location}` : ''}
+                  </p>
+                )}
               </CardHeader>
               <CardContent>
                 <div className="grid grid-cols-2 gap-4 text-center">
@@ -167,6 +209,21 @@ export default function AnalysisDashboard({ audit, onAuditUpdate }) {
                     </UiTooltip>
                   </TooltipProvider>
                 </div>
+
+                {climateInfo.monthlyTemps?.length === 12 && (
+                  <div className="mt-6">
+                    <p className="text-sm font-medium text-slate-700 mb-2">Monthly Average Outdoor Temperature (°F)</p>
+                    <ResponsiveContainer width="100%" height={180}>
+                      <BarChart data={climateInfo.monthlyTemps}>
+                        <CartesianGrid strokeDasharray="3 3" />
+                        <XAxis dataKey="month" />
+                        <YAxis domain={['auto','auto']} />
+                        <Tooltip />
+                        <Bar dataKey="temp_f" fill="#60a5fa" name="Avg Temp (°F)" />
+                      </BarChart>
+                    </ResponsiveContainer>
+                  </div>
+                )}
               </CardContent>
             </Card>
           ) : (

@@ -775,18 +775,29 @@ async function generateECMRecommendations(base44, audit) {
         pvPayload.state = state;
         if (zip) pvPayload.zip_code = zip;
       }
-      const pvRes = await base44.functions.invoke('getPVWattsData', pvPayload);
-      const pv = pvRes?.data;
-      let annualProd = pv?.system_metrics?.annual_production_kwh;
-      if (!Number.isFinite(annualProd) || annualProd <= 0) {
-        annualProd = Math.round(systemKW * 1300); // fallback yield if PVWatts not available
+      let pv = null;
+      let annualProd = Math.round(systemKW * 1300); // default fallback yield
+      let estimated_cost = Math.round(systemKW * 1000 * 3.0); // default cost fallback
+      try {
+        const pvRes = await base44.functions.invoke('getPVWattsData', pvPayload);
+        pv = pvRes?.data;
+        const pvAnnual = pv?.system_metrics?.annual_production_kwh;
+        if (Number.isFinite(pvAnnual) && pvAnnual > 0) {
+          annualProd = pvAnnual;
+        }
+        const pvCost = pv?.system_metrics?.estimated_cost;
+        if (Number.isFinite(pvCost) && pvCost > 0) {
+          estimated_cost = pvCost;
+        }
+      } catch (_) {
+        // keep fallbacks
       }
+
       const offsetKwh = Math.max(0, Math.min(annualProd, baselineKwh));
       const electricityRateLocal = audit.energy_data?.electricity_cost_per_kwh || 0.12;
       const CO2_tons_per_kWh = 0.000417;
       const annualSavings = offsetKwh * electricityRateLocal;
       const co2Saved = offsetKwh * CO2_tons_per_kWh;
-      const cost = pv?.system_metrics?.estimated_cost || Math.round(systemKW * 1000 * 3.0);
 
       recommendations.push({
         category: 'Renewable',
@@ -795,10 +806,10 @@ async function generateECMRecommendations(base44, audit) {
         specificModel: pv?.system_metrics?.tracking_type ? `${pv.system_metrics.tracking_type} tracking` : 'PV system',
         estimated_savings: Math.round(annualSavings),
         co2_reduction_tons: round3(co2Saved),
-        implementation_cost: cost,
-        simple_payback_years: annualSavings > 0 ? Math.round((cost / annualSavings) * 10) / 10 : null,
-        npv: calculateNPV(annualSavings, cost, 25, 0.05),
-        irr_percent: calculateIRR(annualSavings, cost, 25),
+        implementation_cost: estimated_cost,
+        simple_payback_years: annualSavings > 0 ? Math.round((estimated_cost / annualSavings) * 10) / 10 : null,
+        npv: calculateNPV(annualSavings, estimated_cost, 25, 0.05),
+        irr_percent: calculateIRR(annualSavings, estimated_cost, 25),
         lifespan_years: 25,
         priority: annualSavings > 500 ? 'High' : 'Medium'
       });

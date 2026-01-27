@@ -744,7 +744,8 @@ async function generateECMRecommendations(base44, audit) {
       // Determine system size: use provided, otherwise estimate to offset baseline
       let systemKW = toNum(audit.solar_potential?.system_size_kw, 0);
       if (!(systemKW > 0)) {
-        // First, estimate per-kW yield using a 1 kW PVWatts run
+        let perKwSafe = 1300; // default nationwide yield if PVWatts not usable
+        // First, estimate per-kW yield using a 1 kW PVWatts run when location is available
         const probePayload = { system_capacity: 1, array_type };
         if (fullAddress) {
           probePayload.address = fullAddress;
@@ -753,9 +754,15 @@ async function generateECMRecommendations(base44, audit) {
           probePayload.state = state;
           if (zip) probePayload.zip_code = zip;
         }
-        const probeRes = await base44.functions.invoke('getPVWattsData', probePayload);
-        const perKw = probeRes?.data?.system_metrics?.annual_production_kwh;
-        const perKwSafe = Number.isFinite(perKw) && perKw > 0 ? perKw : 1300; // fallback typical US yield
+        if (probePayload.address || (probePayload.city && probePayload.state)) {
+          try {
+            const probeRes = await base44.functions.invoke('getPVWattsData', probePayload);
+            const perKw = probeRes?.data?.system_metrics?.annual_production_kwh;
+            if (Number.isFinite(perKw) && perKw > 0) perKwSafe = perKw;
+          } catch (_e) {
+            // keep fallback perKwSafe
+          }
+        }
         systemKW = Math.max(1, Math.round(baselineKwh / perKwSafe));
       }
 

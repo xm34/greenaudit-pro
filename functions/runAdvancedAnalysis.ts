@@ -738,7 +738,13 @@ async function generateECMRecommendations(base44, audit) {
       if (!(systemKW > 0)) {
         // First, estimate per-kW yield using a 1 kW PVWatts run
         const probePayload = { system_capacity: 1, array_type };
-        if (fullAddress) probePayload.address = fullAddress;
+        if (fullAddress) {
+          probePayload.address = fullAddress;
+        } else if (city && state) {
+          probePayload.city = city;
+          probePayload.state = state;
+          if (zip) probePayload.zip_code = zip;
+        }
         const probeRes = await base44.functions.invoke('getPVWattsData', probePayload);
         const perKw = probeRes?.data?.system_metrics?.annual_production_kwh;
         const perKwSafe = Number.isFinite(perKw) && perKw > 0 ? perKw : 1300; // fallback typical US yield

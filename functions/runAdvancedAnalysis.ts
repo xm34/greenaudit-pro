@@ -31,12 +31,16 @@ Deno.serve(async (req) => {
       return Response.json({ error: 'Audit not found' }, { status: 404 });
     }
 
-    // Compute advanced analysis (robust to weather service failures)
-    let binAnalysis = null;
-    try { binAnalysis = await runBinAnalysis(base44, auditData); } catch (_) { binAnalysis = null; }
-    const intervalAnalysis = interval_data_file_uri
-      ? await analyzeIntervalData(base44, interval_data_file_uri)
-      : auditData.advanced_analysis_results?.interval_analysis || null;
+    // Compute advanced analysis with preference for 15-min interval-driven bins when available
+    let intervalResult = null;
+    if (interval_data_file_uri) {
+      intervalResult = await analyzeIntervalData(base44, interval_data_file_uri, auditData);
+    }
+    let binAnalysis = intervalResult?.bin_analysis_15min || null;
+    if (!binAnalysis) {
+      try { binAnalysis = await runBinAnalysis(base44, auditData); } catch (_) { binAnalysis = null; }
+    }
+    const intervalAnalysis = intervalResult?.interval_analysis || auditData.advanced_analysis_results?.interval_analysis || null;
 
     const results = { bin_analysis: binAnalysis, interval_analysis: intervalAnalysis };
 
@@ -321,62 +325,163 @@ async function runBinAnalysis(base44, audit) {
   };
 }
 
-// Minimal interval analysis (kept if user uploaded 15-min data through uploader)
-async function analyzeIntervalData(base44, fileUri) {
+// Minimal interval analysis + 15-min temperature-aligned bin method (uses audit location)
+async function analyzeIntervalData(base44, fileUri, audit) {
   try {
     const res = await base44.functions.invoke('getPrivateFile', { file_uri: fileUri });
     const csv = res?.data?.content || '';
-    if (!csv) return null;
+    if (!csv) return { interval_analysis: null, bin_analysis_15min: null };
 
-    // Parse simple CSV: timestamp,kW
-    const lines = csv.trim().split(/\r?\n/).slice(1);
-    let peakKW = 0;
-    let totalKWh = 0;
-    let count = 0;
+    // Parse simple CSV: timestamp,kW (header tolerant)
+    const rows = csv.trim().split(/\r?\n/);
+    const header = rows[0].toLowerCase();
+    const dataRows = header.includes('timestamp') ? rows.slice(1) : rows;
 
+    const intervals = []; // {tsMs, kW}
+    let peakKW = 0; let totalKWh = 0; let count = 0;
     const hourBuckets = {}; // hour -> sum kW, n
 
-    for (const line of lines) {
+    for (const line of dataRows) {
       const parts = line.split(',');
       if (parts.length < 2) continue;
+      const ts = new Date(parts[0]);
       const kW = parseFloat(parts[1]);
-      if (!isFinite(kW)) continue;
-
+      if (isNaN(ts.getTime()) || !isFinite(kW)) continue;
+      const tsMs = ts.getTime();
+      intervals.push({ tsMs, kW });
       peakKW = Math.max(peakKW, kW);
       totalKWh += kW * 0.25; // 15-min
       count += 1;
-
-      const date = new Date(parts[0]);
-      if (!isNaN(date.getTime())) {
-        const hour = date.getHours();
-        if (!hourBuckets[hour]) hourBuckets[hour] = { sum: 0, n: 0 };
-        hourBuckets[hour].sum += kW;
-        hourBuckets[hour].n += 1;
-      }
+      const hour = ts.getHours();
+      if (!hourBuckets[hour]) hourBuckets[hour] = { sum: 0, n: 0 };
+      hourBuckets[hour].sum += kW; hourBuckets[hour].n += 1;
     }
 
-    const hours = Object.keys(hourBuckets)
-      .map((h) => parseInt(h, 10))
-      .sort((a, b) => a - b);
+    if (intervals.length === 0) {
+      return { interval_analysis: null, bin_analysis_15min: null };
+    }
 
-    const hourlyProfile = hours.map((h) => ({
-      hour: h,
-      average_kw: Number((hourBuckets[h].sum / hourBuckets[h].n).toFixed(2)),
+    intervals.sort((a,b)=>a.tsMs-b.tsMs);
+
+    // Fetch hourly weather for audit location
+    let hourly = null;
+    try {
+      const city = audit?.location?.city; const state = audit?.location?.state; const zip = audit?.location?.zip_code; const address = audit?.location?.address;
+      const query = address || (city && state ? `${city}, ${state}${zip ? ' ' + zip : ''}` : null);
+      if (query) {
+        const contactEmail = Deno.env.get('NREL_EMAIL');
+        const geo = await geocodeLocation(query, contactEmail);
+        if (geo) hourly = await fetchHourlyTemps(geo.lat, geo.lon);
+      }
+    } catch (_e) {}
+
+    let temps = [];
+    if (hourly?.time?.length && hourly?.tempsF?.length && hourly.time.length === hourly.tempsF.length) {
+      // Build interpolator aligned to interval timestamps
+      const timeMs = hourly.time.map(t => new Date(t).getTime());
+      const vals = hourly.tempsF;
+      let idx = 0;
+      for (const r of intervals) {
+        while (idx + 1 < timeMs.length && timeMs[idx + 1] <= r.tsMs) idx++;
+        const t0 = timeMs[idx]; const t1 = timeMs[Math.min(idx+1, timeMs.length-1)];
+        const v0 = vals[idx]; const v1 = vals[Math.min(idx+1, vals.length-1)];
+        const frac = t1 > t0 ? (r.tsMs - t0) / (t1 - t0) : 0;
+        const tempF = (v0 != null && v1 != null) ? (v0 + (v1 - v0) * Math.max(0, Math.min(1, frac))) : null;
+        temps.push(tempF);
+      }
+    } else {
+      // No weather available
+      temps = new Array(intervals.length).fill(null);
+    }
+
+    // Build 5°F bins with 15-min weighting
+    const binMap = new Map(); // key -> {count, hours, sum_kw, min_kw, max_kw}
+    const seriesT = []; const seriesKW = [];
+    for (let i=0; i<intervals.length; i++) {
+      const tF = temps[i];
+      const kW = intervals[i].kW;
+      if (tF == null || !isFinite(kW)) continue;
+      seriesT.push(tF); seriesKW.push(kW);
+      const key = Math.round(tF/5)*5;
+      const cur = binMap.get(key) || { count:0, hours:0, sum_kw:0, min_kw:Infinity, max_kw:-Infinity };
+      cur.count += 1; cur.hours += 0.25; cur.sum_kw += kW; cur.min_kw = Math.min(cur.min_kw, kW); cur.max_kw = Math.max(cur.max_kw, kW);
+      binMap.set(key, cur);
+    }
+
+    const bins_5f = Array.from(binMap.entries()).sort((a,b)=>a[0]-b[0]).map(([temp_f, v]) => ({
+      temp_f,
+      intervals: v.count,
+      hours: Number(v.hours.toFixed(2)),
+      avg_kw: Number((v.sum_kw / Math.max(1, v.count)).toFixed(2)),
+      min_kw: Number(v.min_kw.toFixed(2)),
+      max_kw: Number(v.max_kw.toFixed(2)),
+      total_kwh: Number((v.sum_kw * 0.25).toFixed(1))
     }));
 
-    const totalHours = count * 0.25;
-    const avgKW = totalHours > 0 ? totalKWh / totalHours : 0;
-    const loadFactor = peakKW > 0 ? (avgKW / peakKW) * 100 : 0;
+    // Helper: percentile and slope
+    function percentile(arr, p) {
+      if (!arr?.length) return null; const s=[...arr].sort((a,b)=>a-b); const i=(s.length-1)*p; const lo=Math.floor(i), hi=Math.ceil(i); return lo===hi?s[lo]:s[lo]+(s[hi]-s[lo])*(i-lo);
+    }
+    function linSlope(xs, ys) {
+      const n = Math.min(xs.length, ys.length); if (n<2) return 0;
+      let sumX=0,sumY=0,sumXY=0,sumXX=0; for (let i=0;i<n;i++){ const x=xs[i], y=ys[i]; sumX+=x; sumY+=y; sumXY+=x*y; sumXX+=x*x; }
+      const denom = n*sumXX - sumX*sumX; if (denom===0) return 0; return (n*sumXY - sumX*sumY)/denom;
+    }
 
-    return {
+    // Estimate balance point by maximizing opposite slopes magnitude
+    const base_kw = percentile(seriesKW, 0.10) ?? 0;
+    let bestBP = 60; let bestScore = -Infinity;
+    for (let bp=45; bp<=75; bp++) {
+      const coldX=[]; const coldY=[]; const hotX=[]; const hotY=[];
+      for (let i=0;i<seriesT.length;i++) {
+        const T = seriesT[i]; const K = seriesKW[i];
+        if (T < bp) { coldX.push(T); coldY.push(K); } else if (T > bp) { hotX.push(T); hotY.push(K); }
+      }
+      const slopeCold = linSlope(coldX, coldY); // expect negative for elec heat
+      const slopeHot = linSlope(hotX, hotY);   // expect positive for cooling
+      const score = Math.max(0, -slopeCold) + Math.max(0, slopeHot);
+      if (score > bestScore && (coldX.length>=10 || hotX.length>=10)) { bestScore = score; bestBP = bp; }
+    }
+
+    // Attribute energy above base_kw to heating/cooling by side of BP
+    let heatingKwh = 0; let coolingKwh = 0; let alignedCount = 0;
+    for (let i=0;i<seriesT.length;i++) {
+      const T = seriesT[i]; const K = seriesKW[i]; const delta = Math.max(0, K - base_kw);
+      if (T < bestBP) heatingKwh += delta * 0.25; else if (T > bestBP) coolingKwh += delta * 0.25;
+      alignedCount++;
+    }
+
+    // Build interval summary
+    const hours = Object.keys(hourBuckets).map(h=>parseInt(h,10)).sort((a,b)=>a-b);
+    const hourlyProfile = hours.map(h=>({ hour: h, average_kw: Number((hourBuckets[h].sum/hourBuckets[h].n).toFixed(2)) }));
+    const totalHours = count * 0.25; const avgKW = totalHours>0 ? totalKWh/totalHours : 0; const loadFactor = peakKW>0 ? (avgKW/peakKW)*100 : 0;
+
+    const interval_analysis = {
       peak_demand_kw: Number(peakKW.toFixed(2)),
       average_load_kw: Number(avgKW.toFixed(2)),
       load_factor_percent: Number(loadFactor.toFixed(1)),
       total_kwh: Number(totalKWh.toFixed(0)),
       load_profile_data: hourlyProfile,
+      intervals_parsed: intervals.length,
+      intervals_aligned: alignedCount
     };
+
+    const bin_analysis_15min = {
+      balance_point_f: bestBP,
+      heating_kwh: Number(heatingKwh.toFixed(1)),
+      heating_therms: 0,
+      cooling_kwh: Number(coolingKwh.toFixed(1)),
+      bins_5f,
+      assumptions: {
+        method: '15min_interval_regression',
+        base_kw: Number((base_kw||0).toFixed(2)),
+        bin_size_f: 5
+      }
+    };
+
+    return { interval_analysis, bin_analysis_15min };
   } catch (_e) {
-    return null;
+    return { interval_analysis: null, bin_analysis_15min: null };
   }
 }
 

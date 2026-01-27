@@ -69,6 +69,7 @@ const formatPercent = (value) => {
 
 export default function AnalysisDashboard({ audit, onAuditUpdate }) {
   const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const [currentAudit, setCurrentAudit] = useState(audit);
 
   const handleRunAnalysis = useCallback(async () => {
     if (!audit || !audit.id) return;
@@ -86,7 +87,7 @@ export default function AnalysisDashboard({ audit, onAuditUpdate }) {
         const audits = await base44.entities.EnergyAudit.list();
         const updated = audits.find(a => a.id === audit.id);
         if (updated) {
-          // @ts-ignore - component local state update if provided in future
+          setCurrentAudit(updated);
         }
       }
     } catch (error) {
@@ -96,7 +97,7 @@ export default function AnalysisDashboard({ audit, onAuditUpdate }) {
     }
   }, [audit, onAuditUpdate]);
 
-  if (!audit) {
+  if (!audit && !currentAudit) {
     return (
       <Card className="bg-white border border-slate-200">
         <CardContent className="p-6 text-center">
@@ -107,7 +108,7 @@ export default function AnalysisDashboard({ audit, onAuditUpdate }) {
   }
 
   // Ensure PV ECM shows even if recommendations not refreshed in parent yet
-  const recommendations = Array.isArray(audit.recommendations) ? audit.recommendations : [];
+  const recommendations = Array.isArray((currentAudit || audit)?.recommendations) ? (currentAudit || audit).recommendations : [];
   const summaryStats = {
     totalSavings: recommendations.reduce((sum, rec) => sum + (rec?.estimated_savings || 0), 0),
     totalCO2: recommendations.reduce((sum, rec) => sum + (rec?.co2_reduction_tons || 0), 0),
@@ -248,7 +249,7 @@ export default function AnalysisDashboard({ audit, onAuditUpdate }) {
                 Energy Conservation Measures (ECMs)
               </CardTitle>
               <p className="text-slate-600">Detailed implementation recommendations with financial analysis</p>
-              {!audit.energy_data?.interval_data_file_uri && (
+              {!((currentAudit || audit)?.energy_data?.interval_data_file_uri) && (
                   <p className="text-xs text-slate-500 mt-1">
                     Upload interval data for complete analysis (e.g., Load Profile, Bin Analysis)
                   </p>

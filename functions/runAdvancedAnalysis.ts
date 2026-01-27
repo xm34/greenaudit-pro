@@ -31,8 +31,9 @@ Deno.serve(async (req) => {
       return Response.json({ error: 'Audit not found' }, { status: 404 });
     }
 
-    // Compute advanced analysis
-    const binAnalysis = await runBinAnalysis(base44, auditData);
+    // Compute advanced analysis (robust to weather service failures)
+    let binAnalysis = null;
+    try { binAnalysis = await runBinAnalysis(base44, auditData); } catch (_) { binAnalysis = null; }
     const intervalAnalysis = interval_data_file_uri
       ? await analyzeIntervalData(base44, interval_data_file_uri)
       : auditData.advanced_analysis_results?.interval_analysis || null;

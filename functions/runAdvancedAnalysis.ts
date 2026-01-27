@@ -109,25 +109,34 @@ function buildBinsFromHourly(time, tempsF) {
 }
 
 async function getBinsForAudit(audit) {
-  try {
-    const city = audit.location?.city;
-    const state = audit.location?.state;
-    const zip = audit.location?.zip_code;
-    const address = audit.location?.address;
-    const query = address || (city && state ? `${city}, ${state}${zip ? ' ' + zip : ''}` : null);
-    if (query) {
-      const contactEmail = Deno.env.get('NREL_EMAIL');
-      const geo = await geocodeLocation(query, contactEmail);
-      if (geo) {
-        const hourly = await fetchHourlyTemps(geo.lat, geo.lon);
-        if (hourly) {
-          const bins = buildBinsFromHourly(hourly.time, hourly.tempsF);
-          if (bins && bins.length) return bins;
-        }
-      }
-    }
-  } catch (_e) {}
-  // Fallback synthetic (~warm-dry) scaled to 8760 hrs
+        try {
+          const latOv = audit.location?.latitude;
+          const lonOv = audit.location?.longitude;
+          if (Number.isFinite(latOv) && Number.isFinite(lonOv)) {
+            const hourly = await fetchHourlyTemps(latOv, lonOv);
+            if (hourly) {
+              const bins = buildBinsFromHourly(hourly.time, hourly.tempsF);
+              if (bins && bins.length) return bins;
+            }
+          }
+          const city = audit.location?.city;
+          const state = audit.location?.state;
+          const zip = audit.location?.zip_code;
+          const address = audit.location?.address;
+          const query = address || (city && state ? `${city}, ${state}${zip ? ' ' + zip : ''}` : null);
+          if (query) {
+            const contactEmail = Deno.env.get('NREL_EMAIL');
+            const geo = await geocodeLocation(query, contactEmail);
+            if (geo) {
+              const hourly = await fetchHourlyTemps(geo.lat, geo.lon);
+              if (hourly) {
+                const bins = buildBinsFromHourly(hourly.time, hourly.tempsF);
+                if (bins && bins.length) return bins;
+              }
+            }
+          }
+        } catch (_e) {}
+        // Fallback synthetic (~warm-dry) scaled to 8760 hrs
   const pairs = [
     { temp_f: 30, hours: 400 }, { temp_f: 40, hours: 900 }, { temp_f: 50, hours: 1200 }, { temp_f: 60, hours: 1700 },
     { temp_f: 70, hours: 1800 }, { temp_f: 80, hours: 1400 }, { temp_f: 90, hours: 1000 }, { temp_f: 100, hours: 360 }
@@ -366,15 +375,21 @@ async function analyzeIntervalData(base44, fileUri, audit) {
 
     intervals.sort((a,b)=>a.tsMs-b.tsMs);
 
-    // Fetch hourly weather for audit location
+    // Fetch hourly weather for audit location (prefer manual lat/lon override)
     let hourly = null;
     try {
-      const city = audit?.location?.city; const state = audit?.location?.state; const zip = audit?.location?.zip_code; const address = audit?.location?.address;
-      const query = address || (city && state ? `${city}, ${state}${zip ? ' ' + zip : ''}` : null);
-      if (query) {
-        const contactEmail = Deno.env.get('NREL_EMAIL');
-        const geo = await geocodeLocation(query, contactEmail);
-        if (geo) hourly = await fetchHourlyTemps(geo.lat, geo.lon);
+      const latOv = audit?.location?.latitude; const lonOv = audit?.location?.longitude;
+      if (Number.isFinite(latOv) && Number.isFinite(lonOv)) {
+        hourly = await fetchHourlyTemps(latOv, lonOv);
+      }
+      if (!hourly) {
+        const city = audit?.location?.city; const state = audit?.location?.state; const zip = audit?.location?.zip_code; const address = audit?.location?.address;
+        const query = address || (city && state ? `${city}, ${state}${zip ? ' ' + zip : ''}` : null);
+        if (query) {
+          const contactEmail = Deno.env.get('NREL_EMAIL');
+          const geo = await geocodeLocation(query, contactEmail);
+          if (geo) hourly = await fetchHourlyTemps(geo.lat, geo.lon);
+        }
       }
     } catch (_e) {}
 

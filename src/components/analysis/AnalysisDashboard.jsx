@@ -81,7 +81,9 @@ export default function AnalysisDashboard({ audit, onAuditUpdate }) {
           city: loc?.city || null,
           state: loc?.state || null,
           zip_code: loc?.zip_code || null,
-          address: loc?.address || null
+          address: loc?.address || null,
+          latitude: typeof loc?.latitude === 'number' ? loc.latitude : null,
+          longitude: typeof loc?.longitude === 'number' ? loc.longitude : null
         };
         const res = await base44.functions.invoke('getClimateData', payload);
         const source = res?.data?.source || null;

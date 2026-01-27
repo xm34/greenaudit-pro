@@ -719,13 +719,14 @@ async function generateECMRecommendations(base44, audit) {
 
   // Solar PV ECM (via PVWatts; offsets site kWh up to system size)
   try {
-    const baselineKwh = base.totals?.electric_kwh || 0;
+    const measuredKwh = toNum(audit.energy_data?.annual_electricity_kwh, 0);
+    const baselineKwh = (base?.totals?.electric_kwh || 0) || measuredKwh;
     const city = audit.location?.city;
     const state = audit.location?.state;
     const zip = audit.location?.zip_code;
     const fullAddress = audit.location?.address || (city && state ? `${city}, ${state}${zip ? ' ' + zip : ''}` : null);
 
-    if (baselineKwh > 0 && (fullAddress || city || state)) {
+    if (baselineKwh > 0 && (fullAddress || (city && state))) {
       // Determine tracking and array type
       let array_type = 0;
       const tracking = audit.solar_potential?.tracking_type;

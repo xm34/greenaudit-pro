@@ -128,6 +128,108 @@ function getFallbackClimateData(city, state) {
     };
 }
 
+// Real-weather helpers (geocoding + hourly temps via Open-Meteo ERA5)
+async function geocodeLocation(query, contactEmail) {
+    const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(query)}`;
+    const res = await fetch(url, {
+        headers: {
+            'User-Agent': `EnergyAuditPro/1.0 (${contactEmail || 'contact@example.com'})`
+        }
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    if (!Array.isArray(data) || data.length === 0) return null;
+    const item = data[0];
+    const lat = parseFloat(item.lat);
+    const lon = parseFloat(item.lon);
+    if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
+    return { lat, lon, display_name: item.display_name };
+}
+
+async function fetchHourlyTemps(lat, lon) {
+    // Use ERA5 reanalysis from Open-Meteo (no API key required), full calendar year as typical basis
+    const url = `https://archive-api.open-meteo.com/v1/era5?latitude=${lat}&longitude=${lon}&start_date=2020-01-01&end_date=2020-12-31&hourly=temperature_2m&temperature_unit=fahrenheit&timezone=UTC`;
+    const res = await fetch(url);
+    if (!res.ok) return null;
+    const data = await res.json();
+    const time = data?.hourly?.time;
+    const tempsF = data?.hourly?.temperature_2m;
+    if (!Array.isArray(time) || !Array.isArray(tempsF) || time.length !== tempsF.length || time.length === 0) return null;
+    return { time, tempsF };
+}
+
+function percentile(arr, p) {
+    if (!arr?.length) return null;
+    const sorted = [...arr].sort((a,b)=>a-b);
+    const idx = (sorted.length - 1) * p;
+    const lo = Math.floor(idx), hi = Math.ceil(idx);
+    if (lo === hi) return sorted[lo];
+    return sorted[lo] + (sorted[hi] - sorted[lo]) * (idx - lo);
+}
+
+function buildClimateFromHourly(time, tempsF) {
+    // Monthly averages
+    const monthlySums = Array(12).fill(0);
+    const monthlyCounts = Array(12).fill(0);
+    for (let i=0;i<time.length;i++) {
+        const month = new Date(time[i]).getUTCMonth(); // 0..11
+        const t = tempsF[i];
+        if (Number.isFinite(t)) {
+            monthlySums[month] += t;
+            monthlyCounts[month] += 1;
+        }
+    }
+    const monthly_avg_temps_f = monthlySums.map((s, i) => monthlyCounts[i] ? Math.round((s/monthlyCounts[i]) * 10)/10 : null);
+
+    // Bins (5°F)
+    const finiteTemps = tempsF.filter((t)=>Number.isFinite(t));
+    if (finiteTemps.length === 0) return null;
+    const minT = Math.min(...finiteTemps);
+    const maxT = Math.max(...finiteTemps);
+    const start = Math.floor(minT/5)*5;
+    const end = Math.ceil(maxT/5)*5;
+    const binMap = new Map();
+    for (let t of finiteTemps) {
+        const key = Math.round(t/5)*5; // nearest 5°F bin center
+        binMap.set(key, (binMap.get(key) || 0) + 1);
+    }
+    // Ensure full range coverage
+    for (let k=start; k<=end; k+=5) { if (!binMap.has(k)) binMap.set(k, 0); }
+    const bin_data_f = Array.from(binMap.entries()).sort((a,b)=>a[0]-b[0]).map(([temp_f, hours])=>({ temp_f, hours }));
+
+    // Design temps: heating = 1st percentile, cooling = 99th percentile
+    const p01 = percentile(finiteTemps, 0.01);
+    const p99 = percentile(finiteTemps, 0.99);
+
+    // HDD/CDD (base 65°F) using daily mean
+    const dailyMap = new Map(); // date -> {sum, n}
+    for (let i=0;i<time.length;i++) {
+        const d = new Date(time[i]);
+        const dayKey = `${d.getUTCFullYear()}-${d.getUTCMonth()+1}-${d.getUTCDate()}`;
+        const t = tempsF[i];
+        if (!Number.isFinite(t)) continue;
+        const cur = dailyMap.get(dayKey) || { sum: 0, n: 0 };
+        cur.sum += t; cur.n += 1; dailyMap.set(dayKey, cur);
+    }
+    let hdd65 = 0, cdd65 = 0;
+    for (const { sum, n } of dailyMap.values()) {
+        const mean = sum / n;
+        if (mean < 65) hdd65 += (65 - mean);
+        if (mean > 65) cdd65 += (mean - 65);
+    }
+    hdd65 = Math.round(hdd65);
+    cdd65 = Math.round(cdd65);
+
+    return {
+        hdd65,
+        cdd65,
+        design_temp_cooling: Math.round(p99),
+        design_temp_heating: Math.round(p01),
+        bin_data_f,
+        monthly_avg_temps_f,
+    };
+}
+
 Deno.serve(async (req) => {
     try {
         const base44 = createClientFromRequest(req);
@@ -135,29 +237,35 @@ Deno.serve(async (req) => {
         if (!user) return Response.json({ error: 'Unauthorized' }, { status: 401 });
 
         const body = await req.json();
-        const { city, state, zip_code } = body;
-
-        if (!city || !state) {
-            return Response.json({ error: 'city and state are required' }, { status: 400 });
+        const { city, state, zip_code, address } = body || {};
+        if (!city && !address) {
+            return Response.json({ error: 'city/state or address is required' }, { status: 400 });
         }
 
-        const apiKey = Deno.env.get("NREL_API_KEY");
-        if (!apiKey) {
-            console.warn("NREL API key not found, using fallback climate data.");
-            const fallbackData = getFallbackClimateData(city, state);
-            return Response.json({ success: true, data: fallbackData, source: 'fallback_database' });
-        }
+        // Prefer full address if provided
+        const query = address ? address : `${city || ''}${city && state ? ', ' : ''}${state || ''}${zip_code ? ' ' + zip_code : ''}`.trim();
 
+        // Try real data path: geocode -> hourly temps -> build climate
+        const contactEmail = Deno.env.get('NREL_EMAIL') || user?.email;
+        let climateData = null;
         try {
-            // In a real implementation, we would use a geocoding service to convert city/state to lat/lon
-            // and then fetch actual TMY3 data. For now, we rely on the comprehensive fallback.
-            throw new Error("NREL TMY3 API not fully implemented, using fallback.");
-
-        } catch (error) {
-            console.warn(`NREL API call failed: ${error.message}. Using fallback climate data.`);
-            const fallbackData = getFallbackClimateData(city, state);
-            return Response.json({ success: true, data: fallbackData, source: 'fallback_database' });
+            const geo = await geocodeLocation(query, contactEmail);
+            if (geo) {
+                const hourly = await fetchHourlyTemps(geo.lat, geo.lon);
+                if (hourly) {
+                    const real = buildClimateFromHourly(hourly.time, hourly.tempsF);
+                    if (real) {
+                        return Response.json({ success: true, data: { location: geo.display_name, ...real }, source: 'open-meteo_era5' });
+                    }
+                }
+            }
+        } catch (_e) {
+            // fall through to fallback
         }
+
+        // Fallback to curated database by state/city
+        const fb = getFallbackClimateData(city || '', state || '');
+        return Response.json({ success: true, data: fb, source: 'fallback_database' });
 
     } catch (error) {
         console.error('Error in getClimateData:', error);

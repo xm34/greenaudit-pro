@@ -76,9 +76,16 @@ export default function AnalysisDashboard({ audit, onAuditUpdate }) {
         audit_id: audit.id,
         interval_data_file_uri: audit.energy_data?.interval_data_file_uri || null
       });
-      // Trigger a refresh of the audit data in the parent component
+      // Force-refresh audit from server after analysis to pick up PV ECM
       if (onAuditUpdate) {
-        onAuditUpdate();
+        await onAuditUpdate();
+      } else {
+        // Local fallback reload
+        const audits = await base44.entities.EnergyAudit.list();
+        const updated = audits.find(a => a.id === audit.id);
+        if (updated) {
+          // @ts-ignore - component local state update if provided in future
+        }
       }
     } catch (error) {
       console.error("Advanced analysis failed:", error);

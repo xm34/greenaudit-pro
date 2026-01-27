@@ -720,26 +720,38 @@ async function generateECMRecommendations(base44, audit) {
 
   // Solar PV ECM (via PVWatts; offsets site kWh up to system size)
   try {
-    const systemKW = toNum(audit.solar_potential?.system_size_kw, 0);
+    const baselineKwh = base.totals?.electric_kwh || 0;
     const city = audit.location?.city;
     const state = audit.location?.state;
     const zip = audit.location?.zip_code;
-    if (systemKW > 0 && (city || state)) {
+    const fullAddress = audit.location?.address || (city && state ? `${city}, ${state}${zip ? ' ' + zip : ''}` : null);
+
+    if (baselineKwh > 0 && (fullAddress || city || state)) {
+      // Determine tracking and array type
       let array_type = 0;
       const tracking = audit.solar_potential?.tracking_type;
       if (tracking === 'single_axis') array_type = 1;
       else if (tracking === 'dual_axis') array_type = 2;
 
-      const payload = { system_capacity: systemKW, array_type };
-      if (city && state) {
-        payload.address = `${city}, ${state}${zip ? ' ' + zip : ''}`;
+      // Determine system size: use provided, otherwise estimate to offset baseline
+      let systemKW = toNum(audit.solar_potential?.system_size_kw, 0);
+      if (!(systemKW > 0)) {
+        // First, estimate per-kW yield using a 1 kW PVWatts run
+        const probePayload = { system_capacity: 1, array_type };
+        if (fullAddress) probePayload.address = fullAddress;
+        const probeRes = await base44.functions.invoke('getPVWattsData', probePayload);
+        const perKw = probeRes?.data?.system_metrics?.annual_production_kwh;
+        const perKwSafe = Number.isFinite(perKw) && perKw > 0 ? perKw : 1300; // fallback typical US yield
+        systemKW = Math.max(1, Math.round(baselineKwh / perKwSafe));
       }
 
-      const pvRes = await base44.functions.invoke('getPVWattsData', payload);
+      // Final PVWatts run at chosen size
+      const pvPayload = { system_capacity: systemKW, array_type };
+      if (fullAddress) pvPayload.address = fullAddress;
+      const pvRes = await base44.functions.invoke('getPVWattsData', pvPayload);
       const pv = pvRes?.data;
       const annualProd = pv?.system_metrics?.annual_production_kwh;
       if (Number.isFinite(annualProd) && annualProd > 0) {
-        const baselineKwh = base.totals.electric_kwh || 0;
         const offsetKwh = Math.max(0, Math.min(annualProd, baselineKwh));
         const electricityRateLocal = audit.energy_data?.electricity_cost_per_kwh || 0.12;
         const CO2_tons_per_kWh = 0.000417;

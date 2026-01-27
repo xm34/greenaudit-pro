@@ -770,30 +770,31 @@ async function generateECMRecommendations(base44, audit) {
       }
       const pvRes = await base44.functions.invoke('getPVWattsData', pvPayload);
       const pv = pvRes?.data;
-      const annualProd = pv?.system_metrics?.annual_production_kwh;
-      if (Number.isFinite(annualProd) && annualProd > 0) {
-        const offsetKwh = Math.max(0, Math.min(annualProd, baselineKwh));
-        const electricityRateLocal = audit.energy_data?.electricity_cost_per_kwh || 0.12;
-        const CO2_tons_per_kWh = 0.000417;
-        const annualSavings = offsetKwh * electricityRateLocal;
-        const co2Saved = offsetKwh * CO2_tons_per_kWh;
-        const cost = pv?.system_metrics?.estimated_cost || Math.round(systemKW * 1000 * 3.0);
-
-        recommendations.push({
-          category: 'Renewable',
-          title: `Solar PV - ${systemKW} kW`,
-          description: 'Install rooftop PV to offset site electricity consumption (PVWatts-based).',
-          specificModel: pv?.system_metrics?.tracking_type ? `${pv.system_metrics.tracking_type} tracking` : 'PV system',
-          estimated_savings: Math.round(annualSavings),
-          co2_reduction_tons: round3(co2Saved),
-          implementation_cost: cost,
-          simple_payback_years: annualSavings > 0 ? Math.round((cost / annualSavings) * 10) / 10 : null,
-          npv: calculateNPV(annualSavings, cost, 25, 0.05),
-          irr_percent: calculateIRR(annualSavings, cost, 25),
-          lifespan_years: 25,
-          priority: annualSavings > 500 ? 'High' : 'Medium'
-        });
+      let annualProd = pv?.system_metrics?.annual_production_kwh;
+      if (!Number.isFinite(annualProd) || annualProd <= 0) {
+        annualProd = Math.round(systemKW * 1300); // fallback yield if PVWatts not available
       }
+      const offsetKwh = Math.max(0, Math.min(annualProd, baselineKwh));
+      const electricityRateLocal = audit.energy_data?.electricity_cost_per_kwh || 0.12;
+      const CO2_tons_per_kWh = 0.000417;
+      const annualSavings = offsetKwh * electricityRateLocal;
+      const co2Saved = offsetKwh * CO2_tons_per_kWh;
+      const cost = pv?.system_metrics?.estimated_cost || Math.round(systemKW * 1000 * 3.0);
+
+      recommendations.push({
+        category: 'Renewable',
+        title: `Solar PV - ${systemKW} kW`,
+        description: 'Install rooftop PV to offset site electricity consumption (PVWatts-based or estimated).',
+        specificModel: pv?.system_metrics?.tracking_type ? `${pv.system_metrics.tracking_type} tracking` : 'PV system',
+        estimated_savings: Math.round(annualSavings),
+        co2_reduction_tons: round3(co2Saved),
+        implementation_cost: cost,
+        simple_payback_years: annualSavings > 0 ? Math.round((cost / annualSavings) * 10) / 10 : null,
+        npv: calculateNPV(annualSavings, cost, 25, 0.05),
+        irr_percent: calculateIRR(annualSavings, cost, 25),
+        lifespan_years: 25,
+        priority: annualSavings > 500 ? 'High' : 'Medium'
+      });
     }
   } catch (_e) {
     // ignore PV errors; do not block other ECMs

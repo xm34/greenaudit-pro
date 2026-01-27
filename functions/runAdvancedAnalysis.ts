@@ -734,7 +734,7 @@ async function generateECMRecommendations(base44, audit) {
     const zip = audit.location?.zip_code;
     const fullAddress = audit.location?.address || (city && state ? `${city}, ${state}${zip ? ' ' + zip : ''}` : null);
 
-    if (baselineKwh > 0 && (fullAddress || (city && state))) {
+    if (baselineKwh > 0) {
       // Determine tracking and array type
       let array_type = 0;
       const tracking = audit.solar_potential?.tracking_type;

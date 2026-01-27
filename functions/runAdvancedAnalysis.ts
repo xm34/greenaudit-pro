@@ -571,13 +571,12 @@ async function generateECMRecommendations(base44, audit) {
   }
 
   const base = await computeWithOverrides({ heating_afue: baselineAFUE });
-  if (!base) return [];
 
   const recommendations = [];
 
   // 1) Envelope: Wall insulation to R-20
   const wallR = audit.building_envelope?.wall_construction?.insulation_r_value;
-  if (!wallR || wallR < 20) {
+  if (base && (!wallR || wallR < 20)) {
     const after = await computeWithOverrides({ wall_r_value: 20 });
     if (after) {
       const annualSavings = Math.max(0, base.totals.annual_cost - after.totals.annual_cost);
@@ -603,7 +602,7 @@ async function generateECMRecommendations(base44, audit) {
 
   // Roof Insulation (to R-30)
   const roofR = audit.building_envelope?.roof_construction?.insulation_r_value;
-  if (!roofR || roofR < 30) {
+  if (base && (!roofR || roofR < 30)) {
     const after = await computeWithOverrides({ roof_r_value: 30, heating_afue: baselineAFUE });
     if (after) {
       const annualSavings = Math.max(0, base.totals.annual_cost - after.totals.annual_cost);
@@ -630,7 +629,7 @@ async function generateECMRecommendations(base44, audit) {
   // 2) Lighting: zone-level LED retrofits (simulate cooling interaction via internal gains)
   const lightingSystems = audit.lighting_systems || [];
   for (const system of lightingSystems) {
-    if (system.lamp_type !== 'led') {
+    if (base && system.lamp_type !== 'led') {
       const watts = toNum(system.wattage_per_fixture, 0); const quantity = toNum(system.quantity, 0);
       if (watts > 0 && quantity > 0) {
         const deltaW = -(watts * 0.75) * quantity; // reduce 75%
@@ -664,7 +663,7 @@ async function generateECMRecommendations(base44, audit) {
   // Using hvacSystems defined above
   for (const system of hvacSystems) {
     const currentEff = parseFloat(system.efficiency_rating?.match(/[\d.]+/)?.[0]);
-    if (currentEff && currentEff < 16) {
+    if (base && currentEff && currentEff < 16) {
       const after = await computeWithOverrides({ cooling_eer: 16 });
       if (after) {
         const annualSavings = Math.max(0, base.totals.annual_cost - after.totals.annual_cost);
@@ -691,7 +690,7 @@ async function generateECMRecommendations(base44, audit) {
   }
 
   // 3b) Heating system upgrade to 95% AFUE (if baseline AFUE is low)
-  if (baselineAFUE < 0.92) {
+  if (base && baselineAFUE < 0.92) {
     const after = await computeWithOverrides({ heating_afue: 0.95 });
     if (after) {
       const annualSavings = Math.max(0, base.totals.annual_cost - after.totals.annual_cost);

@@ -253,6 +253,7 @@ export default function AnalysisDashboard({ audit, onAuditUpdate }) {
                     Upload interval data for complete analysis (e.g., Load Profile, Bin Analysis)
                   </p>
                 )}
+                <p className="text-xs text-slate-500 mt-1">Tip: To enable Solar PV ECM, ensure the audit has either full address or city & state and annual electricity kWh.</p>
             </div>
             <Button
               onClick={handleRunAnalysis}

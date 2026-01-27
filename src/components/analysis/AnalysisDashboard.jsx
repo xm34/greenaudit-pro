@@ -97,11 +97,12 @@ export default function AnalysisDashboard({ audit, onAuditUpdate }) {
     );
   }
 
-  const recommendations = audit.recommendations || [];
+  // Ensure PV ECM shows even if recommendations not refreshed in parent yet
+  const recommendations = Array.isArray(audit.recommendations) ? audit.recommendations : [];
   const summaryStats = {
-    totalSavings: recommendations.reduce((sum, rec) => sum + (rec.estimated_savings || 0), 0),
-    totalCO2: recommendations.reduce((sum, rec) => sum + (rec.co2_reduction_tons || 0), 0),
-    totalCost: recommendations.reduce((sum, rec) => sum + (rec.implementation_cost || 0), 0),
+    totalSavings: recommendations.reduce((sum, rec) => sum + (rec?.estimated_savings || 0), 0),
+    totalCO2: recommendations.reduce((sum, rec) => sum + (rec?.co2_reduction_tons || 0), 0),
+    totalCost: recommendations.reduce((sum, rec) => sum + (rec?.implementation_cost || 0), 0),
   };
   summaryStats.overallPayback = summaryStats.totalSavings > 0 ? summaryStats.totalCost / summaryStats.totalSavings : 0;
 

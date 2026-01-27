@@ -336,7 +336,7 @@ export default function AnalysisDashboard({ audit, onAuditUpdate }) {
                 </TableRow>
               ) : (
                 recommendations.map((rec, index) => (
-                  <TableRow key={index}>
+                  <TableRow key={index} data-category={rec.category || ''} data-title={rec.title || ''}>
                     <TableCell className="font-medium">
                       <p className="font-semibold text-slate-900">{rec.title}</p>
                       <p className="text-sm text-slate-600">{rec.description}</p>

@@ -718,6 +718,55 @@ async function generateECMRecommendations(base44, audit) {
     }
   }
 
+  // Solar PV ECM (via PVWatts; offsets site kWh up to system size)
+  try {
+    const systemKW = toNum(audit.solar_potential?.system_size_kw, 0);
+    const city = audit.location?.city;
+    const state = audit.location?.state;
+    const zip = audit.location?.zip_code;
+    if (systemKW > 0 && (city || state)) {
+      let array_type = 0;
+      const tracking = audit.solar_potential?.tracking_type;
+      if (tracking === 'single_axis') array_type = 1;
+      else if (tracking === 'dual_axis') array_type = 2;
+
+      const payload = { system_capacity: systemKW, array_type };
+      if (city && state) {
+        payload.address = `${city}, ${state}${zip ? ' ' + zip : ''}`;
+      }
+
+      const pvRes = await base44.functions.invoke('getPVWattsData', payload);
+      const pv = pvRes?.data;
+      const annualProd = pv?.system_metrics?.annual_production_kwh;
+      if (Number.isFinite(annualProd) && annualProd > 0) {
+        const baselineKwh = base.totals.electric_kwh || 0;
+        const offsetKwh = Math.max(0, Math.min(annualProd, baselineKwh));
+        const electricityRateLocal = audit.energy_data?.electricity_cost_per_kwh || 0.12;
+        const CO2_tons_per_kWh = 0.000417;
+        const annualSavings = offsetKwh * electricityRateLocal;
+        const co2Saved = offsetKwh * CO2_tons_per_kWh;
+        const cost = pv?.system_metrics?.estimated_cost || Math.round(systemKW * 1000 * 3.0);
+
+        recommendations.push({
+          category: 'Renewable',
+          title: `Solar PV - ${systemKW} kW`,
+          description: 'Install rooftop PV to offset site electricity consumption (PVWatts-based).',
+          specificModel: pv?.system_metrics?.tracking_type ? `${pv.system_metrics.tracking_type} tracking` : 'PV system',
+          estimated_savings: Math.round(annualSavings),
+          co2_reduction_tons: round3(co2Saved),
+          implementation_cost: cost,
+          simple_payback_years: annualSavings > 0 ? Math.round((cost / annualSavings) * 10) / 10 : null,
+          npv: calculateNPV(annualSavings, cost, 25, 0.05),
+          irr_percent: calculateIRR(annualSavings, cost, 25),
+          lifespan_years: 25,
+          priority: annualSavings > 500 ? 'High' : 'Medium'
+        });
+      }
+    }
+  } catch (_e) {
+    // ignore PV errors; do not block other ECMs
+  }
+
   return recommendations.sort((a, b) => (b.estimated_savings || 0) - (a.estimated_savings || 0));
 }
 

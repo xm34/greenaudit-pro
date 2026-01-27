@@ -13,6 +13,10 @@ Deno.serve(async (req) => {
         const {
             lat,
             lon,
+            address,
+            city,
+            state,
+            zip_code,
             system_capacity,
             array_type = 0, // 0 = Fixed, 1 = 1-axis, 2 = 2-axis
             module_type = 0, // 0 = Standard, 1 = Premium, 2 = Thin film
@@ -24,9 +28,11 @@ Deno.serve(async (req) => {
         } = body;
 
         // Validate required parameters
-        if (!lat || !lon || !system_capacity) {
-            return Response.json({ 
-                error: 'Missing required parameters: lat, lon, system_capacity' 
+        const hasLatLon = (typeof lat === 'number' && typeof lon === 'number') || (lat && lon);
+        const hasAddress = !!address || (!!city && !!state);
+        if (!system_capacity || (!hasLatLon && !hasAddress)) {
+            return Response.json({
+                error: 'Missing required parameters: system_capacity and either (lat & lon) or (address or city & state)'
             }, { status: 400 });
         }
 
@@ -36,8 +42,13 @@ Deno.serve(async (req) => {
         // Build PVWatts API URL
         const pvwattsUrl = new URL('https://developer.nrel.gov/api/pvwatts/v6.json');
         pvwattsUrl.searchParams.set('api_key', apiKey);
-        pvwattsUrl.searchParams.set('lat', lat.toString());
-        pvwattsUrl.searchParams.set('lon', lon.toString());
+        if (hasLatLon) {
+            pvwattsUrl.searchParams.set('lat', lat.toString());
+            pvwattsUrl.searchParams.set('lon', lon.toString());
+        } else {
+            const addr = address || `${city}, ${state}${zip_code ? ' ' + zip_code : ''}`;
+            pvwattsUrl.searchParams.set('address', addr);
+        }
         pvwattsUrl.searchParams.set('system_capacity', system_capacity.toString());
         pvwattsUrl.searchParams.set('array_type', array_type.toString());
         pvwattsUrl.searchParams.set('module_type', module_type.toString());

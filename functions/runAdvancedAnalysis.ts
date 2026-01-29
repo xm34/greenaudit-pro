@@ -828,6 +828,79 @@ async function generateECMRecommendations(base44, audit) {
         const gasRate = audit.energy_data?.gas_cost_per_therm || 1.25;
         const floorArea = audit.floor_area || 1000;
 
+        // Financial assumptions from audit (user preference)
+        const fin = {
+          discountRate: Number.isFinite(audit.financial_assumptions?.discount_rate_percent)
+            ? (audit.financial_assumptions.discount_rate_percent / 100)
+            : 0.05,
+          escalationRate: Number.isFinite(audit.financial_assumptions?.energy_escalation_rate_percent)
+            ? (audit.financial_assumptions.energy_escalation_rate_percent / 100)
+            : 0.02,
+          analysisYears: Number.isFinite(audit.financial_assumptions?.analysis_period_years)
+            ? audit.financial_assumptions.analysis_period_years
+            : 20,
+        };
+
+        // Demand charge handling from utility_rate_data when present
+        const demandRate = extractDemandRate(audit.energy_data?.utility_rate_data) || 0;
+        const baselinePeakKW = toNum(audit.advanced_analysis_results?.interval_analysis?.peak_demand_kw, 0) || 0;
+
+        // Load ECM database for incentives/maintenance/demand reduction percents
+        const ecmDb = await base44.entities.ECMDatabase.list().catch(() => []);
+
+        function getDbMatch(title, category) {
+          if (!Array.isArray(ecmDb) || ecmDb.length === 0) return null;
+          const t = (title || '').toLowerCase();
+          const c = (category || '').toLowerCase();
+          // simple contains matching
+          return ecmDb.find(e => {
+            const name = (e.name || '').toLowerCase();
+            const cat = (e.category || '').toLowerCase();
+            const sub = (e.subcategory || '').toLowerCase();
+            return (
+              (t && (name.includes(t) || t.includes(name) || sub.includes(t))) ||
+              (c && cat === c)
+            );
+          }) || null;
+        }
+
+        function computeFinancials(baseAnnualSavingsUSD, baseCostUSD, category, title) {
+          const match = getDbMatch(title, category);
+          // Incentives
+          let incentivePct = 0;
+          if (match?.cost_data?.incentives_available && Number.isFinite(match?.cost_data?.typical_incentive_percent)) {
+            const p = match.cost_data.typical_incentive_percent;
+            incentivePct = p > 1 ? p / 100 : p;
+          }
+          const netCost = Math.max(0, baseCostUSD * (1 - incentivePct));
+
+          // Maintenance (annual % of initial)
+          let maintenancePct = 0;
+          if (Number.isFinite(match?.technical_specs?.maintenance_factor)) {
+            const m = match.technical_specs.maintenance_factor;
+            maintenancePct = m > 1 ? m / 100 : m;
+          }
+          const maintenanceAnnual = netCost * maintenancePct;
+
+          // Demand savings
+          let demandReductionPct = 0;
+          if (Number.isFinite(match?.technical_specs?.demand_reduction_percent)) {
+            const d = match.technical_specs.demand_reduction_percent;
+            demandReductionPct = d > 1 ? d / 100 : d; // accept 20 or 0.2
+          }
+          const demandSavingsUSD = demandRate > 0 && baselinePeakKW > 0
+            ? baselinePeakKW * demandReductionPct * demandRate * 12
+            : 0;
+
+          const firstYearSavingsUSD = Math.max(0, (baseAnnualSavingsUSD || 0) + demandSavingsUSD - maintenanceAnnual);
+
+          const npv = calculateNPVAdvanced(firstYearSavingsUSD, netCost, fin.analysisYears, fin.discountRate, fin.escalationRate, maintenanceAnnual);
+          const irr = calculateIRRAdvanced(firstYearSavingsUSD, netCost, fin.analysisYears, fin.escalationRate, maintenanceAnnual);
+          const payback = firstYearSavingsUSD > 0 ? Math.round((netCost / firstYearSavingsUSD) * 10) / 10 : null;
+
+          return { netCost, firstYearSavingsUSD, npv, irr, payback };
+        }
+
         // Determine baseline heating AFUE from audit if gas furnace exists
         const hvacSystems = audit.hvac_systems || [];
         let baselineAFUE = 0.9;
@@ -1166,6 +1239,21 @@ async function generateECMRecommendations(base44, audit) {
           }
         } catch (_e) { }
 
+        // Recalculate engineered ECM financials with audit assumptions, demand, incentives, maintenance
+        const recomputedEngineered = engineered.map((rec) => {
+          const extras = computeFinancials(rec.estimated_savings || 0, rec.implementation_cost || 0, rec.category, rec.title);
+          return {
+            ...rec,
+            estimated_savings: Math.round(extras.firstYearSavingsUSD),
+            implementation_cost: Math.round(extras.netCost),
+            simple_payback_years: extras.payback,
+            npv: extras.npv,
+            irr_percent: Math.round((extras.irr || 0) * 10) / 10,
+          };
+        });
+
+        engineered = recomputedEngineered;
+
         // =============== AI-POWERED SUGGESTIONS (merge with engineered) ===============
         function pick(obj, keys) {
           const out = {}; keys.forEach(k => { if (obj?.[k] !== undefined) out[k] = obj[k]; }); return out;
@@ -1265,11 +1353,22 @@ AUDIT DATA (trimmed):\n${JSON.stringify(minimalAudit).slice(0, 7000)}`;
 
         const aiListRaw = await generateAiEcmSuggestions().catch(() => []);
         const aiMapped = aiListRaw.map(sanitizeAndMap);
+        const aiMappedRecalc = aiMapped.map((rec) => {
+          const extras = computeFinancials(rec.estimated_savings || (rec.cost_savings_usd || 0), rec.implementation_cost || 0, rec.category, rec.title);
+          return {
+            ...rec,
+            estimated_savings: Math.round(extras.firstYearSavingsUSD),
+            implementation_cost: Math.round(extras.netCost),
+            simple_payback_years: extras.payback,
+            npv: extras.npv,
+            irr_percent: Math.round((extras.irr || 0) * 10) / 10,
+          };
+        });
 
         // Merge engineered + AI, dedupe by title (case-insensitive)
         const seen = new Set();
         const merged = [];
-        for (const rec of [...engineered, ...aiMapped]) {
+        for (const rec of [...engineered, ...aiMappedRecalc]) {
           const key = (rec.title || '').toLowerCase().trim();
           if (key && !seen.has(key)) { seen.add(key); merged.push(rec); }
         }
@@ -1286,11 +1385,73 @@ function calculateNPV(annualSavings, initialCost, lifespan, discountRate) {
 }
 
 function calculateIRR(annualSavings, initialCost, lifespan) {
-  if (annualSavings <= 0 || initialCost <= 0) return 0;
-  const simplePayback = initialCost / annualSavings;
-  if (simplePayback >= lifespan) return 0;
-  return Math.min((1 / simplePayback) * 100, 50);
-}
+        if (annualSavings <= 0 || initialCost <= 0) return 0;
+        const simplePayback = initialCost / annualSavings;
+        if (simplePayback >= lifespan) return 0;
+        return Math.min((1 / simplePayback) * 100, 50);
+      }
+
+      // Extract demand rate ($/kW-month) from utility rate data if present
+      function extractDemandRate(utilityRateData) {
+        try {
+          if (!utilityRateData || typeof utilityRateData !== 'object') return 0;
+          // Look for numeric fields with keywords
+          const stack = [utilityRateData];
+          let best = 0;
+          while (stack.length) {
+            const obj = stack.pop();
+            for (const [k, v] of Object.entries(obj)) {
+              if (v && typeof v === 'object') { stack.push(v); continue; }
+              const key = (k || '').toLowerCase();
+              if (typeof v === 'number' && isFinite(v) && v >= 0) {
+                if ((key.includes('demand') && key.includes('kw') && (key.includes('charge') || key.includes('rate'))) || key.includes('per_kw')) {
+                  // Heuristic: likely $/kW-month if value is reasonable (1..100)
+                  if (v > best) best = v;
+                }
+              }
+            }
+          }
+          return best || 0;
+        } catch { return 0; }
+      }
+
+      // Advanced NPV with escalation and maintenance
+      function calculateNPVAdvanced(firstYearSavings, initialCost, years, discountRate, escalationRate = 0, annualMaintenance = 0) {
+        let npv = -initialCost;
+        for (let y = 1; y <= years; y++) {
+          const savingsY = (firstYearSavings * Math.pow(1 + escalationRate, y - 1)) - annualMaintenance;
+          npv += savingsY / Math.pow(1 + discountRate, y);
+        }
+        return Math.round(npv);
+      }
+
+      // IRR via bisection on escalated cashflows
+      function calculateIRRAdvanced(firstYearSavings, initialCost, years, escalationRate = 0, annualMaintenance = 0) {
+        if (!(initialCost > 0) || !(firstYearSavings > 0)) return 0;
+        const cashflows = [-initialCost];
+        for (let y = 1; y <= years; y++) {
+          const cf = (firstYearSavings * Math.pow(1 + escalationRate, y - 1)) - annualMaintenance;
+          cashflows.push(cf);
+        }
+        // Check for sign change
+        const npvAt = (rate) => cashflows.reduce((acc, cf, i) => acc + cf / Math.pow(1 + rate, i), 0);
+        let lo = -0.9, hi = 1.0; // -90% to 100%
+        let fLo = npvAt(lo), fHi = npvAt(hi);
+        if (fLo * fHi > 0) {
+          // No sign change; fallback to simple estimate
+          const simple = (initialCost / firstYearSavings);
+          const approx = simple > 0 ? Math.min(1 / simple, 0.5) : 0;
+          return Math.max(0, Math.round(approx * 1000) / 10);
+        }
+        for (let i = 0; i < 60; i++) {
+          const mid = (lo + hi) / 2;
+          const fMid = npvAt(mid);
+          if (Math.abs(fMid) < 1e-6) return Math.round(mid * 1000) / 10;
+          if (fLo * fMid < 0) { hi = mid; fHi = fMid; } else { lo = mid; fLo = fMid; }
+        }
+        const irr = (lo + hi) / 2;
+        return Math.round(irr * 1000) / 10; // percent with 0.1 precision
+      }
 
 // utils
 function toNum(v, dflt) {

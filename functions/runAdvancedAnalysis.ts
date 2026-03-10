@@ -760,7 +760,10 @@ function epComputeAnnual(audit, overrides = {}) {
 
   // People gains (sensible)
   const peopleCount = toNum(audit.occupancy_hours?.people_count, Math.max(1, Math.round(floorArea / 200)));
-  const Q_internal_BTUh = (lightingW + equipmentW) * 3.412 + peopleCount * 245;
+  const occupancyDuty = clamp(opHours / 8760, 0, 1);
+  const peopleWattsPerPerson = toNum(audit.occupancy_hours?.people_watts, 60);
+  const Q_people_BTUh = peopleCount * peopleWattsPerPerson * 3.412 * occupancyDuty;
+  const Q_internal_BTUh = (lightingW + equipmentW) * 3.412 + Q_people_BTUh;
 
   // Solar gains (average) via windows
   const Q_solar_avg_BTUh = windowAreaFt2 * 8; // proxy per EP Eng Ref guidance for simple method
@@ -966,10 +969,7 @@ async function generateECMRecommendations(base44, audit) {
           if (Number.isFinite(overrides.delta_lighting_watts)) lightingW = Math.max(0, lightingW + overrides.delta_lighting_watts);
 
           const peopleCount = toNum(audit.occupancy_hours?.people_count, Math.max(1, Math.round(floorArea / 200)));
-          const hoursPerDay = toNum(audit.occupancy_hours?.hours_per_day, 10) || 10;
-          const daysPerWeek = toNum(audit.occupancy_hours?.days_per_week, 5) || 5;
-          const weeksPerYear = toNum(audit.occupancy_hours?.weeks_per_year, 52) || 52;
-          const opHours = hoursPerDay * daysPerWeek * weeksPerYear;
+          // opHours already computed earlier in this block
           const occupancyDuty = clamp(opHours / 8760, 0, 1);
           const peopleWattsPerPerson = toNum(audit.occupancy_hours?.people_watts, 60);
           const Q_people_BTUh = peopleCount * peopleWattsPerPerson * 3.412 * occupancyDuty;

@@ -102,6 +102,20 @@ async function fetchHourlyTemps(lat, lon) {
   return { time, tempsF };
 }
 
+function getAuditLatLon(audit) {
+  const lat = toNum(audit?.location?.latitude, null);
+  const lon = toNum(audit?.location?.longitude, null);
+  return Number.isFinite(lat) && Number.isFinite(lon) ? { lat, lon } : null;
+}
+
+function getAuditLocationQuery(audit) {
+  const city = audit?.location?.city;
+  const state = audit?.location?.state;
+  const zip = audit?.location?.zip_code;
+  const address = audit?.location?.address;
+  return address || (city && state ? `${city}, ${state}${zip ? ' ' + zip : ''}` : (zip || city || null));
+}
+
 function buildBinsFromHourly(time, tempsF) {
   const finiteTemps = tempsF.filter((t)=>Number.isFinite(t));
   if (finiteTemps.length === 0) return null;
@@ -120,20 +134,15 @@ function buildBinsFromHourly(time, tempsF) {
 
 async function getBinsForAudit(audit) {
         try {
-          const latOv = audit.location?.latitude;
-          const lonOv = audit.location?.longitude;
-          if (Number.isFinite(latOv) && Number.isFinite(lonOv)) {
-            const hourly = await fetchHourlyTemps(latOv, lonOv);
+          const coords = getAuditLatLon(audit);
+          if (coords) {
+            const hourly = await fetchHourlyTemps(coords.lat, coords.lon);
             if (hourly) {
               const bins = buildBinsFromHourly(hourly.time, hourly.tempsF);
               if (bins && bins.length) return bins;
             }
           }
-          const city = audit.location?.city;
-          const state = audit.location?.state;
-          const zip = audit.location?.zip_code;
-          const address = audit.location?.address;
-          const query = address || (city && state ? `${city}, ${state}${zip ? ' ' + zip : ''}` : null);
+          const query = getAuditLocationQuery(audit);
           if (query) {
             const contactEmail = Deno.env.get('NREL_EMAIL');
             const geo = await geocodeLocation(query, contactEmail);
@@ -391,16 +400,15 @@ async function analyzeIntervalData(base44, fileUri, audit) {
 
     intervals.sort((a,b)=>a.tsMs-b.tsMs);
 
-    // Fetch hourly weather for audit location (prefer manual lat/lon override)
+    // Fetch hourly weather for audit location (prefer explicit audit coordinates)
     let hourly = null;
     try {
-      const latOv = audit?.location?.latitude; const lonOv = audit?.location?.longitude;
-      if (Number.isFinite(latOv) && Number.isFinite(lonOv)) {
-        hourly = await fetchHourlyTemps(latOv, lonOv);
+      const coords = getAuditLatLon(audit);
+      if (coords) {
+        hourly = await fetchHourlyTemps(coords.lat, coords.lon);
       }
       if (!hourly) {
-        const city = audit?.location?.city; const state = audit?.location?.state; const zip = audit?.location?.zip_code; const address = audit?.location?.address;
-        const query = address || (city && state ? `${city}, ${state}${zip ? ' ' + zip : ''}` : null);
+        const query = getAuditLocationQuery(audit);
         if (query) {
           const contactEmail = Deno.env.get('NREL_EMAIL');
           const geo = await geocodeLocation(query, contactEmail);
@@ -562,12 +570,17 @@ async function analyzeFromMonthly(base44, audit) {
     // Geocode + hourly temps for alignment (2020 ERA5 as in other flows)
     let hourly = null;
     try {
-      const city = audit?.location?.city; const state = audit?.location?.state; const zip = audit?.location?.zip_code; const address = audit?.location?.address;
-      const query = address || (city && state ? `${city}, ${state}${zip ? ' ' + zip : ''}` : null);
-      if (query) {
-        const contactEmail = Deno.env.get('NREL_EMAIL');
-        const geo = await geocodeLocation(query, contactEmail);
-        if (geo) hourly = await fetchHourlyTemps(geo.lat, geo.lon);
+      const coords = getAuditLatLon(audit);
+      if (coords) {
+        hourly = await fetchHourlyTemps(coords.lat, coords.lon);
+      }
+      if (!hourly) {
+        const query = getAuditLocationQuery(audit);
+        if (query) {
+          const contactEmail = Deno.env.get('NREL_EMAIL');
+          const geo = await geocodeLocation(query, contactEmail);
+          if (geo) hourly = await fetchHourlyTemps(geo.lat, geo.lon);
+        }
       }
     } catch (_e) {}
     if (!hourly?.time?.length || !hourly?.tempsF?.length || hourly.time.length !== hourly.tempsF.length) {

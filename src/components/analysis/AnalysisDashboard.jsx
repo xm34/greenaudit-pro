@@ -149,6 +149,10 @@ export default function AnalysisDashboard({ audit, onAuditUpdate }) {
 
   // Ensure PV ECM shows even if recommendations not refreshed in parent yet
   const recommendations = Array.isArray((currentAudit || audit)?.recommendations) ? (currentAudit || audit).recommendations : [];
+  const auditLocation = (currentAudit || audit)?.location || {};
+  const auditAddressLabel = auditLocation.address
+    ? [auditLocation.address, auditLocation.city, auditLocation.state, auditLocation.zip_code].filter(Boolean).join(', ')
+    : [auditLocation.city, auditLocation.state, auditLocation.zip_code].filter(Boolean).join(', ');
   const summaryStats = {
     totalSavings: recommendations.reduce((sum, rec) => sum + (rec?.estimated_savings || 0), 0),
     totalCO2: recommendations.reduce((sum, rec) => sum + (rec?.co2_reduction_tons || 0), 0),

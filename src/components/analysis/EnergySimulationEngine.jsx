@@ -752,6 +752,9 @@ export async function runSimulation(audit, weatherDataSource, options = {}) {
     const occupancySchedule = getOccupancySchedule(audit);
     const hvacEfficiency = getHVACEfficiency(audit, building.warnings);
     const epMatch = options?.epMatch === true;
+    if (epMatch) {
+      building.ach_natural_base = ensureRange(building.ach_natural_base, 0.02, 0.3, 0.2, 'Natural ACH (EP match)', building.warnings);
+    }
     
     // Thermostat setpoints with validation
     // Valid range: 50-90°F, heating must be < cooling
@@ -964,21 +967,22 @@ export async function runSimulation(audit, weatherDataSource, options = {}) {
       let heatingLoad = 0;
       let coolingLoad = 0;
       
-      // Numerically stable sub-hourly temperature update:
-      // T_next = T_zone + (Q_net_BTU/hr / C_total_BTU/°F) * dt_hr
-      // With dt_hr = 0.25 hour (15 min), finer resolution is achieved
+      // Numerically stable sub-hourly temperature update
       const deltaZoneTemp = (netHeatBtuHr / thermalCapacitance) * dt_hr;
       const projectedZoneTemp = zoneTemp + deltaZoneTemp;
       
       // Setback during unoccupied hours
       const activeHeatingSetpoint = isOccupied ? heatingSetpoint : (heatingSetpoint - 5);
       const activeCoolingSetpoint = isOccupied ? coolingSetpoint : (coolingSetpoint + 5);
+
+      // Dual setpoint deadband (EP-style)
+      const lowerBand = activeHeatingSetpoint + (thermostatDeadbandF > 0 ? thermostatDeadbandF / 2 : 0);
+      const upperBand = activeCoolingSetpoint - (thermostatDeadbandF > 0 ? thermostatDeadbandF / 2 : 0);
       
-      // Ideal Loads model (unlimited capacity): deliver exactly the load to meet setpoint each timestep
-      if (projectedZoneTemp < activeHeatingSetpoint) {
-        const requiredHeatingLoad = (activeHeatingSetpoint - projectedZoneTemp) * thermalCapacitance / dt_hr;
+      if (projectedZoneTemp < lowerBand) {
+        const requiredHeatingLoad = (lowerBand - projectedZoneTemp) * thermalCapacitance / dt_hr;
         heatingLoad = Math.max(0, requiredHeatingLoad);
-        zoneTemp = activeHeatingSetpoint;
+        zoneTemp = lowerBand;
 
         annualHeatingLoad += heatingLoad;
         monthlyData[monthIndex].heatingLoad += heatingLoad;
@@ -987,10 +991,10 @@ export async function runSimulation(audit, weatherDataSource, options = {}) {
           peakHeatingLoad = heatingLoad;
           peakHeatingHour = { ...hour, temp: outdoorTemp, load: heatingLoad, zoneTemp };
         }
-      } else if (projectedZoneTemp > activeCoolingSetpoint) {
-        const requiredCoolingLoad = (projectedZoneTemp - activeCoolingSetpoint) * thermalCapacitance / dt_hr;
+      } else if (projectedZoneTemp > upperBand) {
+        const requiredCoolingLoad = (projectedZoneTemp - upperBand) * thermalCapacitance / dt_hr;
         coolingLoad = Math.max(0, requiredCoolingLoad);
-        zoneTemp = activeCoolingSetpoint;
+        zoneTemp = upperBand;
 
         annualCoolingLoad += coolingLoad;
         monthlyData[monthIndex].coolingLoad += coolingLoad;
@@ -1000,7 +1004,7 @@ export async function runSimulation(audit, weatherDataSource, options = {}) {
           peakCoolingHour = { ...hour, temp: outdoorTemp, load: coolingLoad, zoneTemp };
         }
       } else {
-        // No HVAC needed - zone floats
+        // No HVAC needed - zone floats within deadband
         zoneTemp = projectedZoneTemp;
       }
 

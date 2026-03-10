@@ -1008,7 +1008,7 @@ async function generateECMRecommendations(base44, audit) {
 
         const base = await computeWithOverrides({ heating_afue: baselineAFUE });
 
-        const engineered = [];
+        let engineered = [];
 
         // 1) Envelope: Wall insulation to R-20
         const wallR = audit.building_envelope?.wall_construction?.insulation_r_value;

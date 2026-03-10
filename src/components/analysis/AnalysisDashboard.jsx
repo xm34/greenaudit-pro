@@ -175,7 +175,7 @@ export default function AnalysisDashboard({ audit, onAuditUpdate }) {
                 {climateInfo.source && (
                   <p className="text-xs text-slate-500 mt-1">
                     Weather source: {climateInfo.source === 'open-meteo_era5' ? 'ERA5 historical (Open‑Meteo)' : climateInfo.source}
-                    {climateInfo.location ? ` • ${climateInfo.location}` : ''}
+                    {auditAddressLabel ? ` • ${auditAddressLabel}` : climateInfo.location ? ` • ${climateInfo.location}` : ''}
                     {audit?.location?.latitude && audit?.location?.longitude ? ' • (manual override)' : ''}
                   </p>
                 )}

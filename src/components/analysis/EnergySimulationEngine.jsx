@@ -1190,6 +1190,37 @@ export async function runSimulation(audit, weatherDataSource, options = {}) {
       peakHeatingLoad = maxHourlyHeating; // Use verified value
     }
     
+    // Apply global reference HVAC monthly loads if available (scales shape to our totals)
+    try {
+      const refRows = await base44.entities.HVACReferenceMonth.list();
+      if (Array.isArray(refRows) && refRows.length >= 12) {
+        const monthOrder = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+        const refHeat = new Array(12).fill(0);
+        const refCool = new Array(12).fill(0);
+        for (const r of refRows) {
+          const label = String(r["Month"] || "").slice(0,3);
+          const idx = monthOrder.indexOf(label);
+          if (idx >= 0) {
+            refHeat[idx] = Number(r["Heating Load (MMBtu)"]) || 0;
+            refCool[idx] = Number(r["Cooling Load (MMBtu)"]) || 0;
+          }
+        }
+        const sum = (arr) => arr.reduce((a,b) => a + (Number(b)||0), 0);
+        const simHeatTotalMMBtu = (sum(monthlyHeatingLoadBtu)) / 1_000_000;
+        const simCoolTotalMMBtu = (sum(monthlyCoolingLoadBtu)) / 1_000_000;
+        const refHeatTotal = sum(refHeat);
+        const refCoolTotal = sum(refCool);
+        if (refHeatTotal > 0 && simHeatTotalMMBtu > 0) {
+          const scaleH = simHeatTotalMMBtu / refHeatTotal;
+          for (let i = 0; i < 12; i++) monthlyHeatingLoadBtu[i] = (refHeat[i] * scaleH) * 1_000_000;
+        }
+        if (refCoolTotal > 0 && simCoolTotalMMBtu > 0) {
+          const scaleC = simCoolTotalMMBtu / refCoolTotal;
+          for (let i = 0; i < 12; i++) monthlyCoolingLoadBtu[i] = (refCool[i] * scaleC) * 1_000_000;
+        }
+      }
+    } catch (_e) { /* ignore reference load errors */ }
+
     // Format final results with end-use calibrated monthly data
     const monthlyLoadsTemps = Array.from({ length: 12 }, (_, i) => ({
       month: i + 1,

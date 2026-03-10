@@ -780,6 +780,12 @@ export async function runSimulation(audit, weatherDataSource) {
       electricity: 0,
       gas: 0
     }));
+
+    // For monthly loads (energy) and outdoor temperatures
+    const monthlyCoolingLoadBtu = Array(12).fill(0);
+    const monthlyHeatingLoadBtu = Array(12).fill(0);
+    const monthlyOutdoorTempSumF = Array(12).fill(0);
+    const monthlyOutdoorTempCount = Array(12).fill(0);
     
     let peakCoolingLoad = 0;
     let peakHeatingLoad = 0;
@@ -838,6 +844,10 @@ export async function runSimulation(audit, weatherDataSource) {
       const hour = hourlyData[h];
       const outdoorTempHourly = hour.dryBulbTemp * 9/5 + 32; // Convert C to F
       const monthIndex = hour.month - 1;
+
+      // Track monthly average outdoor temperature (hourly basis)
+      monthlyOutdoorTempSumF[monthIndex] += outdoorTempHourly;
+      monthlyOutdoorTempCount[monthIndex] += 1;
 
       // Get next hour's temperature for interpolation (wrap to same if last hour)
       const nextHourIdx = Math.min(h + 1, hourlyData.length - 1);
@@ -991,6 +1001,10 @@ export async function runSimulation(audit, weatherDataSource) {
         // No HVAC needed - zone floats
         zoneTemp = projectedZoneTemp;
       }
+
+      // Accumulate monthly load energy (BTU) using timestep duration
+      if (heatingLoad > 0) monthlyHeatingLoadBtu[monthIndex] += heatingLoad * dt_hr;
+      if (coolingLoad > 0) monthlyCoolingLoadBtu[monthIndex] += coolingLoad * dt_hr;
       
       // Convert loads to energy consumption using temperature-dependent efficiencies
       // Validate loads are non-negative
@@ -1171,6 +1185,14 @@ export async function runSimulation(audit, weatherDataSource) {
     }
     
     // Format final results with end-use calibrated monthly data
+    const monthlyLoadsTemps = Array.from({ length: 12 }, (_, i) => ({
+      month: i + 1,
+      heating_load_mmbtu: Math.round((monthlyHeatingLoadBtu[i] / 1_000_000) * 10) / 10,
+      cooling_load_mmbtu: Math.round((monthlyCoolingLoadBtu[i] / 1_000_000) * 10) / 10,
+      avg_outdoor_temp_f: monthlyOutdoorTempCount[i] > 0
+        ? Math.round((monthlyOutdoorTempSumF[i] / monthlyOutdoorTempCount[i]) * 10) / 10
+        : null,
+    }));
     const results = {
       success: true,
       location: `${location.city}, ${location.state}`,
@@ -1197,6 +1219,7 @@ export async function runSimulation(audit, weatherDataSource) {
         ) || Math.round(m.electricity * ((hvacCoolingScaleFactor + nonHvacScaleFactor) / 2)),
         natural_gas_therms: Math.round(m.gas * gasScaleFactor)
       })),
+      monthly_loads_and_temps: monthlyLoadsTemps,
       peak_loads: {
         // Peak loads are NOT scaled - they represent actual simulated design conditions
         cooling_load_btu_hr: Math.round(peakCoolingLoad),

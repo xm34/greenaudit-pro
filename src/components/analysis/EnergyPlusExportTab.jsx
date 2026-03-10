@@ -36,6 +36,7 @@ import { Switch } from "@/components/ui/switch";
 import HourlyAnalysisViewer from "./HourlyAnalysisViewer"; // NEW: Import HourlyAnalysisViewer
 import PeakDayChart from "./charts/PeakDayChart";
 import MonthlyEnergyChart from "./charts/MonthlyEnergyChart";
+import MonthlyLoadsTempChart from "./charts/MonthlyLoadsTempChart";
 
 export default function EnergyPlusExportTab({ audit }) {
   const [idfContent, setIdfContent] = useState("");
@@ -406,6 +407,13 @@ export default function EnergyPlusExportTab({ audit }) {
                     ))}
                   </TableBody>
                 </Table>
+              </div>
+            )}
+
+            {simulationResults.monthly_loads_and_temps && simulationResults.monthly_loads_and_temps.length > 0 && (
+              <div className="space-y-4">
+                <h4 className="font-semibold">Monthly Loads vs Outdoor Temperature</h4>
+                <MonthlyLoadsTempChart data={simulationResults.monthly_loads_and_temps} />
               </div>
             )}
 

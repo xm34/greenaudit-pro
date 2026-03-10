@@ -239,13 +239,19 @@ async function runBinAnalysis(base44, audit) {
   const lightingW = lightWattsProvided > 0 ? lightWattsProvided : 1.0 * floorArea;
   const equipmentW = equipWattsProvided > 0 ? equipWattsProvided : 0.75 * floorArea;
 
-  // Occupancy: 1 per 200 ft2 (office-like) if unknown; sensible ≈ 245 BTU/hr per person
+  // Occupancy: allow explicit people watts and apply only during occupancy schedule
   const peopleCount =
     toNum(audit.occupancy_hours?.people_count, 0) > 0
       ? Math.round(audit.occupancy_hours.people_count)
       : Math.max(1, Math.round(floorArea / 200));
-
-  const Q_internal_BTUh = (lightingW + equipmentW) * 3.412 + peopleCount * 245;
+  const peopleWattsPerPerson = toNum(audit.occupancy_hours?.people_watts, 60);
+  const hoursPerDay = toNum(audit.occupancy_hours?.hours_per_day, 10) || 10;
+  const daysPerWeek = toNum(audit.occupancy_hours?.days_per_week, 5) || 5;
+  const weeksPerYear = toNum(audit.occupancy_hours?.weeks_per_year, 52) || 52;
+  const opHours = hoursPerDay * daysPerWeek * weeksPerYear;
+  const occupancyDuty = clamp(opHours / 8760, 0, 1);
+  const Q_people_BTUh = peopleCount * peopleWattsPerPerson * 3.412 * occupancyDuty;
+  const Q_internal_BTUh = (lightingW + equipmentW) * 3.412 + Q_people_BTUh;
 
   // Solar gains (very simplified, averaged) — reference: ASHRAE window SHGC effects; here a constant proxy
   // Typical range is large; use conservative average 8 BTU/hr-ft2 across the year for gross estimation when no solar model present.

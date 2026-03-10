@@ -1006,11 +1006,7 @@ async function generateECMRecommendations(base44, audit) {
             heating_therms = annualHeatingBTU / (100000 * AFUE);
           }
 
-          const hoursPerDay = toNum(audit.occupancy_hours?.hours_per_day, 10) || 10;
-          const daysPerWeek = toNum(audit.occupancy_hours?.days_per_week, 5) || 5;
-          const weeksPerYear = toNum(audit.occupancy_hours?.weeks_per_year, 52) || 52;
-          const opHours = hoursPerDay * daysPerWeek * weeksPerYear;
-
+          // Reuse opHours computed earlier
           const lighting_kwh = (lightingW * opHours) / 1000;
           const equipment_kwh = (equipmentW * opHours) / 1000;
           const fans_kwh = 0.05 * cooling_kWh;

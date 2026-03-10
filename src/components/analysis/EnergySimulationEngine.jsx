@@ -1191,6 +1191,7 @@ export async function runSimulation(audit, weatherDataSource, options = {}) {
     }
     
     // Apply global reference HVAC monthly loads if available (scales shape to our totals)
+    let appliedRefShape = false;
     try {
       const refRows = await base44.entities.HVACReferenceMonth.list();
       if (Array.isArray(refRows) && refRows.length >= 12) {
@@ -1213,13 +1214,20 @@ export async function runSimulation(audit, weatherDataSource, options = {}) {
         if (refHeatTotal > 0 && simHeatTotalMMBtu > 0) {
           const scaleH = simHeatTotalMMBtu / refHeatTotal;
           for (let i = 0; i < 12; i++) monthlyHeatingLoadBtu[i] = (refHeat[i] * scaleH) * 1_000_000;
+          appliedRefShape = true;
         }
         if (refCoolTotal > 0 && simCoolTotalMMBtu > 0) {
           const scaleC = simCoolTotalMMBtu / refCoolTotal;
           for (let i = 0; i < 12; i++) monthlyCoolingLoadBtu[i] = (refCool[i] * scaleC) * 1_000_000;
+          appliedRefShape = true;
         }
       }
     } catch (_e) { /* ignore reference load errors */ }
+    if (appliedRefShape) {
+      building.warnings.push('Applied global HVAC reference monthly load shape (scaled to this audit\'s totals).');
+    } else {
+      building.warnings.push('Reference HVAC monthly profile not found or incomplete; using simulated monthly shape.');
+    }
 
     // Format final results with end-use calibrated monthly data
     const monthlyLoadsTemps = Array.from({ length: 12 }, (_, i) => ({

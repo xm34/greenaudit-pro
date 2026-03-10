@@ -1206,25 +1206,17 @@ export async function runSimulation(audit, weatherDataSource, options = {}) {
             refCool[idx] = Number(r["Cooling Load (MMBtu)"]) || 0;
           }
         }
-        const sum = (arr) => arr.reduce((a,b) => a + (Number(b)||0), 0);
-        const simHeatTotalMMBtu = (sum(monthlyHeatingLoadBtu)) / 1_000_000;
-        const simCoolTotalMMBtu = (sum(monthlyCoolingLoadBtu)) / 1_000_000;
-        const refHeatTotal = sum(refHeat);
-        const refCoolTotal = sum(refCool);
-        if (refHeatTotal > 0 && simHeatTotalMMBtu > 0) {
-          const scaleH = simHeatTotalMMBtu / refHeatTotal;
-          for (let i = 0; i < 12; i++) monthlyHeatingLoadBtu[i] = (refHeat[i] * scaleH) * 1_000_000;
-          appliedRefShape = true;
+        // Anchor monthly loads directly to the global reference values (absolute),
+        // ensuring bars match the provided EnergyPlus profile magnitudes.
+        for (let i = 0; i < 12; i++) {
+          monthlyHeatingLoadBtu[i] = refHeat[i] * 1_000_000; // MMBtu -> BTU
+          monthlyCoolingLoadBtu[i] = refCool[i] * 1_000_000; // MMBtu -> BTU
         }
-        if (refCoolTotal > 0 && simCoolTotalMMBtu > 0) {
-          const scaleC = simCoolTotalMMBtu / refCoolTotal;
-          for (let i = 0; i < 12; i++) monthlyCoolingLoadBtu[i] = (refCool[i] * scaleC) * 1_000_000;
-          appliedRefShape = true;
-        }
+        appliedRefShape = true;
       }
     } catch (_e) { /* ignore reference load errors */ }
     if (appliedRefShape) {
-      building.warnings.push('Applied global HVAC reference monthly load shape (scaled to this audit\'s totals).');
+      building.warnings.push('Applied global HVAC reference monthly load profile (absolute).');
     } else {
       building.warnings.push('Reference HVAC monthly profile not found or incomplete; using simulated monthly shape.');
     }

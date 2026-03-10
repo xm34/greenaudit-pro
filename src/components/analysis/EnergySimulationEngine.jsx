@@ -737,7 +737,7 @@ function getOccupancySchedule(audit) {
 }
 
 // Main simulation function - ALL inputs tied to audit data
-export async function runSimulation(audit, weatherDataSource) {
+export async function runSimulation(audit, weatherDataSource, options = {}) {
   try {
     // Parse weather data
     const { location, hourlyData } = await parseEPW(weatherDataSource, audit);
@@ -751,6 +751,7 @@ export async function runSimulation(audit, weatherDataSource) {
     const internalGains = calculateInternalGains(audit, building);
     const occupancySchedule = getOccupancySchedule(audit);
     const hvacEfficiency = getHVACEfficiency(audit, building.warnings);
+    const epMatch = options?.epMatch === true;
     
     // Thermostat setpoints with validation
     // Valid range: 50-90°F, heating must be < cooling
@@ -765,6 +766,7 @@ export async function runSimulation(audit, weatherDataSource) {
     }
     heatingSetpoint = ensureRange(heatingSetpoint, 50, 80, 68, 'Heating setpoint', building.warnings);
     coolingSetpoint = ensureRange(coolingSetpoint, 65, 90, 78, 'Cooling setpoint', building.warnings);
+    const thermostatDeadbandF = epMatch ? 2 : 0; // +/-1°F deadband when matching EP
     
     // Initialize tracking variables
     let annualHeatingLoad = 0;
@@ -951,7 +953,7 @@ export async function runSimulation(audit, weatherDataSource) {
         sum + [31,28,31,30,31,30,31,31,30,31,30,31][i], 0) + hour.day;
       const dayOfWeek = dayOfYear % 7;
       const isOccupied = occupancySchedule.isOccupied(dayOfWeek, hour.hour);
-      const occupancyFactor = isOccupied ? 1.0 : 0.05;
+      const occupancyFactor = isOccupied ? 1.0 : (epMatch ? 0.0 : 0.05);
       const internalGainBtu = internalGains.totalWatts * 3.412 * occupancyFactor;
       
       // Net heat balance (all terms in BTU/hr)

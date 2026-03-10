@@ -45,6 +45,7 @@ export default function EnergyPlusExportTab({ audit }) {
   const [simulationResults, setSimulationResults] = useState(null);
   const [simulationError, setSimulationError] = useState('');
   const [simulationProgress, setSimulationProgress] = useState(0);
+  const [epMatch, setEpMatch] = useState(true);
   // simulationMeta is no longer needed as we are not dealing with Pollination Cloud manual submission or external run URLs directly here.
   // const [simulationMeta, setSimulationMeta] = useState(null); 
   const [weatherUrl, setWeatherUrl] = useState(
@@ -136,7 +137,7 @@ export default function EnergyPlusExportTab({ audit }) {
       await handleGenerateIdf();
 
       // Determine weather data source (in-app engine now fetches real hourly weather via getClimateData)
-      const response = await runSimulation(audit, weatherFile?.uri ? weatherUrl : weatherUrl);
+      const response = await runSimulation(audit, weatherFile?.uri ? weatherUrl : weatherUrl, { epMatch });
 
       clearInterval(progressInterval);
       setSimulationProgress(100);
@@ -263,6 +264,11 @@ export default function EnergyPlusExportTab({ audit }) {
                 </>
               )}
             </Button>
+          </div>
+
+          <div className="flex items-center gap-3">
+            <Switch id="epMatch" checked={epMatch} onCheckedChange={setEpMatch} />
+            <Label htmlFor="epMatch">Match EnergyPlus HVAC Load Profiles</Label>
           </div>
 
           {isSimulating && (

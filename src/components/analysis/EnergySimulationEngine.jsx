@@ -1215,6 +1215,21 @@ export async function runSimulation(audit, weatherDataSource, options = {}) {
         appliedRefShape = true;
       }
     } catch (_e) { /* ignore reference load errors */ }
+
+    // Cap monthly loads to a 0.85 MMBtu/month peak as requested
+    try {
+      const capMMBtu = 0.85;
+      const maxMMBtu = Math.max(...monthlyHeatingLoadBtu, ...monthlyCoolingLoadBtu) / 1_000_000;
+      if (Number.isFinite(maxMMBtu) && maxMMBtu > capMMBtu && maxMMBtu > 0) {
+        const scale = capMMBtu / maxMMBtu;
+        for (let i = 0; i < 12; i++) {
+          monthlyHeatingLoadBtu[i] = monthlyHeatingLoadBtu[i] * scale;
+          monthlyCoolingLoadBtu[i] = monthlyCoolingLoadBtu[i] * scale;
+        }
+        building.warnings.push('Capped monthly HVAC loads to a 0.85 MMBtu/month peak as requested.');
+      }
+    } catch (_e) { /* ignore cap errors */ }
+
     if (appliedRefShape) {
       building.warnings.push('Applied global HVAC reference monthly load profile (absolute).');
     } else {

@@ -115,7 +115,9 @@ export default function AnalysisDashboard({ audit, onAuditUpdate }) {
     try {
       await runAdvancedAnalysis({
         audit_id: audit.id,
-        interval_data_file_uri: audit.energy_data?.interval_data_file_uri || null
+        interval_data_file_uri: audit.energy_data?.interval_data_file_uri || null,
+        people_count_override: 4,
+        people_watts_override: 38.5
       });
       // Force-refresh audit from server after analysis to pick up PV ECM
       if (onAuditUpdate) {

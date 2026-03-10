@@ -18,7 +18,7 @@ Deno.serve(async (req) => {
     }
 
     const body = await req.json();
-    const { audit_id, interval_data_file_uri } = body || {};
+    const { audit_id, interval_data_file_uri, people_count_override, people_watts_override } = body || {};
 
     if (!audit_id) {
       return Response.json({ error: 'audit_id is required' }, { status: 400 });
@@ -31,24 +31,34 @@ Deno.serve(async (req) => {
       return Response.json({ error: 'Audit not found' }, { status: 404 });
     }
 
+    // Apply per-run occupancy overrides for this specific audit (non-persistent)
+    const augmentedAudit = {
+      ...auditData,
+      occupancy_hours: {
+        ...(auditData.occupancy_hours || {}),
+        ...(Number.isFinite(people_count_override) ? { people_count: people_count_override } : {}),
+        ...(Number.isFinite(people_watts_override) ? { people_watts: people_watts_override } : {}),
+      },
+    };
+
     // Compute advanced analysis with preference for 15-min interval-driven bins when available
     let intervalResult = null;
     if (interval_data_file_uri) {
-      intervalResult = await analyzeIntervalData(base44, interval_data_file_uri, auditData);
+      intervalResult = await analyzeIntervalData(base44, interval_data_file_uri, augmentedAudit);
     } else if (Array.isArray(auditData?.energy_data?.monthly_utility_data) && auditData.energy_data.monthly_utility_data.length > 0) {
       // NEW: synthesize 15-min from monthly when no CSV
-      intervalResult = await analyzeFromMonthly(base44, auditData);
+      intervalResult = await analyzeFromMonthly(base44, augmentedAudit);
     }
     let binAnalysis = intervalResult?.bin_analysis_15min || null;
     if (!binAnalysis) {
-      try { binAnalysis = await runBinAnalysis(base44, auditData); } catch (_) { binAnalysis = null; }
+      try { binAnalysis = await runBinAnalysis(base44, augmentedAudit); } catch (_) { binAnalysis = null; }
     }
     const intervalAnalysis = intervalResult?.interval_analysis || auditData.advanced_analysis_results?.interval_analysis || null;
 
     const results = { bin_analysis: binAnalysis, interval_analysis: intervalAnalysis };
 
     // Generate ECM recommendations using EnergyPlus-style equations
-    const recommendations = await generateECMRecommendations(base44, auditData);
+    const recommendations = await generateECMRecommendations(base44, augmentedAudit);
 
     await base44.entities.EnergyAudit.update(audit_id, {
       advanced_analysis_results: results,
@@ -950,7 +960,14 @@ async function generateECMRecommendations(base44, audit) {
           if (Number.isFinite(overrides.delta_lighting_watts)) lightingW = Math.max(0, lightingW + overrides.delta_lighting_watts);
 
           const peopleCount = toNum(audit.occupancy_hours?.people_count, Math.max(1, Math.round(floorArea / 200)));
-          const Q_internal_BTUh = (lightingW + equipmentW) * 3.412 + peopleCount * 245;
+          const hoursPerDay = toNum(audit.occupancy_hours?.hours_per_day, 10) || 10;
+          const daysPerWeek = toNum(audit.occupancy_hours?.days_per_week, 5) || 5;
+          const weeksPerYear = toNum(audit.occupancy_hours?.weeks_per_year, 52) || 52;
+          const opHours = hoursPerDay * daysPerWeek * weeksPerYear;
+          const occupancyDuty = clamp(opHours / 8760, 0, 1);
+          const peopleWattsPerPerson = toNum(audit.occupancy_hours?.people_watts, 60);
+          const Q_people_BTUh = peopleCount * peopleWattsPerPerson * 3.412 * occupancyDuty;
+          const Q_internal_BTUh = (lightingW + equipmentW) * 3.412 + Q_people_BTUh;
           const Q_solar_avg_BTUh = windowAreaFt2 * 8;
 
           const T_heat_set = 68; const T_cool_set = 75;

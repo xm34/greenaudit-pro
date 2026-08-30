@@ -1,0 +1,99 @@
+{
+  "name": "HVACModel",
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string"
+    },
+    "category": {
+      "type": "string"
+    },
+    "system_type": {
+      "type": "string",
+      "enum": [
+        "central_air",
+        "split_system",
+        "packaged_unit",
+        "heat_pump",
+        "boiler",
+        "furnace",
+        "radiant",
+        "vrf",
+        "chiller",
+        "evaporative_cooler",
+        "other"
+      ]
+    },
+    "fuel_type": {
+      "type": "string",
+      "enum": [
+        "electricity",
+        "natural_gas",
+        "oil",
+        "propane",
+        "steam",
+        "other"
+      ]
+    },
+    "manufacturer": {
+      "type": "string"
+    },
+    "model": {
+      "type": "string"
+    },
+    "capacity_btu": {
+      "type": "number"
+    },
+    "tonnage_ton": {
+      "type": "number",
+      "description": "Nominal cooling capacity in tons (if applicable)"
+    },
+    "efficiency_rating": {
+      "type": "string",
+      "description": "Free-text label like SEER2 14.8 / 95% AFUE, etc."
+    },
+    "seer": {
+      "type": "number",
+      "description": "Seasonal Energy Efficiency Ratio (or SEER2)"
+    },
+    "eer": {
+      "type": "number",
+      "description": "Full-load Energy Efficiency Ratio"
+    },
+    "cop": {
+      "type": "number",
+      "description": "Coefficient of Performance (heating/cooling, nameplate)"
+    },
+    "typical_age": {
+      "type": "number"
+    },
+    "condition": {
+      "type": "string"
+    },
+    "source_url": {
+      "type": "string",
+      "description": "Public spec or product data sheet URL"
+    }
+  },
+  "required": [
+    "name",
+    "category"
+  ],
+  "rls": {
+    "read": {
+      "user_condition": {
+        "role": {
+          "$in": [
+            "admin",
+            "user"
+          ]
+        }
+      }
+    },
+    "write": {
+      "user_condition": {
+        "role": "admin"
+      }
+    }
+  }
+}

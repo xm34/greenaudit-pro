@@ -1,0 +1,172 @@
+{
+  "name": "ECMDatabase",
+  "type": "object",
+  "properties": {
+    "ecm_id": {
+      "type": "string",
+      "description": "Unique identifier for the ECM"
+    },
+    "name": {
+      "type": "string",
+      "description": "Name of the energy conservation measure"
+    },
+    "category": {
+      "type": "string",
+      "enum": [
+        "hvac",
+        "lighting",
+        "envelope",
+        "controls",
+        "motors",
+        "water_heating",
+        "renewable",
+        "building_automation"
+      ],
+      "description": "ECM category"
+    },
+    "subcategory": {
+      "type": "string",
+      "description": "Specific subcategory (e.g., VFD, insulation, LED retrofit)"
+    },
+    "description": {
+      "type": "string",
+      "description": "Detailed description of the ECM"
+    },
+    "applicable_building_types": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "office",
+          "retail",
+          "warehouse",
+          "manufacturing",
+          "healthcare",
+          "education",
+          "hospitality",
+          "multifamily",
+          "all"
+        ]
+      }
+    },
+    "climate_zones": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Applicable climate zones (e.g., 4A, 5B)"
+    },
+    "prerequisites": {
+      "type": "object",
+      "description": "Conditions that must be met for this ECM to be applicable",
+      "properties": {
+        "min_building_age": {
+          "type": "number"
+        },
+        "max_equipment_efficiency": {
+          "type": "number"
+        },
+        "min_operating_hours": {
+          "type": "number"
+        },
+        "required_systems": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "technical_specs": {
+      "type": "object",
+      "description": "Technical specifications and performance data",
+      "properties": {
+        "efficiency_improvement": {
+          "type": "number",
+          "description": "% improvement in efficiency"
+        },
+        "energy_reduction_percent": {
+          "type": "number",
+          "description": "% reduction in energy use"
+        },
+        "demand_reduction_percent": {
+          "type": "number",
+          "description": "% reduction in peak demand"
+        },
+        "typical_lifespan_years": {
+          "type": "number"
+        },
+        "maintenance_factor": {
+          "type": "number",
+          "description": "Annual maintenance cost as % of initial cost"
+        }
+      }
+    },
+    "cost_data": {
+      "type": "object",
+      "properties": {
+        "cost_per_unit": {
+          "type": "number"
+        },
+        "unit_type": {
+          "type": "string",
+          "description": "e.g., per fixture, per sqft, per ton"
+        },
+        "installation_multiplier": {
+          "type": "number",
+          "description": "Installation cost as multiplier of equipment cost"
+        },
+        "incentives_available": {
+          "type": "boolean"
+        },
+        "typical_incentive_percent": {
+          "type": "number"
+        }
+      }
+    },
+    "calculation_method": {
+      "type": "string",
+      "enum": [
+        "simple_factor",
+        "engineering_calculation",
+        "simulation_required"
+      ],
+      "description": "How to calculate savings for this ECM"
+    },
+    "priority_score": {
+      "type": "number",
+      "description": "Priority ranking (1-10, higher = more important)"
+    },
+    "implementation_complexity": {
+      "type": "string",
+      "enum": [
+        "low",
+        "medium",
+        "high"
+      ],
+      "description": "Implementation difficulty level"
+    }
+  },
+  "required": [
+    "ecm_id",
+    "name",
+    "category"
+  ],
+  "rls": {
+    "read": {
+      "user_condition": {
+        "role": {
+          "$in": [
+            "admin",
+            "user"
+          ]
+        }
+      }
+    },
+    "write": {
+      "user_condition": {
+        "role": "admin"
+      }
+    }
+  }
+}

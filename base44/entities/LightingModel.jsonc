@@ -1,0 +1,66 @@
+{
+  "name": "LightingModel",
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string"
+    },
+    "category": {
+      "type": "string"
+    },
+    "fixture_type": {
+      "type": "string"
+    },
+    "lamp_type": {
+      "type": "string"
+    },
+    "wattage_per_fixture": {
+      "type": "number"
+    },
+    "typical_hours": {
+      "type": "number"
+    },
+    "manufacturer": {
+      "type": "string"
+    },
+    "model": {
+      "type": "string"
+    },
+    "life_span_hours": {
+      "type": "number"
+    },
+    "color_temperature": {
+      "type": "string"
+    },
+    "ballast_type": {
+      "type": "string"
+    },
+    "battery_backup": {
+      "type": "boolean"
+    },
+    "dimming": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "name",
+    "category"
+  ],
+  "rls": {
+    "read": {
+      "user_condition": {
+        "role": {
+          "$in": [
+            "admin",
+            "user"
+          ]
+        }
+      }
+    },
+    "write": {
+      "user_condition": {
+        "role": "admin"
+      }
+    }
+  }
+}

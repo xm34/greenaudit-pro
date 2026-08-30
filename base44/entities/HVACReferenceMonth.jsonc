@@ -1,0 +1,38 @@
+{
+  "name": "HVACReferenceMonth",
+  "type": "object",
+  "properties": {
+    "Month": {
+      "type": "string",
+      "description": "Month label (e.g., Jan, Feb)"
+    },
+    "Heating Load (MMBtu)": {
+      "type": "number",
+      "description": "Monthly heating load in MMBtu"
+    },
+    "Cooling Load (MMBtu)": {
+      "type": "number",
+      "description": "Monthly cooling load in MMBtu"
+    }
+  },
+  "required": [
+    "Month"
+  ],
+  "rls": {
+    "read": {
+      "user_condition": {
+        "role": {
+          "$in": [
+            "admin",
+            "user"
+          ]
+        }
+      }
+    },
+    "write": {
+      "user_condition": {
+        "role": "admin"
+      }
+    }
+  }
+}

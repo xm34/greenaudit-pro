@@ -1,0 +1,51 @@
+{
+  "name": "ApplianceModel",
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string"
+    },
+    "category": {
+      "type": "string"
+    },
+    "type": {
+      "type": "string"
+    },
+    "power_rating_watts": {
+      "type": "number"
+    },
+    "typical_hours": {
+      "type": "number"
+    },
+    "energy_star_rated": {
+      "type": "boolean"
+    },
+    "phantom_load_watts": {
+      "type": "number"
+    },
+    "manufacturer": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "name",
+    "category"
+  ],
+  "rls": {
+    "read": {
+      "user_condition": {
+        "role": {
+          "$in": [
+            "admin",
+            "user"
+          ]
+        }
+      }
+    },
+    "write": {
+      "user_condition": {
+        "role": "admin"
+      }
+    }
+  }
+}

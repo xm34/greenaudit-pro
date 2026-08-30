@@ -1,0 +1,239 @@
+{
+  "name": "MVPlan",
+  "type": "object",
+  "properties": {
+    "audit_id": {
+      "type": "string",
+      "description": "Reference to the parent energy audit"
+    },
+    "ecm_id": {
+      "type": "string",
+      "description": "Reference to the specific ECM being measured"
+    },
+    "ecm_title": {
+      "type": "string",
+      "description": "Title of the ECM for quick reference"
+    },
+    "implementation_date": {
+      "type": "string",
+      "format": "date",
+      "description": "Date when ECM was implemented"
+    },
+    "mv_plan_details": {
+      "type": "object",
+      "properties": {
+        "plan_type": {
+          "type": "string",
+          "enum": [
+            "IPMVP_Option_A",
+            "IPMVP_Option_B",
+            "IPMVP_Option_C",
+            "IPMVP_Option_D",
+            "Custom"
+          ],
+          "description": "M&V methodology following IPMVP protocols"
+        },
+        "measurement_interval": {
+          "type": "string",
+          "enum": [
+            "daily",
+            "weekly",
+            "monthly",
+            "quarterly",
+            "annually"
+          ],
+          "description": "Frequency of data collection"
+        },
+        "baseline_period_start": {
+          "type": "string",
+          "format": "date"
+        },
+        "baseline_period_end": {
+          "type": "string",
+          "format": "date"
+        },
+        "reporting_period_months": {
+          "type": "number",
+          "description": "Duration of M&V reporting period"
+        }
+      }
+    },
+    "kpis": {
+      "type": "array",
+      "description": "Key Performance Indicators to track",
+      "items": {
+        "type": "object",
+        "properties": {
+          "kpi_name": {
+            "type": "string"
+          },
+          "unit": {
+            "type": "string"
+          },
+          "baseline_value": {
+            "type": "number"
+          },
+          "target_value": {
+            "type": "number"
+          },
+          "measurement_method": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "predicted_savings": {
+      "type": "object",
+      "properties": {
+        "annual_kwh_savings": {
+          "type": "number"
+        },
+        "annual_therm_savings": {
+          "type": "number"
+        },
+        "annual_cost_savings": {
+          "type": "number"
+        },
+        "demand_reduction_kw": {
+          "type": "number"
+        }
+      }
+    },
+    "measurement_data": {
+      "type": "array",
+      "description": "Actual measured data points",
+      "items": {
+        "type": "object",
+        "properties": {
+          "measurement_date": {
+            "type": "string",
+            "format": "date"
+          },
+          "kwh_consumption": {
+            "type": "number"
+          },
+          "therm_consumption": {
+            "type": "number"
+          },
+          "peak_demand_kw": {
+            "type": "number"
+          },
+          "cost": {
+            "type": "number"
+          },
+          "kpi_values": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "number"
+            }
+          },
+          "notes": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "actual_savings": {
+      "type": "object",
+      "description": "Calculated actual savings based on measurements",
+      "properties": {
+        "total_kwh_savings": {
+          "type": "number"
+        },
+        "total_therm_savings": {
+          "type": "number"
+        },
+        "total_cost_savings": {
+          "type": "number"
+        },
+        "average_demand_reduction_kw": {
+          "type": "number"
+        },
+        "savings_realization_rate": {
+          "type": "number",
+          "description": "Actual savings as percentage of predicted"
+        }
+      }
+    },
+    "variance_analysis": {
+      "type": "object",
+      "properties": {
+        "variance_percent": {
+          "type": "number"
+        },
+        "variance_reasons": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "corrective_actions": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "planning",
+        "baseline_collection",
+        "active_monitoring",
+        "completed",
+        "on_hold"
+      ],
+      "default": "planning"
+    },
+    "reports": {
+      "type": "array",
+      "description": "Generated M&V reports",
+      "items": {
+        "type": "object",
+        "properties": {
+          "report_date": {
+            "type": "string",
+            "format": "date"
+          },
+          "report_type": {
+            "type": "string"
+          },
+          "report_url": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  },
+  "required": [
+    "audit_id",
+    "ecm_title"
+  ],
+  "rls": {
+    "read": {
+      "$or": [
+        {
+          "created_by": "{{user.email}}"
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    },
+    "write": {
+      "$or": [
+        {
+          "created_by": "{{user.email}}"
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    }
+  }
+}

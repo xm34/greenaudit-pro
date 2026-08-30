@@ -1,0 +1,1109 @@
+{
+  "name": "EnergyAudit",
+  "type": "object",
+  "properties": {
+    "project_name": {
+      "type": "string",
+      "description": "Name of the audit project"
+    },
+    "building_name": {
+      "type": "string",
+      "description": "Name of the building being audited"
+    },
+    "client_name": {
+      "type": "string",
+      "description": "Client or property owner name"
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "draft",
+        "data_collection",
+        "analysis",
+        "completed"
+      ],
+      "default": "draft",
+      "description": "Current status of the audit"
+    },
+    "audit_date": {
+      "type": "string",
+      "format": "date",
+      "description": "Date of the audit"
+    },
+    "building_type": {
+      "type": "string",
+      "enum": [
+        "residential",
+        "commercial",
+        "industrial",
+        "institutional"
+      ],
+      "description": "Type of building"
+    },
+    "floor_area": {
+      "type": "number",
+      "description": "Total floor area in square feet"
+    },
+    "year_built": {
+      "type": "number",
+      "description": "Year the building was constructed"
+    },
+    "number_of_stories": {
+      "type": "number",
+      "description": "Total number of building stories/floors"
+    },
+    "benchmarking_data": {
+      "type": "object",
+      "description": "Energy benchmarking and comparative performance data",
+      "properties": {
+        "energy_star_score": {
+          "type": "number",
+          "description": "ENERGY STAR Portfolio Manager Score (1-100)"
+        },
+        "portfolio_manager_id": {
+          "type": "string",
+          "description": "Portfolio Manager Property ID"
+        },
+        "site_eui": {
+          "type": "number",
+          "description": "Site Energy Use Intensity (kBtu/sqft/year)"
+        },
+        "source_eui": {
+          "type": "number",
+          "description": "Source Energy Use Intensity (kBtu/sqft/year)"
+        },
+        "peer_median_eui": {
+          "type": "number",
+          "description": "Median EUI for similar buildings"
+        },
+        "peer_75th_percentile_eui": {
+          "type": "number",
+          "description": "75th percentile EUI (top 25% performers)"
+        },
+        "building_archetype": {
+          "type": "string",
+          "description": "DOE commercial building archetype"
+        },
+        "climate_zone_benchmark": {
+          "type": "string"
+        },
+        "ghg_emissions_intensity": {
+          "type": "number",
+          "description": "GHG emissions (kg CO2e/sqft/year)"
+        },
+        "water_use_intensity": {
+          "type": "number",
+          "description": "Water use (gallons/sqft/year)"
+        }
+      }
+    },
+    "code_compliance": {
+      "type": "object",
+      "description": "Building code compliance requirements and analysis",
+      "properties": {
+        "applicable_codes": {
+          "type": "array",
+          "description": "List of building codes that apply to this project",
+          "items": {
+            "type": "object",
+            "properties": {
+              "code_name": {
+                "type": "string",
+                "enum": [
+                  "IECC_2021",
+                  "IECC_2018",
+                  "IECC_2015",
+                  "ASHRAE_90.1_2019",
+                  "ASHRAE_90.1_2016",
+                  "ASHRAE_90.1_2013",
+                  "CA_Title24_2022",
+                  "CA_Title24_2019",
+                  "NYC_Energy_Code_2020",
+                  "CUSTOM"
+                ]
+              },
+              "version": {
+                "type": "string"
+              },
+              "custom_name": {
+                "type": "string",
+                "description": "For custom codes"
+              },
+              "jurisdiction": {
+                "type": "string"
+              },
+              "notes": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "analysis_results": {
+          "type": "object",
+          "description": "Results from code compliance analysis",
+          "properties": {
+            "overall_compliance": {
+              "type": "string",
+              "enum": [
+                "compliant",
+                "non_compliant",
+                "not_analyzed"
+              ]
+            },
+            "last_analysis_date": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "compliance_items": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "category": {
+                    "type": "string"
+                  },
+                  "requirement": {
+                    "type": "string"
+                  },
+                  "code_value": {
+                    "type": "string"
+                  },
+                  "actual_value": {
+                    "type": "string"
+                  },
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "compliant",
+                      "non_compliant",
+                      "marginal",
+                      "not_applicable"
+                    ]
+                  },
+                  "gap_percentage": {
+                    "type": "number"
+                  },
+                  "suggested_ecms": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "priority": {
+                    "type": "string",
+                    "enum": [
+                      "critical",
+                      "high",
+                      "medium",
+                      "low"
+                    ]
+                  }
+                }
+              }
+            },
+            "summary": {
+              "type": "object",
+              "properties": {
+                "total_items": {
+                  "type": "number"
+                },
+                "compliant_items": {
+                  "type": "number"
+                },
+                "non_compliant_items": {
+                  "type": "number"
+                },
+                "critical_issues": {
+                  "type": "number"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "financial_assumptions": {
+      "type": "object",
+      "description": "Assumptions for financial calculations",
+      "properties": {
+        "discount_rate_percent": {
+          "type": "number",
+          "description": "Rate to discount future cash flows (e.g., 5 for 5%)"
+        },
+        "energy_escalation_rate_percent": {
+          "type": "number",
+          "description": "Assumed annual increase in energy costs (e.g., 2 for 2%)"
+        },
+        "analysis_period_years": {
+          "type": "number",
+          "description": "The lifespan over which to analyze the investment"
+        }
+      }
+    },
+    "occupancy_hours": {
+      "type": "object",
+      "properties": {
+        "hours_per_day": {
+          "type": "number"
+        },
+        "days_per_week": {
+          "type": "number"
+        },
+        "weeks_per_year": {
+          "type": "number"
+        },
+        "people_count": {
+          "type": "number"
+        }
+      }
+    },
+    "location": {
+      "type": "object",
+      "properties": {
+        "address": {
+          "type": "string"
+        },
+        "city": {
+          "type": "string"
+        },
+        "state": {
+          "type": "string"
+        },
+        "zip_code": {
+          "type": "string"
+        },
+        "climate_zone": {
+          "type": "string"
+        },
+        "latitude": {
+          "type": "number"
+        },
+        "longitude": {
+          "type": "number"
+        }
+      }
+    },
+    "energy_data": {
+      "type": "object",
+      "properties": {
+        "annual_electricity_kwh": {
+          "type": "number"
+        },
+        "annual_gas_therms": {
+          "type": "number"
+        },
+        "peak_demand_kw": {
+          "type": "number"
+        },
+        "electricity_cost_per_kwh": {
+          "type": "number"
+        },
+        "gas_cost_per_therm": {
+          "type": "number"
+        },
+        "annual_water_gallons": {
+          "type": "number"
+        },
+        "water_cost_per_gallon": {
+          "type": "number"
+        },
+        "sewer_cost_per_gallon": {
+          "type": "number"
+        },
+        "water_heating_fuel": {
+          "type": "string",
+          "enum": [
+            "electricity",
+            "natural_gas",
+            "oil",
+            "propane",
+            "solar",
+            "heat_pump"
+          ]
+        },
+        "lighting_kwh": {
+          "type": "number",
+          "description": "Actual annual lighting energy use from audit/NMSU report"
+        },
+        "equipment_kwh": {
+          "type": "number",
+          "description": "Actual annual equipment/plug load energy use from audit/NMSU report"
+        },
+        "hvac_cooling_kwh": {
+          "type": "number",
+          "description": "Actual annual HVAC cooling energy use from audit/NMSU report"
+        },
+        "hvac_heating_kwh": {
+          "type": "number",
+          "description": "Actual annual HVAC heating energy use (electric) from audit/NMSU report"
+        },
+        "monthly_utility_data": {
+          "type": "array",
+          "description": "Monthly breakdown of utility usage and costs",
+          "items": {
+            "type": "object",
+            "properties": {
+              "month": {
+                "type": "string"
+              },
+              "electricity_kwh": {
+                "type": "number"
+              },
+              "gas_therms": {
+                "type": "number"
+              },
+              "water_gallons": {
+                "type": "number"
+              },
+              "peak_demand_kw": {
+                "type": "number"
+              }
+            }
+          }
+        },
+        "utility_rate_data": {
+          "type": "object",
+          "description": "Detailed utility rate structure data from NREL API",
+          "additionalProperties": true
+        },
+        "interval_data_file_uri": {
+          "type": "string",
+          "description": "URI to the stored 15-minute interval data file"
+        }
+      }
+    },
+    "hvac_systems": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "system_name": {
+            "type": "string"
+          },
+          "system_type": {
+            "type": "string",
+            "enum": [
+              "central_air",
+              "split_system",
+              "packaged_unit",
+              "heat_pump",
+              "boiler",
+              "furnace",
+              "radiant",
+              "vrf",
+              "chiller",
+              "other"
+            ]
+          },
+          "fuel_type": {
+            "type": "string",
+            "enum": [
+              "electricity",
+              "natural_gas",
+              "oil",
+              "propane",
+              "steam",
+              "other"
+            ]
+          },
+          "capacity_btu": {
+            "type": "number"
+          },
+          "efficiency_rating": {
+            "type": "string"
+          },
+          "age_years": {
+            "type": "number"
+          },
+          "condition": {
+            "type": "string"
+          },
+          "zones_served": {
+            "type": "number"
+          },
+          "maintenance_schedule": {
+            "type": "string"
+          },
+          "controls_type": {
+            "type": "string"
+          },
+          "ductwork_condition": {
+            "type": "string",
+            "enum": [
+              "excellent",
+              "good",
+              "fair",
+              "poor"
+            ]
+          },
+          "notes": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "lighting_systems": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "location": {
+            "type": "string"
+          },
+          "fixture_type": {
+            "type": "string",
+            "enum": [
+              "recessed",
+              "pendant",
+              "track",
+              "fluorescent_troffer",
+              "high_bay",
+              "wall_sconce",
+              "exterior",
+              "emergency",
+              "exit_sign",
+              "other"
+            ]
+          },
+          "lamp_type": {
+            "type": "string",
+            "enum": [
+              "incandescent",
+              "cfl",
+              "led",
+              "fluorescent_t8",
+              "fluorescent_t12",
+              "halogen",
+              "hid_metal_halide",
+              "hid_sodium",
+              "other"
+            ]
+          },
+          "wattage_per_fixture": {
+            "type": "number"
+          },
+          "quantity": {
+            "type": "number"
+          },
+          "hours_per_day": {
+            "type": "number"
+          },
+          "control_type": {
+            "type": "string",
+            "enum": [
+              "manual_switch",
+              "occupancy_sensor",
+              "daylight_sensor",
+              "timer",
+              "dimmer",
+              "none"
+            ]
+          },
+          "condition": {
+            "type": "string",
+            "enum": [
+              "excellent",
+              "good",
+              "fair",
+              "poor"
+            ]
+          },
+          "age_years": {
+            "type": "number"
+          },
+          "notes": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "windows_doors": {
+      "type": "object",
+      "properties": {
+        "windows": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "location": {
+                "type": "string"
+              },
+              "window_type": {
+                "type": "string",
+                "enum": [
+                  "single_pane",
+                  "double_pane",
+                  "triple_pane",
+                  "low_e",
+                  "argon_filled"
+                ]
+              },
+              "frame_material": {
+                "type": "string",
+                "enum": [
+                  "wood",
+                  "vinyl",
+                  "aluminum",
+                  "fiberglass",
+                  "composite"
+                ]
+              },
+              "quantity": {
+                "type": "number"
+              },
+              "total_area_sqft": {
+                "type": "number"
+              },
+              "condition": {
+                "type": "string",
+                "enum": [
+                  "excellent",
+                  "good",
+                  "fair",
+                  "poor"
+                ]
+              },
+              "age_years": {
+                "type": "number"
+              },
+              "orientation": {
+                "type": "string",
+                "enum": [
+                  "north",
+                  "south",
+                  "east",
+                  "west"
+                ]
+              },
+              "shading_devices": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "doors": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "location": {
+                "type": "string"
+              },
+              "door_type": {
+                "type": "string",
+                "enum": [
+                  "solid_wood",
+                  "hollow_core",
+                  "insulated_steel",
+                  "glass",
+                  "sliding_glass",
+                  "revolving"
+                ]
+              },
+              "quantity": {
+                "type": "number"
+              },
+              "condition": {
+                "type": "string",
+                "enum": [
+                  "excellent",
+                  "good",
+                  "fair",
+                  "poor"
+                ]
+              },
+              "weatherstripping": {
+                "type": "boolean"
+              },
+              "storm_door": {
+                "type": "boolean"
+              }
+            }
+          }
+        }
+      }
+    },
+    "building_envelope": {
+      "type": "object",
+      "properties": {
+        "wall_construction": {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "enum": [
+                "wood_frame",
+                "masonry",
+                "steel_frame",
+                "concrete",
+                "other"
+              ]
+            },
+            "insulation_type": {
+              "type": "string",
+              "enum": [
+                "fiberglass",
+                "cellulose",
+                "foam",
+                "none",
+                "unknown"
+              ]
+            },
+            "insulation_r_value": {
+              "type": "number"
+            },
+            "exterior_finish": {
+              "type": "string"
+            },
+            "condition": {
+              "type": "string",
+              "enum": [
+                "excellent",
+                "good",
+                "fair",
+                "poor"
+              ]
+            }
+          }
+        },
+        "roof_construction": {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "enum": [
+                "pitched",
+                "flat",
+                "hip",
+                "gable"
+              ]
+            },
+            "material": {
+              "type": "string",
+              "enum": [
+                "asphalt_shingle",
+                "metal",
+                "tile",
+                "membrane",
+                "other"
+              ]
+            },
+            "insulation_type": {
+              "type": "string"
+            },
+            "insulation_r_value": {
+              "type": "number"
+            },
+            "condition": {
+              "type": "string",
+              "enum": [
+                "excellent",
+                "good",
+                "fair",
+                "poor"
+              ]
+            },
+            "age_years": {
+              "type": "number"
+            }
+          }
+        },
+        "foundation": {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "enum": [
+                "basement",
+                "crawl_space",
+                "slab_on_grade",
+                "pier"
+              ]
+            },
+            "insulation": {
+              "type": "string"
+            },
+            "condition": {
+              "type": "string",
+              "enum": [
+                "excellent",
+                "good",
+                "fair",
+                "poor"
+              ]
+            }
+          }
+        },
+        "air_sealing": {
+          "type": "object",
+          "properties": {
+            "blower_door_cfm50": {
+              "type": "number"
+            },
+            "air_changes_per_hour": {
+              "type": "number"
+            },
+            "major_air_leaks": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "appliances_equipment": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "equipment_name": {
+            "type": "string"
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "office_equipment",
+              "kitchen",
+              "laundry",
+              "manufacturing",
+              "motors",
+              "pumps",
+              "compressors",
+              "other"
+            ]
+          },
+          "type": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "number"
+          },
+          "power_rating_watts": {
+            "type": "number"
+          },
+          "typical_hours": {
+            "type": "number"
+          },
+          "energy_star_rated": {
+            "type": "boolean"
+          },
+          "phantom_load_watts": {
+            "type": "number"
+          },
+          "manufacturer": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "industrial_equipment": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "equipment_name": {
+            "type": "string"
+          },
+          "equipment_type": {
+            "type": "string",
+            "enum": [
+              "motor",
+              "pump",
+              "compressor",
+              "conveyor",
+              "machine_tool",
+              "furnace",
+              "oven",
+              "boiler",
+              "chiller",
+              "cooling_tower",
+              "other"
+            ]
+          },
+          "horsepower": {
+            "type": "number"
+          },
+          "voltage": {
+            "type": "number"
+          },
+          "load_factor": {
+            "type": "number"
+          },
+          "hours_per_year": {
+            "type": "number"
+          },
+          "efficiency_rating": {
+            "type": "string"
+          },
+          "variable_speed_drive": {
+            "type": "boolean"
+          },
+          "maintenance_condition": {
+            "type": "string",
+            "enum": [
+              "excellent",
+              "good",
+              "fair",
+              "poor"
+            ]
+          },
+          "notes": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "water_heating": {
+      "type": "object",
+      "properties": {
+        "system_type": {
+          "type": "string",
+          "enum": [
+            "tank",
+            "tankless",
+            "heat_pump",
+            "solar",
+            "boiler_coil"
+          ]
+        },
+        "fuel_type": {
+          "type": "string",
+          "enum": [
+            "electricity",
+            "natural_gas",
+            "oil",
+            "propane"
+          ]
+        },
+        "capacity_gallons": {
+          "type": "number"
+        },
+        "efficiency_rating": {
+          "type": "string"
+        },
+        "age_years": {
+          "type": "number"
+        },
+        "condition": {
+          "type": "string",
+          "enum": [
+            "excellent",
+            "good",
+            "fair",
+            "poor"
+          ]
+        },
+        "insulation_quality": {
+          "type": "string",
+          "enum": [
+            "excellent",
+            "good",
+            "fair",
+            "poor"
+          ]
+        }
+      }
+    },
+    "phantom_loads": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "device_category": {
+            "type": "string"
+          },
+          "estimated_watts": {
+            "type": "number"
+          },
+          "quantity": {
+            "type": "number"
+          },
+          "hours_standby": {
+            "type": "number"
+          },
+          "notes": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "solar_potential": {
+      "type": "object",
+      "description": "Results from the solar potential calculator",
+      "properties": {
+        "tracking_type": {
+          "type": "string",
+          "enum": [
+            "fixed",
+            "single_axis",
+            "dual_axis"
+          ]
+        },
+        "system_size_kw": {
+          "type": "number"
+        },
+        "panel_area_sqft": {
+          "type": "number"
+        },
+        "estimated_cost": {
+          "type": "number"
+        },
+        "annual_production_kwh": {
+          "type": "number"
+        },
+        "payback_period_years": {
+          "type": "number"
+        },
+        "lifetime_savings": {
+          "type": "number"
+        }
+      }
+    },
+    "recommendations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "category": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "specificModel": {
+            "type": "string"
+          },
+          "estimated_savings": {
+            "type": "number"
+          },
+          "co2_reduction_tons": {
+            "type": "number"
+          },
+          "implementation_cost": {
+            "type": "number"
+          },
+          "simple_payback_years": {
+            "type": "number"
+          },
+          "npv": {
+            "type": "number",
+            "description": "Net Present Value"
+          },
+          "irr_percent": {
+            "type": "number",
+            "description": "Internal Rate of Return (%)"
+          },
+          "lifespan_years": {
+            "type": "number"
+          },
+          "priority": {
+            "type": "string"
+          },
+          "code_compliance_related": {
+            "type": "boolean",
+            "description": "Whether this ECM addresses code compliance"
+          }
+        }
+      }
+    },
+    "advanced_analysis_results": {
+      "type": "object",
+      "description": "Results from advanced bin and interval analysis",
+      "properties": {
+        "bin_analysis": {
+          "type": "object",
+          "properties": {
+            "heating_kwh": {
+              "type": "number"
+            },
+            "cooling_kwh": {
+              "type": "number"
+            },
+            "heating_therms": {
+              "type": "number"
+            },
+            "balance_point_f": {
+              "type": "number"
+            }
+          }
+        },
+        "interval_analysis": {
+          "type": "object",
+          "properties": {
+            "peak_demand_kw": {
+              "type": "number"
+            },
+            "peak_demand_timestamp": {
+              "type": "string"
+            },
+            "load_factor_percent": {
+              "type": "number"
+            },
+            "base_load_kw": {
+              "type": "number"
+            },
+            "average_load_kw": {
+              "type": "number"
+            },
+            "on_peak_usage_percent": {
+              "type": "number"
+            },
+            "on_peak_cost_percent": {
+              "type": "number"
+            },
+            "load_profile_data": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "hour": {
+                    "type": "number"
+                  },
+                  "average_kw": {
+                    "type": "number"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "notes": {
+      "type": "string",
+      "description": "Additional notes and observations"
+    }
+  },
+  "required": [
+    "project_name",
+    "building_name"
+  ],
+  "rls": {
+    "read": {
+      "$or": [
+        {
+          "created_by": "{{user.email}}"
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    },
+    "write": {
+      "$or": [
+        {
+          "created_by": "{{user.email}}"
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    }
+  }
+}

@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/com
 import { Skeleton } from '@/components/ui/skeleton';
 import { Building2, BarChart3, TrendingUp, DollarSign } from 'lucide-react';
 import { format } from 'date-fns';
+import AwsIntegrationPanel from '@/components/aws/AwsIntegrationPanel';
 
 export default function Reports() {
   const [completedAudits, setCompletedAudits] = useState([]);
@@ -40,6 +41,8 @@ export default function Reports() {
           <h1 className="text-4xl font-bold text-slate-900 mb-2">Project Reports</h1>
           <p className="text-lg text-slate-600">Review analysis and insights from completed audits</p>
         </div>
+
+        <AwsIntegrationPanel audits={completedAudits} />
 
         {isLoading ? (
           <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">

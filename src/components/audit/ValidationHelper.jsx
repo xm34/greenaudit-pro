@@ -1,4 +1,3 @@
-
 import React from 'react';
 
 // Smart validation system for audit data
@@ -58,6 +57,18 @@ export const validateAuditStep = (stepKey, data) => {
       }
       totalFields++;
 
+      if (data.number_of_stories && (data.number_of_stories < 1 || data.number_of_stories > 200)) {
+        errors.push('Number of stories must be between 1 and 200');
+      }
+
+      if (data.location?.latitude && (data.location.latitude < -90 || data.location.latitude > 90)) {
+        errors.push('Latitude must be between -90 and 90');
+      }
+
+      if (data.location?.longitude && (data.location.longitude < -180 || data.location.longitude > 180)) {
+        errors.push('Longitude must be between -180 and 180');
+      }
+
       break;
 
     case 'energy_data':
@@ -97,6 +108,26 @@ export const validateAuditStep = (stepKey, data) => {
         completedFields++;
       }
       totalFields++;
+
+      const electricityRate = parseFloat(data.energy_data?.electricity_cost_per_kwh);
+      if (Number.isFinite(electricityRate) && (electricityRate < 0 || electricityRate > 2)) {
+        errors.push('Electricity rate should be between $0.00 and $2.00 per kWh');
+      }
+
+      const gasRate = parseFloat(data.energy_data?.gas_cost_per_therm);
+      if (Number.isFinite(gasRate) && (gasRate < 0 || gasRate > 10)) {
+        errors.push('Gas rate should be between $0.00 and $10.00 per therm');
+      }
+
+      const peakKw = parseFloat(data.energy_data?.peak_demand_kw);
+      const annualKwh = parseFloat(data.energy_data?.annual_electricity_kwh);
+      if (Number.isFinite(peakKw) && peakKw > 0 && Number.isFinite(annualKwh) && annualKwh > 0) {
+        if (annualKwh > peakKw * 8760) {
+          warnings.push('Annual electricity exceeds what the stated peak demand could deliver; check the peak value');
+        } else if (annualKwh < peakKw * 200) {
+          warnings.push('Peak demand looks very high for the annual usage entered');
+        }
+      }
 
       break;
 
@@ -147,6 +178,21 @@ export const validateAuditStep = (stepKey, data) => {
       if (envelopeScore < 2) {
         warnings.push('More envelope details will help identify insulation and window upgrade opportunities');
       }
+
+      const wallR = parseFloat(data.building_envelope?.wall_construction?.insulation_r_value);
+      if (Number.isFinite(wallR) && (wallR < 1 || wallR > 80)) {
+        errors.push('Wall insulation R-value must be between R-1 and R-80');
+      }
+
+      const roofR = parseFloat(data.building_envelope?.roof_construction?.insulation_r_value);
+      if (Number.isFinite(roofR) && (roofR < 1 || roofR > 100)) {
+        errors.push('Roof insulation R-value must be between R-1 and R-100');
+      }
+
+      const ach = parseFloat(data.building_envelope?.air_sealing?.air_changes_per_hour);
+      if (Number.isFinite(ach) && (ach < 0.05 || ach > 20)) {
+        errors.push('Air changes per hour must be between 0.05 and 20');
+      }
       break;
 
     case 'equipment_appliances':
@@ -191,6 +237,21 @@ export const validateAuditStep = (stepKey, data) => {
         completedFields++;
       }
       totalFields++;
+
+      const discountRate = parseFloat(data.financial_assumptions?.discount_rate_percent);
+      if (Number.isFinite(discountRate) && (discountRate < 0 || discountRate > 30)) {
+        errors.push('Discount rate should be between 0% and 30%');
+      }
+
+      const escalationRate = parseFloat(data.financial_assumptions?.energy_escalation_rate_percent);
+      if (Number.isFinite(escalationRate) && (escalationRate < -5 || escalationRate > 20)) {
+        errors.push('Energy escalation rate should be between -5% and 20%');
+      }
+
+      const analysisYears = parseFloat(data.financial_assumptions?.analysis_period_years);
+      if (Number.isFinite(analysisYears) && (analysisYears < 1 || analysisYears > 50)) {
+        errors.push('Analysis period must be between 1 and 50 years');
+      }
       break;
   }
 

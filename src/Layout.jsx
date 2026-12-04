@@ -52,9 +52,11 @@ export default function Layout({ children, currentPageName }) {
 
   const loadStats = async () => {
     try {
-      const audits = await base44.entities.EnergyAudit.list();
-      const activeProjects = audits.filter(audit => audit.status === 'completed' || audit.status === 'analysis').length;
-      setStats({ activeProjects, totalAudits: audits.length, isLoading: false });
+      const [totalAudits, activeProjects] = await Promise.all([
+        base44.entities.EnergyAudit.count({}),
+        base44.entities.EnergyAudit.count({ status: { $in: ['completed', 'analysis'] } }),
+      ]);
+      setStats({ activeProjects, totalAudits, isLoading: false });
     } catch (error) {
       console.error('Error loading stats:', error);
       setStats(prev => ({ ...prev, isLoading: false }));

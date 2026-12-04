@@ -18,7 +18,9 @@ import {
   Users,
   Calendar,
   Sparkles,
-  Leaf
+  Leaf,
+  AlertCircle,
+  RefreshCw
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { format } from "date-fns";
@@ -29,38 +31,39 @@ import RecentProjects from "../components/dashboard/RecentProjects";
 export default function Dashboard() {
   const [audits, setAudits] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState(null);
+  const [stats, setStats] = useState({
+    totalProjects: 0,
+    activeProjects: 0,
+    completedProjects: 0,
+    totalSavings: 0
+  });
 
   useEffect(() => {
     loadAudits();
   }, []);
 
   const loadAudits = async () => {
+    setIsLoading(true);
+    setLoadError(null);
     try {
-      const data = await EnergyAudit.list("-created_date", 10);
-      setAudits(data);
+      const [recent, totalProjects, activeProjects, completedProjects] = await Promise.all([
+        EnergyAudit.list("-created_date", 10),
+        EnergyAudit.count({}),
+        EnergyAudit.count({ status: { $ne: 'completed' } }),
+        EnergyAudit.count({ status: 'completed' })
+      ]);
+      setAudits(recent);
+      const totalSavings = recent.reduce((sum, audit) => {
+        return sum + (audit.recommendations?.reduce((recSum, rec) => recSum + (rec.estimated_savings || 0), 0) || 0);
+      }, 0);
+      setStats({ totalProjects, activeProjects, completedProjects, totalSavings });
     } catch (error) {
-      console.error("Error loading audits:", error);
+      setLoadError(error?.message || "Could not load your projects. Check your connection and try again.");
+    } finally {
+      setIsLoading(false);
     }
-    setIsLoading(false);
   };
-
-  const getStats = () => {
-    const totalProjects = audits.length;
-    const activeProjects = audits.filter(a => a.status !== 'completed').length;
-    const completedProjects = audits.filter(a => a.status === 'completed').length;
-    const totalSavings = audits.reduce((sum, audit) => {
-      return sum + (audit.recommendations?.reduce((recSum, rec) => recSum + (rec.estimated_savings || 0), 0) || 0);
-    }, 0);
-
-    return {
-      totalProjects,
-      activeProjects,
-      completedProjects,
-      totalSavings
-    };
-  };
-
-  const stats = getStats();
 
   return (
     <div className="min-h-screen bg-slate-50 p-6">
@@ -122,6 +125,21 @@ export default function Dashboard() {
       </div>
 
       <div className="max-w-7xl mx-auto space-y-8">
+        {loadError && (
+          <Card className="border border-red-200 bg-red-50 shadow-sm">
+            <CardContent className="p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+              <div className="flex items-start gap-3">
+                <AlertCircle className="w-5 h-5 text-red-600 mt-0.5 flex-shrink-0" />
+                <p className="text-sm text-red-800">{loadError}</p>
+              </div>
+              <Button onClick={loadAudits} variant="outline" className="border-red-300 text-red-700 hover:bg-red-100">
+                <RefreshCw className="w-4 h-4 mr-2" />
+                Retry
+              </Button>
+            </CardContent>
+          </Card>
+        )}
+
         {/* Main Stats Grid */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
           <DashboardStats 
@@ -150,7 +168,7 @@ export default function Dashboard() {
             value={`$${stats.totalSavings.toLocaleString()}`}
             icon={TrendingDown}
             color="emerald"
-            trend="Potential estimate"
+            trend="From 10 most recent projects"
           />
         </div>
 

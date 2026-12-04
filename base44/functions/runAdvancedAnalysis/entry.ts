@@ -1,4 +1,5 @@
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.6';
+import { validateAuditInputs, checkAnalysisResults, sanitizeRecommendations } from '../../shared/auditValidation.ts';
 
 /*
 References (key sources used in equations below):
@@ -24,12 +25,15 @@ Deno.serve(async (req) => {
       return Response.json({ error: 'audit_id is required' }, { status: 400 });
     }
 
-    // Load audit
-    const audits = await base44.entities.EnergyAudit.list();
-    const auditData = audits.find((a) => a.id === audit_id);
+    // Load the requested audit directly instead of paging the whole collection
+    const auditData = await base44.entities.EnergyAudit.get(audit_id)
+      .catch((e) => (e.status === 404 ? null : Promise.reject(e)));
     if (!auditData) {
       return Response.json({ error: 'Audit not found' }, { status: 404 });
     }
+
+    // Check the inputs are physically plausible before running any physics on them
+    const inputCheck = validateAuditInputs(auditData);
 
     // Apply per-run occupancy overrides for this specific audit (non-persistent)
     const augmentedAudit = {
@@ -60,12 +64,28 @@ Deno.serve(async (req) => {
     // Generate ECM recommendations using EnergyPlus-style equations
     const recommendations = await generateECMRecommendations(base44, augmentedAudit);
 
+    // Cap savings against the building's real annual energy spend and strip impossible values
+    const electricityRate = toNum(auditData?.energy_data?.electricity_cost_per_kwh, 0.12) || 0.12;
+    const gasRate = toNum(auditData?.energy_data?.gas_cost_per_therm, 1.25) || 1.25;
+    const meteredCost =
+      (toNum(auditData?.energy_data?.annual_electricity_kwh, 0) || 0) * electricityRate +
+      (toNum(auditData?.energy_data?.annual_gas_therms, 0) || 0) * gasRate;
+    const baselineAnnualCost = meteredCost > 0 ? meteredCost : 0;
+
+    const cleanRecommendations = sanitizeRecommendations(recommendations, baselineAnnualCost);
+    const resultChecks = checkAnalysisResults(augmentedAudit, results);
+    const validation = {
+      inputs: inputCheck,
+      results: resultChecks,
+      baseline_annual_cost_usd: Math.round(baselineAnnualCost),
+    };
+
     await base44.entities.EnergyAudit.update(audit_id, {
       advanced_analysis_results: results,
-      recommendations: recommendations,
+      recommendations: cleanRecommendations,
     });
 
-    return Response.json({ success: true, results, recommendations });
+    return Response.json({ success: true, results, recommendations: cleanRecommendations, validation });
   } catch (error) {
     console.error('Error in runAdvancedAnalysis:', error);
     return Response.json(
@@ -79,7 +99,8 @@ Deno.serve(async (req) => {
 async function geocodeLocation(query, contactEmail) {
   const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(query)}`;
   const res = await fetch(url, {
-    headers: { 'User-Agent': `EnergyAuditPro/1.0 (${contactEmail || 'contact@example.com'})` }
+    headers: { 'User-Agent': `EnergyAuditPro/1.0 (${contactEmail || 'contact@example.com'})` },
+    signal: AbortSignal.timeout(10000)
   });
   if (!res.ok) return null;
   const data = await res.json();
@@ -93,7 +114,7 @@ async function geocodeLocation(query, contactEmail) {
 
 async function fetchHourlyTemps(lat, lon) {
   const url = `https://archive-api.open-meteo.com/v1/era5?latitude=${lat}&longitude=${lon}&start_date=2020-01-01&end_date=2020-12-31&hourly=temperature_2m&temperature_unit=fahrenheit&timezone=UTC`;
-  const res = await fetch(url);
+  const res = await fetch(url, { signal: AbortSignal.timeout(20000) });
   if (!res.ok) return null;
   const data = await res.json();
   const time = data?.hourly?.time;
@@ -946,9 +967,11 @@ async function generateECMRecommendations(base44, audit) {
           }
         }
 
-        // Helper: fetch climate bins once per call
+        // Helper: fetch climate bins once per call and reuse across every ECM scenario
+        let binsPromise = null;
         async function getBins() {
-          return await getBinsForAudit(audit);
+          if (!binsPromise) binsPromise = getBinsForAudit(audit);
+          return await binsPromise;
         }
 
         // Thin wrapper to compute EP totals given overrides (same basis as runBinAnalysis)
@@ -982,7 +1005,10 @@ async function generateECMRecommendations(base44, audit) {
           if (Number.isFinite(overrides.delta_lighting_watts)) lightingW = Math.max(0, lightingW + overrides.delta_lighting_watts);
 
           const peopleCount = toNum(audit.occupancy_hours?.people_count, Math.max(1, Math.round(floorArea / 200)));
-          // opHours already computed earlier in this block
+          const opHoursPerDay = toNum(audit.occupancy_hours?.hours_per_day, 10) || 10;
+          const opDaysPerWeek = toNum(audit.occupancy_hours?.days_per_week, 5) || 5;
+          const opWeeksPerYear = toNum(audit.occupancy_hours?.weeks_per_year, 52) || 52;
+          const opHours = opHoursPerDay * opDaysPerWeek * opWeeksPerYear;
           const occupancyDuty = clamp(opHours / 8760, 0, 1);
           const peopleWattsPerPerson = toNum(audit.occupancy_hours?.people_watts, 60);
           const Q_people_BTUh = peopleCount * peopleWattsPerPerson * 3.412 * occupancyDuty;

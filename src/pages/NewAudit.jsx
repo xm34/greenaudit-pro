@@ -1,4 +1,3 @@
-
 import React, { useState, useEffect } from "react";
 import { EnergyAudit } from "@/entities/EnergyAudit";
 import { useNavigate } from "react-router-dom";
@@ -207,6 +206,7 @@ export default function NewAudit() {
   const [editingId, setEditingId] = useState(null); // Renamed from editingAuditId
   const [completionStatus, setCompletionStatus] = useState({});
   const [validationErrors, setValidationErrors] = useState({});
+  const [submitError, setSubmitError] = useState(null);
 
   const [auditData, setAuditData] = useState({
     project_name: "",
@@ -315,8 +315,10 @@ export default function NewAudit() {
   const loadExistingAudit = async (auditId, isDuplicateLoad = false) => {
     setIsSubmitting(true);
     try {
-      const auditDataList = await EnergyAudit.list();
-      const foundAudit = auditDataList.find(a => a.id === auditId);
+      const foundAudit = await EnergyAudit.get(auditId).catch((err) => {
+        if (err?.status === 404) return null;
+        throw err;
+      });
 
       if (foundAudit) {
         let dataToLoad = { ...foundAudit };
@@ -471,6 +473,15 @@ export default function NewAudit() {
   };
 
   const handleSubmit = async () => {
+    const missing = [];
+    if (!String(auditData.project_name ?? '').trim()) missing.push('a project name');
+    if (!String(auditData.building_name ?? '').trim()) missing.push('a building name');
+    if (!(parseFloat(auditData.floor_area) > 0)) missing.push('a floor area greater than zero');
+    if (missing.length > 0) {
+      setSubmitError(`Add ${missing.join(', ')} before saving this audit.`);
+      return;
+    }
+    setSubmitError(null);
     setIsSubmitting(true);
     try {
       const monthlyData = auditData.energy_data?.monthly_utility_data || [];
@@ -610,9 +621,10 @@ export default function NewAudit() {
 
       navigate(createPageUrl(`AuditDetails?id=${audit.id}`));
     } catch (error) {
-      console.error("Error saving audit:", error);
+      setSubmitError(error?.message || "The audit could not be saved. Your entries are still here, so please try again.");
+    } finally {
+      setIsSubmitting(false);
     }
-    setIsSubmitting(false);
   };
 
   // The `isLoading` conditional render block is now using `isSubmitting`
@@ -770,6 +782,13 @@ export default function NewAudit() {
                         >
                           Skip to Review
                         </Button>
+                      </div>
+                    )}
+
+                    {submitError && (
+                      <div className="flex items-start gap-2 text-red-600 max-w-sm">
+                        <AlertCircle className="w-4 h-4 mt-0.5 flex-shrink-0" />
+                        <span className="text-sm">{submitError}</span>
                       </div>
                     )}
 

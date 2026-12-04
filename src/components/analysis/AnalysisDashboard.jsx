@@ -22,8 +22,10 @@ import {
   Settings,
   BrainCircuit,
   LineChart,
-  Info, // Add Info icon
-  Loader2 // Add Loader2 icon for loading state
+  Info,
+  Loader2,
+  AlertTriangle,
+  RefreshCw
 } from 'lucide-react';
 import { format } from 'date-fns';
 import {
@@ -70,6 +72,8 @@ const formatPercent = (value) => {
 export default function AnalysisDashboard({ audit, onAuditUpdate }) {
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [currentAudit, setCurrentAudit] = useState(audit);
+  const [analysisError, setAnalysisError] = useState(null);
+  const [dataQualityWarnings, setDataQualityWarnings] = useState([]);
   // Weather/climate info for label + monthly temps chart
   const [climateInfo, setClimateInfo] = useState({ source: null, location: null, monthlyTemps: [] });
 
@@ -111,27 +115,40 @@ export default function AnalysisDashboard({ audit, onAuditUpdate }) {
 
   const handleRunAnalysis = useCallback(async () => {
     if (!audit || !audit.id) return;
+    if (!(Number(audit.floor_area) > 0)) {
+      setAnalysisError('Add the building floor area before running the analysis, since every load calculation is scaled from it.');
+      return;
+    }
+    setAnalysisError(null);
     setIsAnalyzing(true);
     try {
-      await runAdvancedAnalysis({
+      const response = await runAdvancedAnalysis({
         audit_id: audit.id,
         interval_data_file_uri: audit.energy_data?.interval_data_file_uri || null,
         people_count_override: 4,
         people_watts_override: 38.5
       });
+      const payload = response?.data ?? response;
+      const inputWarnings = payload?.validation?.inputs?.warnings || [];
+      const inputErrors = payload?.validation?.inputs?.errors || [];
+      const resultWarnings = payload?.validation?.results?.warnings || [];
+      setDataQualityWarnings([...inputErrors, ...inputWarnings, ...resultWarnings]);
+
       // Force-refresh audit from server after analysis to pick up PV ECM
       if (onAuditUpdate) {
         await onAuditUpdate();
       } else {
-        // Local fallback reload
-        const audits = await base44.entities.EnergyAudit.list();
-        const updated = audits.find(a => a.id === audit.id);
+        const updated = await base44.entities.EnergyAudit.get(audit.id).catch(() => null);
         if (updated) {
           setCurrentAudit(updated);
         }
       }
     } catch (error) {
-      console.error("Advanced analysis failed:", error);
+      setAnalysisError(
+        error?.response?.data?.error ||
+        error?.message ||
+        'The analysis could not be completed. Check your connection and try again.'
+      );
     } finally {
       setIsAnalyzing(false);
     }
@@ -165,9 +182,42 @@ export default function AnalysisDashboard({ audit, onAuditUpdate }) {
 
   return (
     <div className="space-y-8">
-      {audit.advanced_analysis_results ? (
+      {analysisError && (
+        <Card className="border border-red-200 bg-red-50 shadow-sm">
+          <CardContent className="p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+            <div className="flex items-start gap-3">
+              <AlertTriangle className="w-5 h-5 text-red-600 mt-0.5 flex-shrink-0" />
+              <p className="text-sm text-red-800">{analysisError}</p>
+            </div>
+            <Button onClick={handleRunAnalysis} disabled={isAnalyzing} variant="outline" className="border-red-300 text-red-700 hover:bg-red-100">
+              <RefreshCw className="w-4 h-4 mr-2" />
+              Retry
+            </Button>
+          </CardContent>
+        </Card>
+      )}
+
+      {dataQualityWarnings.length > 0 && (
+        <Card className="border border-amber-200 bg-amber-50 shadow-sm">
+          <CardContent className="p-4">
+            <div className="flex items-start gap-3">
+              <AlertTriangle className="w-5 h-5 text-amber-600 mt-0.5 flex-shrink-0" />
+              <div>
+                <p className="text-sm font-semibold text-amber-900">Data quality checks</p>
+                <ul className="list-disc list-inside mt-1 space-y-1">
+                  {dataQualityWarnings.map((warning, index) => (
+                    <li key={index} className="text-sm text-amber-800">{warning.message}</li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {activeAudit.advanced_analysis_results ? (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-          {audit.advanced_analysis_results.bin_analysis ? (
+          {activeAudit.advanced_analysis_results.bin_analysis ? (
             <Card className="shadow-lg bg-white border border-slate-200">
               <CardHeader>
                 <CardTitle className="flex items-center gap-2 text-slate-900">
@@ -188,21 +238,21 @@ export default function AnalysisDashboard({ audit, onAuditUpdate }) {
                   <div className="p-4 bg-blue-50 rounded-lg border border-blue-200">
                     <p className="font-semibold text-blue-800">Heating Energy</p>
                     <p className="text-xl font-bold text-blue-600">
-                      {formatNumber(audit.advanced_analysis_results.bin_analysis?.heating_kwh)} kWh
+                      {formatNumber(activeAudit.advanced_analysis_results.bin_analysis?.heating_kwh)} kWh
                     </p>
                     <p className="text-xl font-bold text-blue-600">
-                      {formatNumber(audit.advanced_analysis_results.bin_analysis?.heating_therms)} Therms
+                      {formatNumber(activeAudit.advanced_analysis_results.bin_analysis?.heating_therms)} Therms
                     </p>
                   </div>
                   <div className="p-4 bg-red-50 rounded-lg border border-red-200">
                     <p className="font-semibold text-red-800">Cooling Energy</p>
                     <p className="text-xl font-bold text-red-600">
-                      {formatNumber(audit.advanced_analysis_results.bin_analysis?.cooling_kwh)} kWh
+                      {formatNumber(activeAudit.advanced_analysis_results.bin_analysis?.cooling_kwh)} kWh
                     </p>
                   </div>
                 </div>
                 <div className="text-center mt-4 text-sm text-slate-600 flex items-center justify-center gap-2">
-                  <span>Building Balance Point: {audit.advanced_analysis_results.bin_analysis?.balance_point_f ? `${audit.advanced_analysis_results.bin_analysis.balance_point_f}°F` : 'N/A'}</span>
+                  <span>Building Balance Point: {activeAudit.advanced_analysis_results.bin_analysis?.balance_point_f ? `${activeAudit.advanced_analysis_results.bin_analysis.balance_point_f}°F` : 'N/A'}</span>
                   <TooltipProvider>
                     <UiTooltip>
                       <TooltipTrigger asChild>
@@ -248,7 +298,7 @@ export default function AnalysisDashboard({ audit, onAuditUpdate }) {
             </Card>
           )}
 
-          {audit.advanced_analysis_results.interval_analysis ? (
+          {activeAudit.advanced_analysis_results.interval_analysis ? (
             <Card className="shadow-lg bg-white border border-slate-200">
               <CardHeader>
                 <CardTitle className="flex items-center gap-2 text-slate-900">
@@ -259,7 +309,7 @@ export default function AnalysisDashboard({ audit, onAuditUpdate }) {
               </CardHeader>
               <CardContent>
                 <ResponsiveContainer width="100%" height={200}>
-                  <BarChart data={audit.advanced_analysis_results.interval_analysis.load_profile_data}>
+                  <BarChart data={activeAudit.advanced_analysis_results.interval_analysis.load_profile_data}>
                     <CartesianGrid strokeDasharray="3 3" />
                     <XAxis dataKey="hour" label={{ value: 'Hour of Day', position: 'insideBottom', offset: -5 }} />
                     <YAxis label={{ value: 'kW', angle: -90, position: 'insideLeft' }} />
@@ -270,11 +320,11 @@ export default function AnalysisDashboard({ audit, onAuditUpdate }) {
                 <div className="grid grid-cols-2 gap-4 mt-4 text-center">
                     <div className="p-2 bg-purple-50 rounded-lg border border-purple-200">
                       <p className="text-sm font-semibold text-purple-800">Peak Demand</p>
-                      <p className="text-lg font-bold text-purple-600">{formatNumber(audit.advanced_analysis_results.interval_analysis.peak_demand_kw)} kW</p>
+                      <p className="text-lg font-bold text-purple-600">{formatNumber(activeAudit.advanced_analysis_results.interval_analysis.peak_demand_kw)} kW</p>
                     </div>
                     <div className="p-2 bg-indigo-50 rounded-lg border border-indigo-200">
                       <p className="text-sm font-semibold text-indigo-800">Load Factor</p>
-                      <p className="text-lg font-bold text-indigo-600">{audit.advanced_analysis_results.interval_analysis.load_factor_percent ? `${formatPercent(audit.advanced_analysis_results.interval_analysis.load_factor_percent)}` : 'N/A'}</p>
+                      <p className="text-lg font-bold text-indigo-600">{activeAudit.advanced_analysis_results.interval_analysis.load_factor_percent ? `${formatPercent(activeAudit.advanced_analysis_results.interval_analysis.load_factor_percent)}` : 'N/A'}</p>
                     </div>
                 </div>
               </CardContent>

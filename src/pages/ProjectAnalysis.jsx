@@ -6,7 +6,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Card, CardContent } from "@/components/ui/card";
-import { ArrowLeft, BrainCircuit, FileCode, FileText, Building2, Calendar, AlertCircle } from 'lucide-react';
+import { ArrowLeft, BrainCircuit, FileCode, FileText, Building2, Calendar, AlertCircle, RefreshCw } from 'lucide-react';
 import { format } from 'date-fns';
 
 import AnalysisDashboard from '../components/analysis/AnalysisDashboard';
@@ -38,16 +38,17 @@ export default function ProjectAnalysis() {
         setIsLoading(true);
         setError(null);
         try {
-            const audits = await EnergyAudit.list();
-            const foundAudit = audits.find(a => a.id === id);
+            const foundAudit = await EnergyAudit.get(id).catch((err) => {
+                if (err?.status === 404) return null;
+                throw err;
+            });
             if (foundAudit) {
                 setAudit(foundAudit);
             } else {
                 setError('The specified audit project could not be found.');
             }
         } catch (err) {
-            console.error("Error loading audit:", err);
-            setError('An error occurred while fetching the audit data.');
+            setError(err?.message || 'Could not load this project. Check your connection and try again.');
         } finally {
             setIsLoading(false);
         }
@@ -71,10 +72,18 @@ export default function ProjectAnalysis() {
                 <AlertCircle className="w-16 h-16 text-red-500 mx-auto mb-4" />
                 <h2 className="text-xl font-semibold text-slate-900 mb-2">Error Loading Project</h2>
                 <p className="text-slate-600 mb-6">{error}</p>
-                <Button onClick={() => navigate(createPageUrl("Projects"))} className="bg-gradient-to-r from-green-500 to-emerald-600 hover:from-green-600 hover:to-emerald-700 text-white">
-                  <ArrowLeft className="w-4 h-4 mr-2" />
-                  Back to All Projects
-                </Button>
+                <div className="flex flex-col sm:flex-row gap-3 justify-center">
+                  {auditId && (
+                    <Button onClick={() => loadAudit(auditId)} className="bg-gradient-to-r from-blue-500 to-blue-600 hover:from-blue-600 hover:to-blue-700 text-white">
+                      <RefreshCw className="w-4 h-4 mr-2" />
+                      Try Again
+                    </Button>
+                  )}
+                  <Button onClick={() => navigate(createPageUrl("Projects"))} variant="outline" className="border-2 border-slate-200 text-slate-900 hover:bg-slate-50">
+                    <ArrowLeft className="w-4 h-4 mr-2" />
+                    Back to All Projects
+                  </Button>
+                </div>
               </CardContent>
             </Card>
           </div>

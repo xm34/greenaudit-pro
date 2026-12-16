@@ -9,7 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Plus, Trash2, Lightbulb, Copy } from "lucide-react";
 
 import EquipmentSelector from "./equipment-selection/EquipmentSelector";
-import { LightingModel } from "@/entities/LightingModel";
+import { LightingModel } from "@/api/entities";
 import BulkImportModal from './BulkImportModal'; // NEW: BulkImportModal import
 import { conversions } from './UnitConversionHelper'; // NEW: conversions import
 

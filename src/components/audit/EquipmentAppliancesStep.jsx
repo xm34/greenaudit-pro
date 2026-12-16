@@ -10,7 +10,7 @@ import { Plus, Trash2, Settings, Copy } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 
 import EquipmentSelector from "./equipment-selection/EquipmentSelector";
-import { ApplianceModel } from "@/entities/ApplianceModel";
+import { ApplianceModel } from "@/api/entities";
 
 export default function EquipmentAppliancesStep({ data, updateData }) {
   const addAppliance = () => {

@@ -65,8 +65,6 @@ export default function EnergyAssistant() {
     });
   };
 
-  const whatsappUrl = base44.agents.getWhatsAppConnectURL("energy_expert");
-
   return (
     <div className="p-4 md:p-6">
       <div className="max-w-4xl mx-auto">
@@ -76,9 +74,6 @@ export default function EnergyAssistant() {
               <CardTitle className="text-xl font-bold">Energy Assistant</CardTitle>
               <div className="flex items-center gap-2">
                 <Button variant="outline" size="sm" onClick={clearChat}>Clear Chat</Button>
-                <a href={whatsappUrl} target="_blank" rel="noopener noreferrer" className="text-sm text-blue-600 hover:underline">
-                  Use on WhatsApp
-                </a>
               </div>
             </div>
             <p className="text-sm text-slate-500 mt-2">

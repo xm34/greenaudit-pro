@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { buildEnergyPlusIdf } from "@/functions/buildEnergyPlusIdf"; // Keep buildEnergyPlusIdf for explicit IDF generation
+import { buildEnergyPlusIdf } from "@/api/functions"; // Keep buildEnergyPlusIdf for explicit IDF generation
 import { runSimulation } from "./EnergySimulationEngine"; // Frontend simulation engine
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -31,7 +31,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { UploadPrivateFile } from "@/integrations/Core";
+import { UploadPrivateFile } from "@/api/integrations";
 import { Switch } from "@/components/ui/switch";
 import HourlyAnalysisViewer from "./HourlyAnalysisViewer"; // NEW: Import HourlyAnalysisViewer
 import PeakDayChart from "./charts/PeakDayChart";

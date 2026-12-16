@@ -1,6 +1,6 @@
 import React from 'react';
-import { ECMDatabase } from '@/entities/ECMDatabase';
-import { InvokeLLM } from '@/integrations/Core';
+import { ECMDatabase } from '@/api/entities';
+import { InvokeLLM } from '@/api/integrations';
 
 /**
  * Advanced ECM recommendation engine that uses AI analysis

@@ -7,7 +7,7 @@ import { Zap, DollarSign, Droplets, BarChart2, Globe, Sparkles } from "lucide-re
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts';
 import MonthlyUsageTable from './MonthlyUsageTable';
 import { Button } from "@/components/ui/button";
-import { getUtilityRates as getApiUtilityRates } from "@/functions/getUtilityRates"; // Renamed to avoid conflict
+import { getUtilityRates as getApiUtilityRates } from "@/api/functions"; // Renamed to avoid conflict
 import { getUtilityRates as getTypicalUtilityRates } from './LocationLookupHelper'; // New import for typical rates
 import UtilityBillUpload from './UtilityBillUpload';
 import IntervalDataUploader from './IntervalDataUploader';

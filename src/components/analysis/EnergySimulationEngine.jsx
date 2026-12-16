@@ -122,7 +122,7 @@ async function parseEPW(weatherDataSource, audit) {
       const location = { city: loc || (payload.city || 'Unknown'), state: payload.state || '', country: 'USA', latitude: 0, longitude: 0 };
       return { location, hourlyData };
     }
-  } catch (_e) {}
+  } catch (_e) { /* fall back below */ }
   return generateSyntheticWeather(audit);
 }
         }
@@ -155,7 +155,7 @@ async function parseEPW(weatherDataSource, audit) {
       const location = { city: loc || (payload.city || 'Unknown'), state: payload.state || '', country: 'USA', latitude: 0, longitude: 0 };
       return { location, hourlyData };
     }
-  } catch (_e) {}
+  } catch (_e) { /* fall back below */ }
   return generateSyntheticWeather(audit);
 }
       }
@@ -188,7 +188,7 @@ async function parseEPW(weatherDataSource, audit) {
       const location = { city: loc || (payload.city || 'Unknown'), state: payload.state || '', country: 'USA', latitude: 0, longitude: 0 };
       return { location, hourlyData };
     }
-  } catch (_e) {}
+  } catch (_e) { /* fall back below */ }
   return generateSyntheticWeather(audit);
 }
     }
@@ -222,7 +222,7 @@ async function parseEPW(weatherDataSource, audit) {
       const location = { city: loc || (payload.city || 'Unknown'), state: payload.state || '', country: 'USA', latitude: 0, longitude: 0 };
       return { location, hourlyData };
     }
-  } catch (_e) {}
+  } catch (_e) { /* fall back below */ }
   return generateSyntheticWeather(audit);
 }
     }
@@ -285,7 +285,7 @@ async function parseEPW(weatherDataSource, audit) {
       const location = { city: loc || (payload.city || 'Unknown'), state: payload.state || '', country: 'USA', latitude: 0, longitude: 0 };
       return { location, hourlyData };
     }
-  } catch (_e) {}
+  } catch (_e) { /* fall back below */ }
   return generateSyntheticWeather(audit);
 }
     }
@@ -319,7 +319,7 @@ async function parseEPW(weatherDataSource, audit) {
       const location = { city: loc || (payload.city || 'Unknown'), state: payload.state || '', country: 'USA', latitude: 0, longitude: 0 };
       return { location, hourlyData };
     }
-  } catch (_e) {}
+  } catch (_e) { /* fall back below */ }
   return generateSyntheticWeather(audit);
 }
   }

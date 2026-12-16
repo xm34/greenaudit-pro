@@ -1,0 +1,436 @@
+[
+ {
+  "ecm_id": "ECM-LT-01",
+  "name": "LED lighting retrofit",
+  "category": "lighting",
+  "subcategory": "led_retrofit",
+  "description": "Replace fluorescent / HID lamps with LED fixtures or lamps.",
+  "applicable_building_types": [
+   "all"
+  ],
+  "climate_zones": [
+   "all"
+  ],
+  "prerequisites": {},
+  "technical_specs": {
+   "efficiency_improvement": 0,
+   "energy_reduction_percent": 50,
+   "demand_reduction_percent": 45,
+   "typical_lifespan_years": 15,
+   "maintenance_factor": 1.0
+  },
+  "cost_data": {
+   "cost_per_unit": 180,
+   "unit_type": "per_fixture",
+   "installation_multiplier": 1.3,
+   "incentives_available": true,
+   "typical_incentive_percent": 25
+  },
+  "calculation_method": "engineering_calculation",
+  "priority_score": 9,
+  "implementation_complexity": "low"
+ },
+ {
+  "ecm_id": "ECM-LT-02",
+  "name": "Occupancy and daylight sensors",
+  "category": "lighting",
+  "subcategory": "lighting_controls",
+  "description": "Add occupancy sensors and daylight dimming to reduce lighting run hours.",
+  "applicable_building_types": [
+   "all"
+  ],
+  "climate_zones": [
+   "all"
+  ],
+  "prerequisites": {},
+  "technical_specs": {
+   "efficiency_improvement": 0,
+   "energy_reduction_percent": 25,
+   "demand_reduction_percent": 5,
+   "typical_lifespan_years": 12,
+   "maintenance_factor": 1.0
+  },
+  "cost_data": {
+   "cost_per_unit": 0.6,
+   "unit_type": "per_sqft",
+   "installation_multiplier": 1.2,
+   "incentives_available": true,
+   "typical_incentive_percent": 15
+  },
+  "calculation_method": "engineering_calculation",
+  "priority_score": 8,
+  "implementation_complexity": "low"
+ },
+ {
+  "ecm_id": "ECM-HV-01",
+  "name": "Variable frequency drives on fans and pumps",
+  "category": "hvac",
+  "subcategory": "motor_controls",
+  "description": "Install VFDs on supply/return fans and pumps so motor speed follows load.",
+  "applicable_building_types": [
+   "all"
+  ],
+  "climate_zones": [
+   "all"
+  ],
+  "prerequisites": {},
+  "technical_specs": {
+   "efficiency_improvement": 0,
+   "energy_reduction_percent": 25,
+   "demand_reduction_percent": 15,
+   "typical_lifespan_years": 15,
+   "maintenance_factor": 1.0
+  },
+  "cost_data": {
+   "cost_per_unit": 5000,
+   "unit_type": "per_unit",
+   "installation_multiplier": 1.4,
+   "incentives_available": true,
+   "typical_incentive_percent": 20
+  },
+  "calculation_method": "engineering_calculation",
+  "priority_score": 8,
+  "implementation_complexity": "medium"
+ },
+ {
+  "ecm_id": "ECM-HV-02",
+  "name": "High-efficiency HVAC replacement",
+  "category": "hvac",
+  "subcategory": "system_replacement",
+  "description": "Replace aging rooftop units / split systems with high-SEER2 or heat pump equipment.",
+  "applicable_building_types": [
+   "all"
+  ],
+  "climate_zones": [
+   "all"
+  ],
+  "prerequisites": {},
+  "technical_specs": {
+   "efficiency_improvement": 30,
+   "energy_reduction_percent": 20,
+   "demand_reduction_percent": 20,
+   "typical_lifespan_years": 18,
+   "maintenance_factor": 1.0
+  },
+  "cost_data": {
+   "cost_per_unit": 1800,
+   "unit_type": "per_ton",
+   "installation_multiplier": 1.5,
+   "incentives_available": true,
+   "typical_incentive_percent": 10
+  },
+  "calculation_method": "engineering_calculation",
+  "priority_score": 7,
+  "implementation_complexity": "high"
+ },
+ {
+  "ecm_id": "ECM-HV-03",
+  "name": "Economizer repair or addition",
+  "category": "hvac",
+  "subcategory": "economizer",
+  "description": "Repair or add air-side economizers for free cooling.",
+  "applicable_building_types": [
+   "all"
+  ],
+  "climate_zones": [
+   "all"
+  ],
+  "prerequisites": {},
+  "technical_specs": {
+   "efficiency_improvement": 0,
+   "energy_reduction_percent": 8,
+   "demand_reduction_percent": 5,
+   "typical_lifespan_years": 15,
+   "maintenance_factor": 1.0
+  },
+  "cost_data": {
+   "cost_per_unit": 3000,
+   "unit_type": "per_unit",
+   "installation_multiplier": 1.2,
+   "incentives_available": true,
+   "typical_incentive_percent": 15
+  },
+  "calculation_method": "engineering_calculation",
+  "priority_score": 6,
+  "implementation_complexity": "medium"
+ },
+ {
+  "ecm_id": "ECM-CT-01",
+  "name": "Smart thermostats and setback schedules",
+  "category": "controls",
+  "subcategory": "scheduling",
+  "description": "Programmable/smart thermostats with occupied and unoccupied setpoints.",
+  "applicable_building_types": [
+   "all"
+  ],
+  "climate_zones": [
+   "all"
+  ],
+  "prerequisites": {},
+  "technical_specs": {
+   "efficiency_improvement": 0,
+   "energy_reduction_percent": 10,
+   "demand_reduction_percent": 0,
+   "typical_lifespan_years": 10,
+   "maintenance_factor": 1.0
+  },
+  "cost_data": {
+   "cost_per_unit": 350,
+   "unit_type": "per_unit",
+   "installation_multiplier": 1.1,
+   "incentives_available": true,
+   "typical_incentive_percent": 20
+  },
+  "calculation_method": "engineering_calculation",
+  "priority_score": 9,
+  "implementation_complexity": "low"
+ },
+ {
+  "ecm_id": "ECM-CT-02",
+  "name": "Building automation system optimization",
+  "category": "building_automation",
+  "subcategory": "retro_commissioning",
+  "description": "Retro-commission the BAS: schedules, resets, and sequences of operation.",
+  "applicable_building_types": [
+   "all"
+  ],
+  "climate_zones": [
+   "all"
+  ],
+  "prerequisites": {},
+  "technical_specs": {
+   "efficiency_improvement": 0,
+   "energy_reduction_percent": 12,
+   "demand_reduction_percent": 5,
+   "typical_lifespan_years": 8,
+   "maintenance_factor": 1.0
+  },
+  "cost_data": {
+   "cost_per_unit": 0.35,
+   "unit_type": "per_sqft",
+   "installation_multiplier": 1.0,
+   "incentives_available": true,
+   "typical_incentive_percent": 30
+  },
+  "calculation_method": "engineering_calculation",
+  "priority_score": 8,
+  "implementation_complexity": "medium"
+ },
+ {
+  "ecm_id": "ECM-EN-01",
+  "name": "Air sealing and weatherstripping",
+  "category": "envelope",
+  "subcategory": "air_sealing",
+  "description": "Seal penetrations, doors and windows to cut infiltration.",
+  "applicable_building_types": [
+   "all"
+  ],
+  "climate_zones": [
+   "all"
+  ],
+  "prerequisites": {},
+  "technical_specs": {
+   "efficiency_improvement": 0,
+   "energy_reduction_percent": 8,
+   "demand_reduction_percent": 0,
+   "typical_lifespan_years": 15,
+   "maintenance_factor": 1.0
+  },
+  "cost_data": {
+   "cost_per_unit": 0.5,
+   "unit_type": "per_sqft",
+   "installation_multiplier": 1.1,
+   "incentives_available": true,
+   "typical_incentive_percent": 10
+  },
+  "calculation_method": "engineering_calculation",
+  "priority_score": 7,
+  "implementation_complexity": "low"
+ },
+ {
+  "ecm_id": "ECM-EN-02",
+  "name": "Roof / attic insulation upgrade",
+  "category": "envelope",
+  "subcategory": "insulation",
+  "description": "Bring roof or attic insulation up to current code R-value.",
+  "applicable_building_types": [
+   "all"
+  ],
+  "climate_zones": [
+   "all"
+  ],
+  "prerequisites": {},
+  "technical_specs": {
+   "efficiency_improvement": 0,
+   "energy_reduction_percent": 7,
+   "demand_reduction_percent": 0,
+   "typical_lifespan_years": 30,
+   "maintenance_factor": 1.0
+  },
+  "cost_data": {
+   "cost_per_unit": 2.2,
+   "unit_type": "per_sqft",
+   "installation_multiplier": 1.2,
+   "incentives_available": true,
+   "typical_incentive_percent": 10
+  },
+  "calculation_method": "engineering_calculation",
+  "priority_score": 6,
+  "implementation_complexity": "medium"
+ },
+ {
+  "ecm_id": "ECM-EN-03",
+  "name": "Window film or glazing upgrade",
+  "category": "envelope",
+  "subcategory": "windows",
+  "description": "Low-e window film or high-performance glazing to cut solar gain and conduction.",
+  "applicable_building_types": [
+   "all"
+  ],
+  "climate_zones": [
+   "all"
+  ],
+  "prerequisites": {},
+  "technical_specs": {
+   "efficiency_improvement": 0,
+   "energy_reduction_percent": 5,
+   "demand_reduction_percent": 0,
+   "typical_lifespan_years": 20,
+   "maintenance_factor": 1.0
+  },
+  "cost_data": {
+   "cost_per_unit": 12,
+   "unit_type": "per_sqft",
+   "installation_multiplier": 1.1,
+   "incentives_available": false,
+   "typical_incentive_percent": 0
+  },
+  "calculation_method": "engineering_calculation",
+  "priority_score": 4,
+  "implementation_complexity": "medium"
+ },
+ {
+  "ecm_id": "ECM-WH-01",
+  "name": "Heat pump water heater",
+  "category": "water_heating",
+  "subcategory": "equipment_replacement",
+  "description": "Replace electric resistance or gas storage water heaters with heat pump units.",
+  "applicable_building_types": [
+   "all"
+  ],
+  "climate_zones": [
+   "all"
+  ],
+  "prerequisites": {},
+  "technical_specs": {
+   "efficiency_improvement": 0,
+   "energy_reduction_percent": 50,
+   "demand_reduction_percent": 0,
+   "typical_lifespan_years": 13,
+   "maintenance_factor": 1.0
+  },
+  "cost_data": {
+   "cost_per_unit": 3500,
+   "unit_type": "per_unit",
+   "installation_multiplier": 1.3,
+   "incentives_available": true,
+   "typical_incentive_percent": 20
+  },
+  "calculation_method": "engineering_calculation",
+  "priority_score": 6,
+  "implementation_complexity": "medium"
+ },
+ {
+  "ecm_id": "ECM-WH-02",
+  "name": "Low-flow fixtures and pipe insulation",
+  "category": "water_heating",
+  "subcategory": "conservation",
+  "description": "Low-flow aerators/showerheads and insulating hot water piping.",
+  "applicable_building_types": [
+   "all"
+  ],
+  "climate_zones": [
+   "all"
+  ],
+  "prerequisites": {},
+  "technical_specs": {
+   "efficiency_improvement": 0,
+   "energy_reduction_percent": 15,
+   "demand_reduction_percent": 0,
+   "typical_lifespan_years": 10,
+   "maintenance_factor": 1.0
+  },
+  "cost_data": {
+   "cost_per_unit": 150,
+   "unit_type": "per_unit",
+   "installation_multiplier": 1.0,
+   "incentives_available": false,
+   "typical_incentive_percent": 0
+  },
+  "calculation_method": "engineering_calculation",
+  "priority_score": 7,
+  "implementation_complexity": "low"
+ },
+ {
+  "ecm_id": "ECM-MT-01",
+  "name": "Premium efficiency motors",
+  "category": "motors",
+  "subcategory": "motor_replacement",
+  "description": "Replace standard motors with NEMA Premium efficiency motors at failure or proactively.",
+  "applicable_building_types": [
+   "all"
+  ],
+  "climate_zones": [
+   "all"
+  ],
+  "prerequisites": {},
+  "technical_specs": {
+   "efficiency_improvement": 0,
+   "energy_reduction_percent": 4,
+   "demand_reduction_percent": 4,
+   "typical_lifespan_years": 20,
+   "maintenance_factor": 1.0
+  },
+  "cost_data": {
+   "cost_per_unit": 120,
+   "unit_type": "per_unit",
+   "installation_multiplier": 1.3,
+   "incentives_available": true,
+   "typical_incentive_percent": 15
+  },
+  "calculation_method": "engineering_calculation",
+  "priority_score": 5,
+  "implementation_complexity": "medium"
+ },
+ {
+  "ecm_id": "ECM-RN-01",
+  "name": "Rooftop solar PV",
+  "category": "renewable",
+  "subcategory": "solar_pv",
+  "description": "Grid-tied rooftop photovoltaic system sized to available roof area. Cost shown for a typical 50 kW system.",
+  "applicable_building_types": [
+   "all"
+  ],
+  "climate_zones": [
+   "all"
+  ],
+  "prerequisites": {},
+  "technical_specs": {
+   "efficiency_improvement": 0,
+   "energy_reduction_percent": 20,
+   "demand_reduction_percent": 0,
+   "typical_lifespan_years": 25,
+   "maintenance_factor": 1.0
+  },
+  "cost_data": {
+   "cost_per_unit": 140000,
+   "unit_type": "per_unit",
+   "installation_multiplier": 1.0,
+   "incentives_available": true,
+   "typical_incentive_percent": 30
+  },
+  "calculation_method": "engineering_calculation",
+  "priority_score": 6,
+  "implementation_complexity": "high"
+ }
+]

@@ -1,11 +1,11 @@
 import React, { useState, useCallback, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { createPageUrl } from '@/utils';
-import { EnergyAudit } from '@/entities/EnergyAudit';
+import { EnergyAudit } from '@/api/entities';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { runAdvancedAnalysis } from '@/functions/runAdvancedAnalysis';
+import { runAdvancedAnalysis } from '@/api/functions';
 import { base44 } from "@/api/base44Client";
 import {
   Building2,

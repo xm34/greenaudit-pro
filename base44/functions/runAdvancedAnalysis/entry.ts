@@ -1,6 +1,9 @@
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.6';
 import { validateAuditInputs, checkAnalysisResults, sanitizeRecommendations } from '../../shared/auditValidation.ts';
 
+// Share of lighting/plug load still running when the building is unoccupied.
+const UNOCCUPIED_LOAD_FRACTION = 0.2;
+
 /*
 References (key sources used in equations below):
 - ASHRAE Handbook—Fundamentals (Heat Transfer, Infiltration, Internal Gains, Degree-Hour bin methods)
@@ -192,7 +195,8 @@ BIN METHOD IMPLEMENTATION (referencable):
 - UA_infiltration ≈ 1.08 * CFM                        [BTU/hr-F], CFM from ACH and building volume
   where CFM = (ACH * Volume) / 60
 - Internal gains sensible heat:
-  Q_internal = (Lighting_W + Equipment_W) * 3.412 + People * 245 BTU/hr
+  Q_internal = (Lighting_W + Equipment_W) * 3.412 * schedule + People * 245 BTU/hr
+  (schedule = occupied fraction of the year + 20% baseload while unoccupied)
   3.412 BTU/hr per watt (electric to heat); People sensible ≈ 245 BTU/hr-person (sedentary) [ASHRAE Fundamentals]
 - Heating balance point:
   T_hbp = T_heat_set - Q_internal / UA_total          [derived steady-state balance]
@@ -201,7 +205,8 @@ BIN METHOD IMPLEMENTATION (referencable):
   (we approximate Q_solar_avg with a conservative window-area-based constant)
 - Degree-hour summation over bins (temp T, hours H):
   Heating_BTU = Σ max( UA*(T_hbp - T), 0 ) * H
-  Cooling_BTU = Σ max( UA*(T - T_cbp) + Q_internal + Q_solar_avg, 0 ) * H
+  Cooling_BTU = Σ max( UA*(T - T_cbp), 0 ) * H
+  (T_cbp already includes internal + solar gains; adding them again double counts)
   [ASHRAE bin method]
 - Energy conversions:
   kWh = BTU / (EER * 3412) for cooling (EER typical default 10.0–11.5 if unknown)
@@ -281,7 +286,7 @@ async function runBinAnalysis(base44, audit) {
   const opHours = hoursPerDay * daysPerWeek * weeksPerYear;
   const occupancyDuty = clamp(opHours / 8760, 0, 1);
   const Q_people_BTUh = peopleCount * peopleWattsPerPerson * 3.412 * occupancyDuty;
-  const Q_internal_BTUh = (lightingW + equipmentW) * 3.412 + Q_people_BTUh;
+  const Q_internal_BTUh = (lightingW + equipmentW) * 3.412 * (occupancyDuty + UNOCCUPIED_LOAD_FRACTION * (1 - occupancyDuty)) + Q_people_BTUh;
 
   // Solar gains (very simplified, averaged) — reference: ASHRAE window SHGC effects; here a constant proxy
   // Typical range is large; use conservative average 8 BTU/hr-ft2 across the year for gross estimation when no solar model present.
@@ -318,7 +323,7 @@ async function runBinAnalysis(base44, audit) {
     annualHeatingBTU += heatRate * H;
 
     // Cooling sensible load (include internal and simplified solar)
-    const coolRate = Math.max(UA_total * (T - T_cbp) + Q_internal_BTUh + Q_solar_avg_BTUh, 0);
+    const coolRate = Math.max(UA_total * (T - T_cbp), 0);
     annualCoolingBTU += coolRate * H;
   }
 
@@ -357,6 +362,11 @@ async function runBinAnalysis(base44, audit) {
     annual_heating_btu: Math.round(annualHeatingBTU),
     annual_cooling_kwh: round1(cooling_kWh),
     annual_heating_therms: round1(heating_therms),
+    // Same field names the interval-data path uses, which is what the
+    // dashboard reads; without these it showed 0 kWh / 0 therms.
+    heating_kwh: 0,
+    heating_therms: round1(heating_therms),
+    cooling_kwh: round1(cooling_kwh),
     co2_cooling_tons: round3(co2_cooling_tons),
     co2_heating_tons: round3(co2_heating_tons),
     assumptions: {
@@ -797,7 +807,7 @@ function epComputeAnnual(audit, overrides = {}) {
   const occupancyDuty = clamp(opHours / 8760, 0, 1);
   const peopleWattsPerPerson = toNum(audit.occupancy_hours?.people_watts, 60);
   const Q_people_BTUh = peopleCount * peopleWattsPerPerson * 3.412 * occupancyDuty;
-  const Q_internal_BTUh = (lightingW + equipmentW) * 3.412 + Q_people_BTUh;
+  const Q_internal_BTUh = (lightingW + equipmentW) * 3.412 * (occupancyDuty + UNOCCUPIED_LOAD_FRACTION * (1 - occupancyDuty)) + Q_people_BTUh;
 
   // Solar gains (average) via windows
   const Q_solar_avg_BTUh = windowAreaFt2 * 8; // proxy per EP Eng Ref guidance for simple method
@@ -822,7 +832,7 @@ function epComputeAnnual(audit, overrides = {}) {
         if (T === null || H <= 0) continue;
         const heatRate = UA_total * Math.max(T_hbp - T, 0);
         annualHeatingBTU += heatRate * H;
-        const coolRate = Math.max(UA_total * (T - T_cbp) + Q_internal_BTUh + Q_solar_avg_BTUh, 0);
+        const coolRate = Math.max(UA_total * (T - T_cbp), 0);
         annualCoolingBTU += coolRate * H;
       }
 
@@ -1012,7 +1022,7 @@ async function generateECMRecommendations(base44, audit) {
           const occupancyDuty = clamp(opHours / 8760, 0, 1);
           const peopleWattsPerPerson = toNum(audit.occupancy_hours?.people_watts, 60);
           const Q_people_BTUh = peopleCount * peopleWattsPerPerson * 3.412 * occupancyDuty;
-          const Q_internal_BTUh = (lightingW + equipmentW) * 3.412 + Q_people_BTUh;
+          const Q_internal_BTUh = (lightingW + equipmentW) * 3.412 * (occupancyDuty + UNOCCUPIED_LOAD_FRACTION * (1 - occupancyDuty)) + Q_people_BTUh;
           const Q_solar_avg_BTUh = windowAreaFt2 * 8;
 
           const T_heat_set = 68; const T_cool_set = 75;
@@ -1028,7 +1038,7 @@ async function generateECMRecommendations(base44, audit) {
             if (T === null || H <= 0) continue;
             const heatRate = UA_total * Math.max(T_hbp - T, 0);
             annualHeatingBTU += heatRate * H;
-            const coolRate = Math.max(UA_total * (T - T_cbp) + Q_internal_BTUh + Q_solar_avg_BTUh, 0);
+            const coolRate = Math.max(UA_total * (T - T_cbp), 0);
             annualCoolingBTU += coolRate * H;
           }
 

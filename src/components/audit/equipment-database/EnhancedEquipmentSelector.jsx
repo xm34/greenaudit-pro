@@ -17,7 +17,7 @@ import {
   ExternalLink,
   Loader2
 } from "lucide-react";
-import { getEquipmentData } from "@/functions/getEquipmentData";
+import { getEquipmentData } from "@/api/functions";
 
 export default function EnhancedEquipmentSelector({ 
   equipmentType, 

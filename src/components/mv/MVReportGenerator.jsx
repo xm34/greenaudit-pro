@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { generateMVReport } from "@/functions/generateMVReport";
+import { generateMVReport } from "@/api/functions";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription } from "@/components/ui/alert";

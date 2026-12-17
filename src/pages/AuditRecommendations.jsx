@@ -54,8 +54,14 @@ const formatNumber = (value) => {
 };
 
 const formatPercent = (value) => {
-    if (typeof value !== 'number') return '0.0%';
+    if (typeof value !== 'number' || !Number.isFinite(value)) return '—';
     return `${value.toFixed(1)}%`;
+}
+
+const formatYears = (value) => {
+    const n = typeof value === 'number' ? value : parseFloat(value);
+    if (value === null || value === undefined || !Number.isFinite(n)) return '—';
+    return n.toFixed(1);
 }
 
 export default function AuditRecommendations() {
@@ -66,6 +72,8 @@ export default function AuditRecommendations() {
   const [aiLoading, setAiLoading] = useState(false);
   const [simResults, setSimResults] = useState(null);
   const [suggested, setSuggested] = useState([]);
+  const [suggestError, setSuggestError] = useState(null);
+  const [addState, setAddState] = useState(null); // null | 'saving' | 'added' | error message
 
   useEffect(() => {
     loadAudit();
@@ -90,6 +98,7 @@ export default function AuditRecommendations() {
     if (!audit) return;
     setSimLoading(true);
     setAiLoading(true);
+    setSuggestError(null);
     try {
       const sim = await runSimulation(audit, null); // synthetic weather default
       setSimResults(sim);
@@ -97,8 +106,13 @@ export default function AuditRecommendations() {
       await engine.loadECMDatabase();
       const recs = await engine.generateFromSimulation(audit, sim);
       setSuggested(recs);
+      setAddState(null);
+      setSuggestError(engine.lastAIError
+        ? `AI suggestions were unavailable: ${String(engine.lastAIError).replace(/\.$/, '')}. Showing engineering estimates only.`
+        : null);
     } catch (e) {
       console.error('Suggestion generation failed', e);
+      setSuggestError(e?.message || 'Suggestion generation failed.');
     } finally {
       setSimLoading(false);
       setAiLoading(false);
@@ -107,13 +121,19 @@ export default function AuditRecommendations() {
 
   const addSuggestedToAudit = async () => {
     if (!audit || suggested.length === 0) return;
+    setAddState('saving');
     try {
-      const merged = [...(audit.recommendations || []), ...suggested];
+      // Skip suggestions whose title is already on the audit, so repeated clicks don't duplicate them
+      const existing = audit.recommendations || [];
+      const titles = new Set(existing.map(r => (r.title || '').trim().toLowerCase()));
+      const fresh = suggested.filter(r => !titles.has((r.title || '').trim().toLowerCase()));
+      const merged = [...existing, ...fresh];
       await base44.entities.EnergyAudit.update(audit.id, { recommendations: merged });
-      // refresh
       setAudit({ ...audit, recommendations: merged });
+      setAddState('added');
     } catch (e) {
       console.error('Failed to save recommendations', e);
+      setAddState(e?.message || 'Could not save the recommendations.');
     }
   };
 
@@ -123,7 +143,7 @@ export default function AuditRecommendations() {
     totalCost: recommendations.reduce((sum, rec) => sum + (rec.implementation_cost || 0), 0),
   };
 
-  summaryStats.overallPayback = summaryStats.totalSavings > 0 ? summaryStats.totalCost / summaryStats.totalSavings : 0;
+  summaryStats.overallPayback = summaryStats.totalSavings > 0 ? summaryStats.totalCost / summaryStats.totalSavings : null;
 
   if (isLoading) {
     return (
@@ -176,8 +196,16 @@ export default function AuditRecommendations() {
               <Button onClick={generateSuggestions} disabled={aiLoading || simLoading} className="bg-emerald-600 hover:bg-emerald-700">
                 {(aiLoading || simLoading) ? 'Analyzing…' : 'Generate AI ECM Suggestions'}
               </Button>
-              <Button variant="outline" onClick={addSuggestedToAudit} disabled={suggested.length === 0}>Add to Audit</Button>
+              <Button variant="outline" onClick={addSuggestedToAudit} disabled={suggested.length === 0 || addState === 'saving' || addState === 'added'}>
+                {addState === 'added' ? 'Added to Audit' : addState === 'saving' ? 'Saving…' : 'Add to Audit'}
+              </Button>
             </div>
+            {suggestError && (
+              <p className="text-sm text-amber-700 bg-amber-50 border border-amber-200 rounded-md p-3">{suggestError}</p>
+            )}
+            {addState && !['saving', 'added'].includes(addState) && (
+              <p className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-md p-3">{addState}</p>
+            )}
             {suggested.length > 0 && (
               <div className="border rounded-lg overflow-auto">
                 <Table>
@@ -202,7 +230,7 @@ export default function AuditRecommendations() {
                         <TableCell><Badge variant="outline">{rec.category}</Badge></TableCell>
                         <TableCell className="text-right text-green-600 font-semibold">{formatCurrency(rec.estimated_savings)}</TableCell>
                         <TableCell className="text-right">{formatCurrency(rec.implementation_cost)}</TableCell>
-                        <TableCell className="text-right">{rec.simple_payback_years?.toFixed ? rec.simple_payback_years.toFixed(1) : Number(rec.simple_payback_years).toFixed(1)}</TableCell>
+                        <TableCell className="text-right">{formatYears(rec.simple_payback_years)}</TableCell>
                         <TableCell className="text-right">{formatCurrency(rec.npv)}</TableCell>
                         <TableCell className="text-right">{formatPercent(rec.irr_percent)}</TableCell>
                       </TableRow>
@@ -253,7 +281,7 @@ export default function AuditRecommendations() {
               </CardTitle>
             </CardHeader>
             <CardContent>
-              <p className="text-3xl font-bold text-blue-600">{summaryStats.overallPayback.toFixed(1)} yrs</p>
+              <p className="text-3xl font-bold text-blue-600">{summaryStats.overallPayback === null ? "—" : `${summaryStats.overallPayback.toFixed(1)} yrs`}</p>
             </CardContent>
           </Card>
         </div>
@@ -316,7 +344,7 @@ export default function AuditRecommendations() {
                         {formatCurrency(rec.implementation_cost)}
                       </TableCell>
                       <TableCell className="text-right">
-                        {rec.simple_payback_years?.toFixed(1)}
+                        {formatYears(rec.simple_payback_years)}
                       </TableCell>
                        <TableCell className="text-right">
                         {formatCurrency(rec.npv)}

@@ -1,4 +1,4 @@
-import React from 'react';
+import { npv as financeNpv, irr as financeIrr } from '@/lib/finance';
 
 // Financial calculation utilities for energy audit recommendations
 
@@ -12,77 +12,17 @@ import React from 'react';
  * @returns {number} Net Present Value
  */
 export const calculateNPV = (initialCost, annualSavings, discountRate, analysisYears, escalationRate = 0) => {
-  if (!initialCost || !annualSavings || !discountRate || !analysisYears) return 0;
-  
-  let npv = -initialCost; // Start with negative initial investment
-  
-  for (let year = 1; year <= analysisYears; year++) {
-    // Calculate savings for this year with escalation
-    const yearSavings = annualSavings * Math.pow(1 + escalationRate, year - 1);
-    // Discount to present value
-    const presentValue = yearSavings / Math.pow(1 + discountRate, year);
-    npv += presentValue;
-  }
-  
-  return npv;
+  if (!annualSavings || !analysisYears) return initialCost ? -initialCost : 0;
+  // A 0% discount rate is valid: NPV is then just undiscounted savings minus cost
+  return financeNpv(annualSavings, initialCost || 0, analysisYears, discountRate || 0, escalationRate || 0);
 };
 
 /**
- * Calculate Internal Rate of Return (IRR) using Newton-Raphson method
- * @param {number} initialCost - Upfront implementation cost
- * @param {number} annualSavings - Annual energy savings
- * @param {number} analysisYears - Number of years to analyze
- * @param {number} escalationRate - Energy price escalation rate (as decimal)
- * @returns {number} IRR as percentage (e.g., 15.5 for 15.5%)
+ * Calculate Internal Rate of Return (IRR) by bisection
+ * @returns {number|null} IRR as percentage (e.g., 15.5 for 15.5%), or null when the measure never pays back
  */
 export const calculateIRR = (initialCost, annualSavings, analysisYears, escalationRate = 0) => {
-  if (!initialCost || !annualSavings || !analysisYears) return 0;
-  
-  // Quick check: if payback is over analysis period, IRR is very low
-  const simplePayback = initialCost / annualSavings;
-  if (simplePayback > analysisYears) return 0;
-  
-  // Generate cash flows array
-  const cashFlows = [-initialCost];
-  for (let year = 1; year <= analysisYears; year++) {
-    const yearSavings = annualSavings * Math.pow(1 + escalationRate, year - 1);
-    cashFlows.push(yearSavings);
-  }
-  
-  // Newton-Raphson method to find IRR
-  let rate = 0.1; // Initial guess: 10%
-  const maxIterations = 100;
-  const tolerance = 0.0001;
-  
-  for (let i = 0; i < maxIterations; i++) {
-    let npv = 0;
-    let dnpv = 0; // Derivative of NPV
-    
-    for (let j = 0; j < cashFlows.length; j++) {
-      const discountedCashFlow = cashFlows[j] / Math.pow(1 + rate, j);
-      npv += discountedCashFlow;
-      
-      if (j > 0) {
-        dnpv -= (j * cashFlows[j]) / Math.pow(1 + rate, j + 1);
-      }
-    }
-    
-    if (Math.abs(npv) < tolerance) {
-      return rate * 100; // Convert to percentage
-    }
-    
-    if (Math.abs(dnpv) < tolerance) {
-      break; // Avoid division by zero
-    }
-    
-    rate = rate - npv / dnpv;
-    
-    // Keep rate positive and reasonable
-    if (rate < 0) rate = 0.01;
-    if (rate > 10) rate = 1.0; // Cap at 100%
-  }
-  
-  return rate * 100; // Convert to percentage
+  return financeIrr(annualSavings, initialCost, analysisYears, escalationRate || 0);
 };
 
 /**
@@ -144,7 +84,7 @@ export const getFinancialAnalysis = ({
     escalationRateDecimal
   );
   
-  const simplePayback = implementationCost / annualSavings;
+  const simplePayback = annualSavings > 0 ? implementationCost / annualSavings : null;
   
   // Calculate total undiscounted savings over analysis period
   let totalSavings = 0;
@@ -154,9 +94,9 @@ export const getFinancialAnalysis = ({
   
   // Financial attractiveness assessment
   let attractiveness = 'Poor';
-  if (irr > discountRate + 5 && npv > 0) {
+  if (irr !== null && irr > discountRate + 5 && npv > 0) {
     attractiveness = 'Excellent';
-  } else if (irr > discountRate && npv > 0) {
+  } else if (irr !== null && irr > discountRate && npv > 0) {
     attractiveness = 'Good';
   } else if (npv > 0) {
     attractiveness = 'Fair';
@@ -164,11 +104,11 @@ export const getFinancialAnalysis = ({
   
   return {
     npv: Math.round(npv),
-    irr: Math.round(irr * 10) / 10, // Round to 1 decimal
-    simplePayback: Math.round(simplePayback * 10) / 10,
+    irr: irr === null ? null : Math.round(irr * 10) / 10,
+    simplePayback: simplePayback === null ? null : Math.round(simplePayback * 10) / 10,
     totalLifetimeSavings: Math.round(totalSavings),
     attractiveness,
-    roiMultiple: Math.round((totalSavings / implementationCost) * 10) / 10
+    roiMultiple: implementationCost > 0 ? Math.round((totalSavings / implementationCost) * 10) / 10 : null
   };
 };
 

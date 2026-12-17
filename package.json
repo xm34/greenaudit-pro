@@ -4,7 +4,7 @@
   "description": "Building energy audit software: audits, analysis, M&V and reports, running locally.",
   "author": "Green Audit Pro",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.0.1",
   "type": "module",
   "main": "electron/main.cjs",
   "scripts": {
@@ -17,7 +17,9 @@
     "test:backend": "node --test electron/test/backend.test.cjs",
     "lint": "eslint .",
     "typecheck": "tsc -p ./jsconfig.json",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test:calc": "esbuild tests/calculations.test.mjs --bundle --platform=node --format=esm --alias:@=./src --loader:.jsx=jsx --log-level=warning --outfile=electron/build/calculations.test.mjs && node --test electron/build/calculations.test.mjs",
+    "test": "npm run test:backend && npm run test:calc"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.22.0"
@@ -106,7 +108,7 @@
   "build": {
     "appId": "com.greenauditpro.desktop",
     "productName": "Green Audit Pro",
-    "copyright": "Copyright \u00a9 2026 Green Audit Pro",
+    "copyright": "Copyright © 2026 Green Audit Pro",
     "directories": {
       "output": "release",
       "buildResources": "electron/icons"

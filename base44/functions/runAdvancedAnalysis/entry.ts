@@ -4,6 +4,16 @@ import { validateAuditInputs, checkAnalysisResults, sanitizeRecommendations } fr
 // Share of lighting/plug load still running when the building is unoccupied.
 const UNOCCUPIED_LOAD_FRACTION = 0.2;
 
+// The audit form records blower-door results as ACH50 (air changes at 50 Pa).
+// Heat-loss math needs natural (operating) air changes, roughly ACH50 / 20
+// (LBL rule of thumb). Without a test we assume 0.7 natural ACH.
+const ACH50_TO_NATURAL = 20;
+function naturalAchFromAudit(audit) {
+  const ach50 = Number(audit?.building_envelope?.air_sealing?.air_changes_per_hour);
+  if (Number.isFinite(ach50) && ach50 > 0) return Math.max(0.05, ach50 / ACH50_TO_NATURAL);
+  return 0.7;
+}
+
 /*
 References (key sources used in equations below):
 - ASHRAE Handbook—Fundamentals (Heat Transfer, Infiltration, Internal Gains, Degree-Hour bin methods)
@@ -52,13 +62,13 @@ Deno.serve(async (req) => {
     let intervalResult = null;
     if (interval_data_file_uri) {
       intervalResult = await analyzeIntervalData(base44, interval_data_file_uri, augmentedAudit);
-    } else if (Array.isArray(auditData?.energy_data?.monthly_utility_data) && auditData.energy_data.monthly_utility_data.length > 0) {
+    } else if (Array.isArray(auditData?.energy_data?.monthly_utility_data) && auditData.energy_data.monthly_utility_data.some((m: any) => toNum(m?.electricity_kwh, 0) > 0)) {
       // NEW: synthesize 15-min from monthly when no CSV
       intervalResult = await analyzeFromMonthly(base44, augmentedAudit);
     }
     let binAnalysis = intervalResult?.bin_analysis_15min || null;
     if (!binAnalysis) {
-      try { binAnalysis = await runBinAnalysis(base44, augmentedAudit); } catch (_) { binAnalysis = null; }
+      try { binAnalysis = await runBinAnalysis(base44, augmentedAudit); } catch (e) { console.error("Bin analysis failed:", e); binAnalysis = null; }
     }
     const intervalAnalysis = intervalResult?.interval_analysis || auditData.advanced_analysis_results?.interval_analysis || null;
 
@@ -83,12 +93,19 @@ Deno.serve(async (req) => {
       baseline_annual_cost_usd: Math.round(baselineAnnualCost),
     };
 
+    // Replace only the recommendations this analysis (or the built-in calculator) produced;
+    // keep AI suggestions and anything added by hand.
+    const analysisRecs = cleanRecommendations.map((r: any) => ({ ...r, source: 'analysis' }));
+    const newTitles = new Set(analysisRecs.map((r: any) => String(r.title || '').toLowerCase()));
+    const keptRecs = (Array.isArray(auditData?.recommendations) ? auditData.recommendations : []).filter((r: any) =>
+      r && !['analysis', 'calculated'].includes(r.source) && !newTitles.has(String(r.title || '').toLowerCase())
+    );
     await base44.entities.EnergyAudit.update(audit_id, {
       advanced_analysis_results: results,
-      recommendations: cleanRecommendations,
+      recommendations: [...analysisRecs, ...keptRecs],
     });
 
-    return Response.json({ success: true, results, recommendations: cleanRecommendations, validation });
+    return Response.json({ success: true, results, recommendations: analysisRecs, validation });
   } catch (error) {
     console.error('Error in runAdvancedAnalysis:', error);
     return Response.json(
@@ -209,7 +226,7 @@ BIN METHOD IMPLEMENTATION (referencable):
   (T_cbp already includes internal + solar gains; adding them again double counts)
   [ASHRAE bin method]
 - Energy conversions:
-  kWh = BTU / (EER * 3412) for cooling (EER typical default 10.0–11.5 if unknown)
+  kWh = BTU / (EER * 1000) for cooling (EER typical default 10.0–11.5 if unknown)
   Therms = BTU / (100,000 * AFUE) for heating (AFUE default 0.85–0.9 if unknown)
 */
 
@@ -227,9 +244,9 @@ async function runBinAnalysis(base44, audit) {
   const buildingHeightFt = storyHeightFt * stories;
 
   // For perimeter of approx. square footprint: P ≈ 4 * sqrt(A)
-  const perimeterFt = 4 * Math.sqrt(floorArea);
+  const perimeterFt = 4 * Math.sqrt(floorArea / stories);
   const wallAreaFt2 = perimeterFt * buildingHeightFt;
-  const roofAreaFt2 = floorArea;
+  const roofAreaFt2 = floorArea / stories;
 
   // Envelope properties with realistic defaults (R-values from ASHRAE/Fundamentals typical)
   const R_wall = clampMin(toNum(audit.building_envelope?.wall_construction?.insulation_r_value, 13), 1);
@@ -247,8 +264,8 @@ async function runBinAnalysis(base44, audit) {
   const U_window = 0.5;
 
   // Infiltration: ACH sensible default (ASHRAE ranges widely; 0.5–1.0 ACH for older stock)
-  const ach = clampMin(toNum(audit.building_envelope?.air_sealing?.air_changes_per_hour, 0.7), 0.1);
-  const volumeFt3 = floorArea * storyHeightFt * stories;
+  const ach = naturalAchFromAudit(audit);
+  const volumeFt3 = floorArea * storyHeightFt; // floor_area is total floor area across all stories
   const cfm = (ach * volumeFt3) / 60; // ft3/min
   const UA_infiltration = 1.08 * cfm; // BTU/hr-F
 
@@ -329,8 +346,8 @@ async function runBinAnalysis(base44, audit) {
 
   // Equipment efficiencies (defaults if unknown)
   // Cooling: EER (Btu/Wh), typical packaged ~10.0; SEER≈EER*1.12; when unknown we use EER=11.0
-  const coolingEER = 11.0;
-  const cooling_kWh = annualCoolingBTU / (coolingEER * 3412);
+  const coolingEER = auditCoolingEER(audit);
+  const cooling_kWh = annualCoolingBTU / (coolingEER * 1000); // EER is BTU per watt-hour
 
   // Heating: derive baseline AFUE from audit (gas furnace) if available, otherwise default 0.9
   let baselineAFUE = 0.9;
@@ -366,7 +383,7 @@ async function runBinAnalysis(base44, audit) {
     // dashboard reads; without these it showed 0 kWh / 0 therms.
     heating_kwh: 0,
     heating_therms: round1(heating_therms),
-    cooling_kwh: round1(cooling_kwh),
+    cooling_kwh: round1(cooling_kWh),
     co2_cooling_tons: round3(co2_cooling_tons),
     co2_heating_tons: round3(co2_heating_tons),
     assumptions: {
@@ -767,9 +784,9 @@ function epComputeAnnual(audit, overrides = {}) {
   const stories = Math.max(1, Math.round(toNum(audit.number_of_stories, 1)));
   const storyHeightFt = 10;
   const buildingHeightFt = storyHeightFt * stories;
-  const perimeterFt = 4 * Math.sqrt(floorArea);
+  const perimeterFt = 4 * Math.sqrt(floorArea / stories);
   const wallAreaFt2 = perimeterFt * buildingHeightFt;
-  const roofAreaFt2 = floorArea;
+  const roofAreaFt2 = floorArea / stories;
 
   const baseRWall = clampMin(toNum(audit.building_envelope?.wall_construction?.insulation_r_value, 13), 1);
   const R_wall = overrides.wall_r_value ? clampMin(toNum(overrides.wall_r_value, baseRWall), 1) : baseRWall;
@@ -780,8 +797,8 @@ function epComputeAnnual(audit, overrides = {}) {
   const windowAreaFt2 = providedWindowArea > 0 ? providedWindowArea : 0.15 * wallAreaFt2;
   const U_window = 0.5; // double-pane default
 
-  const ach = clampMin(toNum(audit.building_envelope?.air_sealing?.air_changes_per_hour, 0.7), 0.1);
-  const volumeFt3 = floorArea * storyHeightFt * stories;
+  const ach = naturalAchFromAudit(audit);
+  const volumeFt3 = floorArea * storyHeightFt; // floor_area is total floor area across all stories
   const cfm = (ach * volumeFt3) / 60;
   const UA_infiltration = 1.08 * cfm; // BTU/hr-F
 
@@ -837,8 +854,8 @@ function epComputeAnnual(audit, overrides = {}) {
       }
 
       // HVAC performance
-      const coolingEER = Number.isFinite(overrides.cooling_eer) ? overrides.cooling_eer : 11.0;
-      const cooling_kWh = annualCoolingBTU / (coolingEER * 3412);
+      const coolingEER = Number.isFinite(overrides.cooling_eer) ? overrides.cooling_eer : auditCoolingEER(audit);
+      const cooling_kWh = annualCoolingBTU / (coolingEER * 1000); // EER is BTU per watt-hour
 
       let heating_therms = 0; let heating_kWh = 0;
       const heatingFuel = overrides.heating_fuel || 'gas';
@@ -991,9 +1008,9 @@ async function generateECMRecommendations(base44, audit) {
 
           const stories = Math.max(1, Math.round(toNum(audit.number_of_stories, 1)));
           const storyHeightFt = 10; const buildingHeightFt = storyHeightFt * stories;
-          const perimeterFt = 4 * Math.sqrt(floorArea);
+          const perimeterFt = 4 * Math.sqrt(floorArea / stories);
           const wallAreaFt2 = perimeterFt * buildingHeightFt;
-          const roofAreaFt2 = floorArea;
+          const roofAreaFt2 = floorArea / stories;
 
           const baseRWall = clampMin(toNum(audit.building_envelope?.wall_construction?.insulation_r_value, 13), 1);
           const R_wall = overrides.wall_r_value ? clampMin(toNum(overrides.wall_r_value, baseRWall), 1) : baseRWall;
@@ -1004,8 +1021,8 @@ async function generateECMRecommendations(base44, audit) {
           const windowAreaFt2 = providedWindowArea > 0 ? providedWindowArea : 0.15 * wallAreaFt2;
           const U_window = 0.5;
 
-          const ach = clampMin(toNum(audit.building_envelope?.air_sealing?.air_changes_per_hour, 0.7), 0.1);
-          const volumeFt3 = floorArea * storyHeightFt * stories; const cfm = (ach * volumeFt3) / 60;
+          const ach = naturalAchFromAudit(audit);
+          const volumeFt3 = floorArea * storyHeightFt; const cfm = (ach * volumeFt3) / 60;
           const UA_infiltration = 1.08 * cfm; const UA_total = U_wall * wallAreaFt2 + U_roof * roofAreaFt2 + U_window * windowAreaFt2 + UA_infiltration;
 
           const lightWattsProvided = (audit.lighting_systems || []).reduce((sum, z) => sum + (toNum(z.wattage_per_fixture, 0) * toNum(z.quantity, 0)), 0);
@@ -1042,8 +1059,8 @@ async function generateECMRecommendations(base44, audit) {
             annualCoolingBTU += coolRate * H;
           }
 
-          const coolingEER = Number.isFinite(overrides.cooling_eer) ? overrides.cooling_eer : 11.0;
-          const cooling_kWh = annualCoolingBTU / (coolingEER * 3412);
+          const coolingEER = Number.isFinite(overrides.cooling_eer) ? overrides.cooling_eer : auditCoolingEER(audit);
+          const cooling_kWh = annualCoolingBTU / (coolingEER * 1000); // EER is BTU per watt-hour
 
           let heating_therms = 0; let heating_kWh = 0;
           const heatingFuel = overrides.heating_fuel || 'gas';
@@ -1085,7 +1102,7 @@ async function generateECMRecommendations(base44, audit) {
           if (after) {
             const annualSavings = Math.max(0, base.totals.annual_cost - after.totals.annual_cost);
             const co2Saved = Math.max(0, base.totals.co2_tons - after.totals.co2_tons);
-            const wallArea = (4 * Math.sqrt(floorArea)) * (10 * (Math.max(1, Math.round(toNum(audit.number_of_stories, 1)))));
+            const nStories = Math.max(1, Math.round(toNum(audit.number_of_stories, 1))); const wallArea = (4 * Math.sqrt(floorArea / nStories)) * (10 * nStories);
             const cost = Math.round((wallArea || floorArea * 0.4) * 2.5);
             engineered.push({
               category: 'Envelope',
@@ -1111,7 +1128,7 @@ async function generateECMRecommendations(base44, audit) {
           if (after) {
             const annualSavings = Math.max(0, base.totals.annual_cost - after.totals.annual_cost);
             const co2Saved = Math.max(0, base.totals.co2_tons - after.totals.co2_tons);
-            const roofArea = floorArea;
+            const roofArea = floorArea / Math.max(1, Math.round(toNum(audit.number_of_stories, 1)));
             const cost = Math.round(roofArea * 2.0);
             engineered.push({
               category: 'Envelope',
@@ -1136,18 +1153,20 @@ async function generateECMRecommendations(base44, audit) {
           if (base && system.lamp_type !== 'led') {
             const watts = toNum(system.wattage_per_fixture, 0); const quantity = toNum(system.quantity, 0);
             if (watts > 0 && quantity > 0) {
-              const deltaW = -(watts * 0.75) * quantity; // reduce 75%
+              // LED uses ~50% of fluorescent/HID wattage, ~15% of incandescent/halogen, ~60% of CFL
+              const ledFactor = ['incandescent', 'halogen'].includes(system.lamp_type) ? 0.15 : system.lamp_type === 'cfl' ? 0.6 : 0.5;
+              const deltaW = -(watts * (1 - ledFactor)) * quantity;
               const after = await computeWithOverrides({ delta_lighting_watts: deltaW });
               if (after) {
                 const annualSavings = Math.max(0, base.totals.annual_cost - after.totals.annual_cost);
                 const co2Saved = Math.max(0, base.totals.co2_tons - after.totals.co2_tons);
-                const cost = quantity * 50;
+                const cost = quantity * (system.fixture_type === 'high_bay' ? 250 : 75);
                 if (annualSavings > 10) {
                   engineered.push({
                     category: 'Lighting',
                     title: `LED Retrofit - ${system.location || 'Lighting Zone'}`,
                     description: `Replace ${system.lamp_type} with LED`,
-                    specificModel: `${Math.round(watts * 0.25)}W LED fixtures (${quantity} units)`,
+                    specificModel: `${Math.round(watts * ledFactor)}W LED fixtures (${quantity} units)`,
                     estimated_savings: Math.round(annualSavings),
                     co2_reduction_tons: round3(co2Saved),
                     implementation_cost: cost,
@@ -1165,18 +1184,18 @@ async function generateECMRecommendations(base44, audit) {
 
         // 3) HVAC cooling efficiency upgrade to EER 16 (per system; evaluated vs baseline)
         for (const system of hvacSystems) {
-          const currentEff = parseFloat(system.efficiency_rating?.match(/[\d.]+/)?.[0]);
-          if (base && currentEff && currentEff < 16) {
+          const currentEff = coolingEerFromRating(system);
+          if (base && currentEff && currentEff < 14) {
             const after = await computeWithOverrides({ cooling_eer: 16 });
             if (after) {
               const annualSavings = Math.max(0, base.totals.annual_cost - after.totals.annual_cost);
               const co2Saved = Math.max(0, base.totals.co2_tons - after.totals.co2_tons);
-              const cost = Math.round((toNum(system.capacity_btu, floorArea * 30)) * 0.05);
+              const cost = Math.round((toNum(system.capacity_btu, floorArea * 30)) * 0.08);
               if (annualSavings > 50) {
                 engineered.push({
                   category: 'HVAC',
                   title: `HVAC Efficiency Upgrade - ${system.system_name || 'System'}`,
-                  description: `Upgrade cooling efficiency to ~16 SEER/EER 16 equivalent`,
+                  description: `Upgrade cooling from about EER ${currentEff.toFixed(1)} to EER 16 (about 18 SEER)`,
                   specificModel: `High-efficiency heat pump / RTU`,
                   estimated_savings: Math.round(annualSavings),
                   co2_reduction_tons: round3(co2Saved),
@@ -1453,11 +1472,9 @@ function calculateNPV(annualSavings, initialCost, lifespan, discountRate) {
 }
 
 function calculateIRR(annualSavings, initialCost, lifespan) {
-        if (annualSavings <= 0 || initialCost <= 0) return 0;
-        const simplePayback = initialCost / annualSavings;
-        if (simplePayback >= lifespan) return 0;
-        return Math.min((1 / simplePayback) * 100, 50);
-      }
+  // True IRR (bisection), not simple ROI
+  return calculateIRRAdvanced(annualSavings, initialCost, lifespan);
+}
 
       // Extract demand rate ($/kW-month) from utility rate data if present
       function extractDemandRate(utilityRateData) {
@@ -1501,25 +1518,39 @@ function calculateIRR(annualSavings, initialCost, lifespan) {
           const cf = (firstYearSavings * Math.pow(1 + escalationRate, y - 1)) - annualMaintenance;
           cashflows.push(cf);
         }
-        // Check for sign change
         const npvAt = (rate) => cashflows.reduce((acc, cf, i) => acc + cf / Math.pow(1 + rate, i), 0);
-        let lo = -0.9, hi = 1.0; // -90% to 100%
-        let fLo = npvAt(lo), fHi = npvAt(hi);
-        if (fLo * fHi > 0) {
-          // No sign change; fallback to simple estimate
-          const simple = (initialCost / firstYearSavings);
-          const approx = simple > 0 ? Math.min(1 / simple, 0.5) : 0;
-          return Math.max(0, Math.round(approx * 1000) / 10);
-        }
-        for (let i = 0; i < 60; i++) {
+        if (npvAt(0) <= 0) return 0; // never pays back within the period
+        let lo = 0, hi = 1;
+        while (npvAt(hi) > 0 && hi < 1000) hi *= 2;
+        for (let i = 0; i < 100 && hi - lo > 1e-7; i++) {
           const mid = (lo + hi) / 2;
-          const fMid = npvAt(mid);
-          if (Math.abs(fMid) < 1e-6) return Math.round(mid * 1000) / 10;
-          if (fLo * fMid < 0) { hi = mid; fHi = fMid; } else { lo = mid; fLo = fMid; }
+          if (npvAt(mid) > 0) lo = mid; else hi = mid;
         }
-        const irr = (lo + hi) / 2;
-        return Math.round(irr * 1000) / 10; // percent with 0.1 precision
+        return Math.round(((lo + hi) / 2) * 1000) / 10; // percent with 0.1 precision
       }
+
+// Cooling EER of a system from its rating string ("10 EER", "13 SEER", "3.2 COP"); null if not a cooling rating.
+function coolingEerFromRating(system: any): number | null {
+  if (!system || ['furnace', 'boiler', 'radiant'].includes(system.system_type)) return null;
+  const str = String(system.efficiency_rating || '').toUpperCase();
+  const v = parseFloat(str.match(/[\d.]+/)?.[0] || '');
+  if (!Number.isFinite(v) || v <= 0) return null;
+  if (str.includes('AFUE') || str.includes('%') || str.includes('HSPF')) return null;
+  if (str.includes('SEER')) return v / 1.12;
+  if (str.includes('EER')) return v;
+  if (str.includes('COP')) return v * 3.412;
+  if (v > 40) return null; // looks like an AFUE percentage
+  return v <= 6 ? v * 3.412 : v / 1.12; // bare number: small = COP, else treat as SEER
+}
+
+// Baseline cooling EER for the building (first rated cooling system), default 11
+function auditCoolingEER(audit: any): number {
+  for (const sys of audit?.hvac_systems || []) {
+    const eer = coolingEerFromRating(sys);
+    if (eer) return Math.min(25, Math.max(6, eer));
+  }
+  return 11.0;
+}
 
 // utils
 function toNum(v, dflt) {

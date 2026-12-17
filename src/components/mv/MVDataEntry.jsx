@@ -5,8 +5,14 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Plus, Save, Trash2 } from "lucide-react";
+import { computeActualSavings, baselinePerPeriod } from "@/lib/mv";
 
-export default function MVDataEntry({ plan, onUpdate }) {
+const toNumber = (value) => {
+  const n = parseFloat(value);
+  return Number.isFinite(n) ? n : 0;
+};
+
+export default function MVDataEntry({ plan, audit, onUpdate }) {
   const [newData, setNewData] = useState({
     measurement_date: new Date().toISOString().split('T')[0],
     kwh_consumption: 0,
@@ -19,21 +25,10 @@ export default function MVDataEntry({ plan, onUpdate }) {
 
   const handleSaveData = () => {
     const updatedMeasurements = [...(plan.measurement_data || []), newData];
-    
-    // Calculate actual savings
-    const totalCost = updatedMeasurements.reduce((sum, d) => sum + (d.cost || 0), 0);
-    const avgCostPerPeriod = totalCost / updatedMeasurements.length;
-    const annualActualCost = avgCostPerPeriod * 12; // Assuming monthly data
-    const predictedAnnualCost = plan.predicted_savings?.annual_cost_savings || 0;
-    const actualSavings = predictedAnnualCost > 0 ? annualActualCost : 0;
-    const realizationRate = predictedAnnualCost > 0 ? (actualSavings / predictedAnnualCost) * 100 : 0;
-
+    // Savings = audit baseline for the period minus measured use, annualized
     onUpdate({
       measurement_data: updatedMeasurements,
-      actual_savings: {
-        total_cost_savings: actualSavings,
-        savings_realization_rate: realizationRate
-      }
+      actual_savings: computeActualSavings(plan, audit, updatedMeasurements)
     });
 
     // Reset form
@@ -51,7 +46,10 @@ export default function MVDataEntry({ plan, onUpdate }) {
   const handleDeleteData = (index) => {
     const updatedMeasurements = [...(plan.measurement_data || [])];
     updatedMeasurements.splice(index, 1);
-    onUpdate({ measurement_data: updatedMeasurements });
+    onUpdate({
+      measurement_data: updatedMeasurements,
+      actual_savings: computeActualSavings(plan, audit, updatedMeasurements)
+    });
   };
 
   return (
@@ -62,6 +60,11 @@ export default function MVDataEntry({ plan, onUpdate }) {
           <CardTitle className="text-slate-900">Add New Measurement</CardTitle>
         </CardHeader>
         <CardContent className="p-6 space-y-4">
+          {!baselinePerPeriod(plan, audit) && (
+            <p className="text-sm text-amber-700 bg-amber-50 border border-amber-200 rounded-md p-3">
+              The linked audit has no annual electricity or gas data, so savings can't be calculated yet. Add the baseline usage to the audit first.
+            </p>
+          )}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div className="space-y-2">
               <Label className="text-slate-900 font-semibold">Measurement Date</Label>
@@ -77,7 +80,7 @@ export default function MVDataEntry({ plan, onUpdate }) {
               <Input 
                 type="number"
                 value={newData.kwh_consumption}
-                onChange={(e) => setNewData({ ...newData, kwh_consumption: parseFloat(e.target.value) })}
+                onChange={(e) => setNewData({ ...newData, kwh_consumption: toNumber(e.target.value) })}
                 className="bg-white border-slate-300 text-slate-900"
               />
             </div>
@@ -86,7 +89,7 @@ export default function MVDataEntry({ plan, onUpdate }) {
               <Input 
                 type="number"
                 value={newData.therm_consumption}
-                onChange={(e) => setNewData({ ...newData, therm_consumption: parseFloat(e.target.value) })}
+                onChange={(e) => setNewData({ ...newData, therm_consumption: toNumber(e.target.value) })}
                 className="bg-white border-slate-300 text-slate-900"
               />
             </div>
@@ -95,7 +98,7 @@ export default function MVDataEntry({ plan, onUpdate }) {
               <Input 
                 type="number"
                 value={newData.peak_demand_kw}
-                onChange={(e) => setNewData({ ...newData, peak_demand_kw: parseFloat(e.target.value) })}
+                onChange={(e) => setNewData({ ...newData, peak_demand_kw: toNumber(e.target.value) })}
                 className="bg-white border-slate-300 text-slate-900"
               />
             </div>
@@ -104,7 +107,7 @@ export default function MVDataEntry({ plan, onUpdate }) {
               <Input 
                 type="number"
                 value={newData.cost}
-                onChange={(e) => setNewData({ ...newData, cost: parseFloat(e.target.value) })}
+                onChange={(e) => setNewData({ ...newData, cost: toNumber(e.target.value) })}
                 className="bg-white border-slate-300 text-slate-900"
               />
             </div>

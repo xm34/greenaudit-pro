@@ -1,6 +1,8 @@
-import React from 'react';
 import { ECMDatabase } from '@/api/entities';
 import { InvokeLLM } from '@/api/integrations';
+import { financialFields } from '@/lib/finance';
+
+const fmtPayback = (cost, savings) => (savings > 0 ? Math.round((cost / savings) * 10) / 10 : null);
 
 /**
  * Advanced ECM recommendation engine that uses AI analysis
@@ -88,7 +90,8 @@ Be concrete and data-driven, referencing the simulation where useful.`;
             return aiResponse;
         } catch (error) {
             console.error('AI ECM generation failed:', error);
-            return this.generateFallbackRecommendations(auditData);
+            // Keep going with the engineering heuristics, but tell the caller why AI results are missing
+            return { recommendations: [], ai_error: error?.message || String(error) };
         }
     }
 
@@ -97,20 +100,21 @@ Be concrete and data-driven, referencing the simulation where useful.`;
      */
     async generateFromSimulation(auditData, simulationResults) {
         const ai = await this.generateAIRecommendations(auditData, simulationResults);
-        const recs = (ai?.recommendations || []).map(r => this.mapToAuditRec(r, auditData));
+        this.lastAIError = ai?.ai_error || null;
+        const recs = (ai?.recommendations || []).filter(r => r && r.name).map(r => this.mapToAuditRec(r, auditData));
         const end = simulationResults?.end_use_breakdown || {};
         const peak = simulationResults?.peak_loads || {};
         // Heuristic: lighting-heavy buildings
         if ((end.lighting_kwh || 0) > (end.hvac_cooling_kwh || 0)) {
             recs.push(this.mapToAuditRec({
                 name: "LED Lighting Retrofit",
+                source: "estimate",
                 category: "lighting",
                 description: "Replace legacy fixtures with high-efficacy LED and add controls",
                 energy_savings_kwh: Math.round((end.lighting_kwh || 0) * 0.35),
                 energy_savings_therms: 0,
                 cost_estimate: (auditData.floor_area || 1000) * 3,
                 annual_savings: Math.round(((end.lighting_kwh || 0) * 0.35) * (auditData.energy_data?.electricity_cost_per_kwh || 0.12)),
-                payback_years: 3.0,
                 priority: "High",
                 technical_notes: "Target long-hour zones first; add occupancy and daylight sensors",
                 implementation_complexity: "Low"
@@ -121,13 +125,13 @@ Be concrete and data-driven, referencing the simulation where useful.`;
         if (specCool > 25) {
             recs.push(this.mapToAuditRec({
                 name: "HVAC Upgrade / Right-sizing",
+                source: "estimate",
                 category: "hvac",
                 description: "Upgrade to higher-efficiency equipment and optimize controls",
                 energy_savings_kwh: Math.round((end.hvac_cooling_kwh || 0) * 0.15),
                 energy_savings_therms: 0,
                 cost_estimate: (auditData.floor_area || 1000) * 6,
                 annual_savings: Math.round(((end.hvac_cooling_kwh || 0) * 0.15) * (auditData.energy_data?.electricity_cost_per_kwh || 0.12)),
-                payback_years: 5.0,
                 priority: "Medium",
                 technical_notes: "Consider VFDs on fans/pumps and tuning supply air temps",
                 implementation_complexity: "Medium"
@@ -137,13 +141,13 @@ Be concrete and data-driven, referencing the simulation where useful.`;
         if ((end.heating_gas_therms || 0) > 0) {
             recs.push(this.mapToAuditRec({
                 name: "Envelope Air Sealing & Insulation",
+                source: "estimate",
                 category: "envelope",
                 description: "Reduce infiltration and improve roof/wall insulation where lacking",
                 energy_savings_kwh: 0,
                 energy_savings_therms: Math.round((end.heating_gas_therms || 0) * 0.12),
                 cost_estimate: (auditData.floor_area || 1000) * 2.5,
                 annual_savings: Math.round(((end.heating_gas_therms || 0) * 0.12) * (auditData.energy_data?.gas_cost_per_therm || 1.25)),
-                payback_years: 4.0,
                 priority: "Medium",
                 technical_notes: "Focus on leakage paths and roof insulation upgrades",
                 implementation_complexity: "Low"
@@ -197,7 +201,7 @@ Be concrete and data-driven, referencing the simulation where useful.`;
             const currentEfficiency = this.parseEfficiency(hvacSystem.efficiency_rating);
             const newEfficiency = ecm.technical_specs.efficiency_improvement / 100 + 1;
             
-            energySavings = hvacEnergyUse * (1 - currentEfficiency / (currentEfficiency * newEfficiency));
+            energySavings = currentEfficiency > 0 ? hvacEnergyUse * (1 - 1 / newEfficiency) : 0;
         }
 
         const annualSavings = energySavings * electricityRate;
@@ -207,7 +211,7 @@ Be concrete and data-driven, referencing the simulation where useful.`;
             energy_savings_kwh: Math.round(energySavings),
             annual_cost_savings: Math.round(annualSavings),
             implementation_cost: Math.round(implementationCost),
-            simple_payback_years: implementationCost > 0 ? (implementationCost / annualSavings).toFixed(1) : 0,
+            simple_payback_years: fmtPayback(implementationCost, annualSavings),
             demand_reduction_kw: Math.round(demandSavings * 10) / 10
         };
     }
@@ -225,7 +229,7 @@ Be concrete and data-driven, referencing the simulation where useful.`;
         const newWattage = currentWattage * (1 - reductionPercent);
         const wattageSavings = (currentWattage - newWattage) * quantity;
         
-        const energySavings = (wattageSavings * hoursPerDay * 365) / 1000; // kWh per year
+        const energySavings = (wattageSavings * hoursPerDay * this.operatingDaysPerYear(auditData)) / 1000; // kWh per year
         const annualSavings = energySavings * electricityRate;
         
         const implementationCost = ecm.cost_data.cost_per_unit * quantity * ecm.cost_data.installation_multiplier;
@@ -234,7 +238,7 @@ Be concrete and data-driven, referencing the simulation where useful.`;
             energy_savings_kwh: Math.round(energySavings),
             annual_cost_savings: Math.round(annualSavings),
             implementation_cost: Math.round(implementationCost),
-            simple_payback_years: implementationCost > 0 ? (implementationCost / annualSavings).toFixed(1) : 0,
+            simple_payback_years: fmtPayback(implementationCost, annualSavings),
             fixtures_affected: quantity
         };
     }
@@ -262,34 +266,66 @@ Be concrete and data-driven, referencing the simulation where useful.`;
             energy_savings_therms: Math.round(gasSavings * 10) / 10,
             annual_cost_savings: Math.round(annualSavings),
             implementation_cost: Math.round(implementationCost),
-            simple_payback_years: implementationCost > 0 ? (implementationCost / annualSavings).toFixed(1) : 0,
+            simple_payback_years: fmtPayback(implementationCost, annualSavings),
             area_treated_sqft: floorArea
         };
     }
 
     mapToAuditRec(aiRec, auditData) {
-        const catMap = { hvac: 'HVAC', lighting: 'Lighting', envelope: 'Other', controls: 'Other', water_heating: 'Other', other: 'Other' };
+        const catMap = { hvac: 'HVAC', lighting: 'Lighting', envelope: 'Envelope', controls: 'Controls', water_heating: 'Water Heating', other: 'Other' };
         const elecRate = parseFloat(auditData.energy_data?.electricity_cost_per_kwh) || 0.12;
         const gasRate = parseFloat(auditData.energy_data?.gas_cost_per_therm) || 1.25;
-        const annualSavings = aiRec.annual_savings || (aiRec.energy_savings_kwh || 0) * elecRate + (aiRec.energy_savings_therms || 0) * gasRate;
-        const cost = aiRec.cost_estimate || 0;
-        const payback = aiRec.payback_years || (annualSavings > 0 ? cost / annualSavings : 0);
-        const assumptions = auditData.financial_assumptions || {};
-        const r = (assumptions.discount_rate_percent || 5) / 100;
-        const n = assumptions.analysis_period_years || 10;
-        const npv = annualSavings * ((1 - Math.pow(1 + r, -n)) / r) - cost;
-        const irr = Math.min(100, Math.max(0, (annualSavings / Math.max(1, cost)) * 100));
+        const kwh = Math.max(0, Number(aiRec.energy_savings_kwh) || 0);
+        const therms = Math.max(0, Number(aiRec.energy_savings_therms) || 0);
+        // Prefer savings computed from the energy figures with this audit's rates; fall back to the AI's dollar figure
+        const fromEnergy = kwh * elecRate + therms * gasRate;
+        const annualSavings = fromEnergy > 0 ? fromEnergy : Math.max(0, Number(aiRec.annual_savings) || 0);
+        const cost = Math.max(0, Number(aiRec.cost_estimate) || 0);
+        const lifespanByCat = { hvac: 18, lighting: 15, envelope: 25, controls: 10, water_heating: 13, other: 15 };
+        const lifespan = Number(aiRec.lifespan_years) > 0 ? Number(aiRec.lifespan_years) : (lifespanByCat[String(aiRec.category).toLowerCase()] || 15);
+        const co2 = kwh * 0.000417 + therms * 0.0053;
         return {
+            source: aiRec.source || 'ai',
             title: aiRec.name,
-            category: catMap[aiRec.category] || 'Other',
+            category: catMap[String(aiRec.category).toLowerCase()] || 'Other',
             description: aiRec.description,
+            technical_notes: aiRec.technical_notes,
             estimated_savings: Math.round(annualSavings),
+            annual_kwh_savings: Math.round(kwh),
+            annual_therms_savings: Math.round(therms),
+            co2_reduction_tons: Math.round(co2 * 100) / 100,
             implementation_cost: Math.round(cost),
-            simple_payback_years: typeof payback === 'number' ? payback : parseFloat(payback),
-            npv: Math.round(npv),
-            irr_percent: irr,
-            priority: (aiRec.priority || 'Medium').replace(/\b\w/g, c => c.toUpperCase())
+            ...financialFields(annualSavings, cost, lifespan, auditData),
+            priority: (aiRec.priority || 'Medium').toLowerCase().replace(/\b\w/g, c => c.toUpperCase())
         };
+    }
+
+    calculateControlsSavings(ecm, auditData) {
+        return this.calculateSimpleFactorSavings(ecm, auditData);
+    }
+
+    calculateWaterHeatingSavings(ecm, auditData) {
+        const therms = parseFloat(auditData.energy_data?.annual_gas_therms) || 0;
+        const gasRate = parseFloat(auditData.energy_data?.gas_cost_per_therm) || 1.25;
+        const electric = auditData.water_heating?.fuel_type === 'electricity';
+        if (electric) return this.calculateSimpleFactorSavings(ecm, auditData);
+        const reduction = (ecm.technical_specs?.energy_reduction_percent || 10) / 100;
+        const thermsSaved = therms * 0.2 * reduction; // water heating ≈ 20% of building gas use
+        const annualSavings = thermsSaved * gasRate;
+        const implementationCost = (ecm.cost_data?.cost_per_unit || 2000) * (ecm.cost_data?.installation_multiplier || 1);
+        return {
+            energy_savings_therms: Math.round(thermsSaved),
+            annual_cost_savings: Math.round(annualSavings),
+            implementation_cost: Math.round(implementationCost),
+            simple_payback_years: fmtPayback(implementationCost, annualSavings)
+        };
+    }
+
+    operatingDaysPerYear(auditData) {
+        const o = auditData.occupancy_hours || {};
+        const days = Number(o.days_per_week) > 0 ? Math.min(7, Number(o.days_per_week)) : 5;
+        const weeks = Number(o.weeks_per_year) > 0 ? Math.min(52, Number(o.weeks_per_year)) : 52;
+        return days * weeks;
     }
 
     calculateSimpleFactorSavings(ecm, auditData) {
@@ -299,7 +335,7 @@ Be concrete and data-driven, referencing the simulation where useful.`;
         const floorArea = parseFloat(auditData.floor_area) || 1;
         
         const reductionPercent = (ecm.technical_specs?.energy_reduction_percent || 10) / 100;
-        const energySavings = annualKWh * reductionPercent * 0.1; // Conservative estimate
+        const energySavings = annualKWh * reductionPercent;
         const annualSavings = energySavings * electricityRate;
         const implementationCost = (ecm.cost_data?.cost_per_unit || 5) * floorArea;
 
@@ -307,7 +343,7 @@ Be concrete and data-driven, referencing the simulation where useful.`;
             energy_savings_kwh: Math.round(energySavings),
             annual_cost_savings: Math.round(annualSavings),
             implementation_cost: Math.round(implementationCost),
-            simple_payback_years: implementationCost > 0 ? (implementationCost / annualSavings).toFixed(1) : 0
+            simple_payback_years: fmtPayback(implementationCost, annualSavings)
         };
     }
 
@@ -347,30 +383,6 @@ Be concrete and data-driven, referencing the simulation where useful.`;
         return baseUnit * units * installationMultiplier;
     }
 
-    generateFallbackRecommendations(auditData) {
-        // Fallback recommendations when AI fails
-        return {
-            recommendations: [
-                {
-                    name: "LED Lighting Retrofit",
-                    category: "lighting",
-                    description: "Replace existing lighting with high-efficiency LED fixtures",
-                    priority: "High",
-                    implementation_complexity: "Low"
-                },
-                {
-                    name: "HVAC System Tune-up",
-                    category: "hvac", 
-                    description: "Optimize existing HVAC system performance",
-                    priority: "Medium",
-                    implementation_complexity: "Low"
-                }
-            ],
-            building_summary: "Basic recommendations generated",
-            total_potential_savings: 0,
-            recommended_next_steps: "Consider detailed energy audit"
-        };
-    }
 }
 
 export default AdvancedECMEngine;

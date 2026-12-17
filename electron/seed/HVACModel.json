@@ -2,7 +2,7 @@
  {
   "name": "Packaged rooftop unit 5 ton, gas heat (older)",
   "category": "hvac",
-  "system_type": "packaged_rtu",
+  "system_type": "packaged_unit",
   "fuel_type": "natural_gas",
   "manufacturer": "Generic",
   "model": "",
@@ -19,7 +19,7 @@
  {
   "name": "Packaged rooftop unit 5 ton, gas heat (new)",
   "category": "hvac",
-  "system_type": "packaged_rtu",
+  "system_type": "packaged_unit",
   "fuel_type": "natural_gas",
   "manufacturer": "Generic",
   "model": "",
@@ -36,7 +36,7 @@
  {
   "name": "Packaged rooftop unit 10 ton (older)",
   "category": "hvac",
-  "system_type": "packaged_rtu",
+  "system_type": "packaged_unit",
   "fuel_type": "natural_gas",
   "manufacturer": "Generic",
   "model": "",
@@ -53,7 +53,7 @@
  {
   "name": "Packaged rooftop unit 10 ton (high efficiency)",
   "category": "hvac",
-  "system_type": "packaged_rtu",
+  "system_type": "packaged_unit",
   "fuel_type": "natural_gas",
   "manufacturer": "Generic",
   "model": "",
@@ -138,7 +138,7 @@
  {
   "name": "Ductless mini-split 1.5 ton",
   "category": "hvac",
-  "system_type": "mini_split",
+  "system_type": "split_system",
   "fuel_type": "electricity",
   "manufacturer": "Generic",
   "model": "",
@@ -257,7 +257,7 @@
  {
   "name": "Packaged terminal AC (PTAC) 1 ton",
   "category": "hvac",
-  "system_type": "ptac",
+  "system_type": "other",
   "fuel_type": "electricity",
   "manufacturer": "Generic",
   "model": "",

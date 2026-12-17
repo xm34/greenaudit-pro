@@ -83,6 +83,63 @@ test('bundled analysis functions run locally', { skip: !fs.existsSync(FUNCTIONS_
   const idf = await rt.invoke('buildEnergyPlusIdf', { audit_id: audit.id });
   assert.match(idf.data.idf_content, /Version,/);
 
-  await assert.rejects(rt.invoke('calculateBenchmarks', { floor_area: 1 }), /Anthropic API key/);
+  await assert.rejects(rt.invoke('calculateBenchmarks', { floor_area: 1 }), /Gemini API key/);
   await assert.rejects(rt.invoke('nope', {}), /Unknown function/);
+});
+
+test('Gemini provider: JSON output, files and the assistant tool loop', async () => {
+  const dir = tmp();
+  const settings = new Settings(path.join(dir, 'settings.json'), null);
+  settings.update({ aiProvider: 'gemini', geminiApiKey: 'AIza-test' });
+  const files = new Files(dir);
+  const calls = [];
+  const replies = [];
+  const fetchImpl = async (url, init) => {
+    calls.push({ url, headers: init.headers, body: JSON.parse(init.body) });
+    const next = replies.shift();
+    return { ok: next.status === undefined, status: next.status || 200, json: async () => next.body };
+  };
+  const llm = new LLM({ settings, files, fetchImpl });
+
+  // Structured output
+  replies.push({ body: { candidates: [{ content: { parts: [{ text: '{"kwh": 1200}' }] }, finishReason: 'STOP' }] } });
+  const out = await llm.invoke({ prompt: 'read bill', response_json_schema: { type: 'object' } });
+  assert.deepEqual(out, { kwh: 1200 });
+  assert.match(calls[0].url, /models\/gemini-flash-latest:generateContent$/);
+  assert.equal(calls[0].headers['x-goog-api-key'], 'AIza-test');
+  assert.equal(calls[0].body.generationConfig.responseMimeType, 'application/json');
+  assert.ok(calls[0].body.systemInstruction.parts[0].text.includes('energy auditor'));
+
+  // Tool loop through the Energy Assistant
+  const { Agents } = require('../backend/agents.cjs');
+  const store = new Store(dir);
+  store.create('EnergyAudit', { project_name: 'Library', status: 'completed' });
+  const agentsDir = path.join(__dirname, '..', '..', 'base44', 'agents');
+  const agents = new Agents({ store, llm, agentsDir });
+  const conv = agents.createConversation({ agent_name: 'energy_expert' });
+  replies.push({ body: { candidates: [{ content: { role: 'model', parts: [{ functionCall: { name: 'list_records', args: { entity: 'EnergyAudit' } }, thoughtSignature: 'sig1' }] }, finishReason: 'STOP' }] } });
+  replies.push({ body: { candidates: [{ content: { role: 'model', parts: [{ text: 'You have 1 audit: Library.' }] }, finishReason: 'STOP' }] } });
+  const after = await agents.addMessage(conv.id, { content: 'How many audits?' });
+  assert.equal(after.messages.at(-1).content, 'You have 1 audit: Library.');
+  const second = calls[2].body;
+  assert.ok(second.tools[0].functionDeclarations.some((f) => f.name === 'list_records'));
+  assert.equal(second.contents[1].role, 'model');
+  assert.equal(second.contents[1].parts[0].thoughtSignature, 'sig1');
+  const fr = second.contents[2].parts[0].functionResponse;
+  assert.equal(fr.name, 'list_records');
+  assert.equal(fr.response.result[0].project_name, 'Library');
+
+  // Free-tier limit gives a readable error
+  replies.push({ status: 429, body: { error: { message: 'Quota exceeded' } } });
+  await assert.rejects(llm.invoke({ prompt: 'hi' }), /free-tier limit/);
+});
+
+test('old settings with an Anthropic key keep using Claude', () => {
+  const dir = tmp();
+  const file = path.join(dir, 'settings.json');
+  fs.writeFileSync(file, JSON.stringify({ anthropicApiKey: 'sk-ant-x' }));
+  const llm = new LLM({ settings: new Settings(file, null), files: null });
+  assert.equal(llm.provider(), 'anthropic');
+  const fresh = new LLM({ settings: new Settings(path.join(dir, 'none.json'), null), files: null });
+  assert.equal(fresh.provider(), 'gemini');
 });

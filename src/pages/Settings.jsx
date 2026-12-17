@@ -11,10 +11,30 @@ import { toast } from "@/components/ui/use-toast";
 import { CheckCircle, CloudDownload, Download, FolderOpen, KeyRound, Loader2, Upload, User } from "lucide-react";
 
 const MODELS = [
-  { id: "claude-opus-5-5", label: "Claude Opus 5.5 (recommended)" },
-  { id: "claude-sonnet-5-5", label: "Claude Sonnet 5.5 (faster, cheaper)" },
+  { id: "claude-opus-5-5", label: "Claude Opus 5.5 (best, most expensive)" },
+  { id: "claude-sonnet-5-5", label: "Claude Sonnet 5.5 (recommended)" },
   { id: "claude-haiku-5-5", label: "Claude Haiku 5.5 (fastest, cheapest)" },
 ];
+
+const GEMINI_MODELS = [
+  { id: "gemini-flash-latest", label: "Gemini Flash, latest (recommended, free tier)" },
+  { id: "gemini-3.8-flash", label: "Gemini 3.8 Flash" },
+  { id: "gemini-3.5-flash-lite", label: "Gemini 3.5 Flash-Lite (fastest, highest free limits)" },
+];
+
+function ModelSelect({ id, value, options, onChange }) {
+  return (
+    <select
+      id={id}
+      className="w-full h-10 rounded-md border border-slate-300 bg-white px-3 text-sm"
+      value={value || ""}
+      onChange={(e) => onChange(e.target.value)}
+    >
+      {options.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
+      {value && !options.some((m) => m.id === value) && <option value={value}>{value}</option>}
+    </select>
+  );
+}
 
 function Field({ id, label, hint, children }) {
   return (
@@ -164,31 +184,48 @@ export default function Settings() {
             <CardHeader>
               <CardTitle className="flex items-center gap-2"><KeyRound className="w-5 h-5" /> AI features</CardTitle>
               <CardDescription>
-                Bill reading, benchmarking, envelope analysis, recommendations, reports and the Energy Assistant use
-                Claude through your own Anthropic API key. Get a key at console.anthropic.com → API Keys.
+                Bill reading, benchmarking, envelope analysis, recommendations, reports and the Energy Assistant need
+                an AI provider. Google Gemini has a free tier. Claude (Anthropic) is paid per use.
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
-              <Field id="anthropicApiKey" label="Anthropic API key" hint={form.anthropicApiKeySet ? "A key is saved. Type a new one to replace it." : "Starts with sk-ant-"}>
-                <SecretInput id="anthropicApiKey" value={form.anthropicApiKey} onChange={set("anthropicApiKey")} placeholder="sk-ant-..." />
-              </Field>
-              <Field id="aiModel" label="Model">
+              <Field id="aiProvider" label="AI provider">
                 <select
-                  id="aiModel"
+                  id="aiProvider"
                   className="w-full h-10 rounded-md border border-slate-300 bg-white px-3 text-sm"
-                  value={form.aiModel}
-                  onChange={(e) => set("aiModel")(e.target.value)}
+                  value={form.aiProvider || "gemini"}
+                  onChange={(e) => set("aiProvider")(e.target.value)}
                 >
-                  {MODELS.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
-                  {!MODELS.some((m) => m.id === form.aiModel) && <option value={form.aiModel}>{form.aiModel}</option>}
+                  <option value="gemini">Google Gemini (free tier)</option>
+                  <option value="anthropic">Claude by Anthropic (paid)</option>
                 </select>
               </Field>
+              {(form.aiProvider || "gemini") === "gemini" ? (
+                <>
+                  <Field id="geminiApiKey" label="Gemini API key" hint={form.geminiApiKeySet ? "A key is saved. Type a new one to replace it." : "Free: sign in at aistudio.google.com with a Google account and click Get API key. No card needed."}>
+                    <SecretInput id="geminiApiKey" value={form.geminiApiKey} onChange={set("geminiApiKey")} placeholder="AIza..." />
+                  </Field>
+                  <Field id="geminiModel" label="Model" hint="The free tier has daily limits. If you hit them, wait or switch to Flash-Lite.">
+                    <ModelSelect id="geminiModel" value={form.geminiModel} options={GEMINI_MODELS} onChange={set("geminiModel")} />
+                  </Field>
+                  <p className="text-xs text-slate-500">On the free tier, Google may use what you send to improve its products. Leave out client details you don't want shared.</p>
+                </>
+              ) : (
+                <>
+                  <Field id="anthropicApiKey" label="Anthropic API key" hint={form.anthropicApiKeySet ? "A key is saved. Type a new one to replace it." : "From console.anthropic.com → API Keys. Needs prepaid credits."}>
+                    <SecretInput id="anthropicApiKey" value={form.anthropicApiKey} onChange={set("anthropicApiKey")} placeholder="sk-ant-..." />
+                  </Field>
+                  <Field id="aiModel" label="Model">
+                    <ModelSelect id="aiModel" value={form.aiModel} options={MODELS} onChange={set("aiModel")} />
+                  </Field>
+                </>
+              )}
               {!form.encryptionAvailable && (
                 <Alert><AlertDescription>This computer's key protection is not available, so keys are stored unencrypted in the data folder.</AlertDescription></Alert>
               )}
               <div className="flex gap-2">
                 <Button onClick={save} disabled={saving}>{saving ? "Saving…" : "Save"}</Button>
-                <Button variant="outline" onClick={testAi} disabled={testing || (!form.anthropicApiKey && !form.anthropicApiKeySet)}>
+                <Button variant="outline" onClick={testAi} disabled={testing || ((form.aiProvider || "gemini") === "gemini" ? !form.geminiApiKey && !form.geminiApiKeySet : !form.anthropicApiKey && !form.anthropicApiKeySet)}>
                   {testing ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />Testing…</> : <><CheckCircle className="w-4 h-4 mr-2" />Test connection</>}
                 </Button>
               </div>

@@ -5,13 +5,16 @@
 const fs = require('fs');
 const path = require('path');
 
-const SECRET_KEYS = ['anthropicApiKey', 'nrelApiKey', 'awsAccessKeyId', 'awsSecretAccessKey'];
+const SECRET_KEYS = ['geminiApiKey', 'anthropicApiKey', 'nrelApiKey', 'awsAccessKeyId', 'awsSecretAccessKey'];
 
 const DEFAULTS = {
   userName: 'Energy Auditor',
   userEmail: 'auditor@local',
   companyName: '',
-  aiModel: 'claude-opus-5-5',
+  aiProvider: 'gemini',
+  geminiApiKey: '',
+  geminiModel: 'gemini-flash-latest',
+  aiModel: 'claude-sonnet-5-5',
   anthropicApiKey: '',
   nrelApiKey: '',
   nrelEmail: '',
@@ -57,6 +60,8 @@ class Settings {
     if (!fs.existsSync(this.file)) return;
     try {
       const raw = JSON.parse(fs.readFileSync(this.file, 'utf8'));
+      // Settings saved before Gemini was added: keep using Claude if a key was set.
+      if (!('aiProvider' in raw) && raw.anthropicApiKey) raw.aiProvider = 'anthropic';
       for (const [k, v] of Object.entries(raw)) {
         if (!(k in DEFAULTS)) continue;
         if (SECRET_KEYS.includes(k) && v && typeof v === 'object' && v.enc) {

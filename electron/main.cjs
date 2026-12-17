@@ -157,7 +157,7 @@ function rpcHandlers() {
     'settings.update': (patch) => settings.update(patch),
     'settings.testAi': async () => {
       const text = await llm.invoke({ prompt: 'Reply with the single word OK.' });
-      return { ok: true, reply: String(text).slice(0, 200), model: llm.model() };
+      return { ok: true, reply: String(text).slice(0, 200), model: llm.currentModel() };
     },
 
     'app.info': () => ({

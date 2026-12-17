@@ -146,8 +146,10 @@ async function runDetailedSimulation(audit, epwContent, city, state) {
   const SHGC = 0.6; // Solar heat gain coefficient
   
   // Infiltration
-  const ach = parseFloat(audit.building_envelope?.air_sealing?.air_changes_per_hour) || 0.7;
-  const volume_m3 = floorArea_m2 * height_m;
+  // The audit stores ACH50 (blower door); convert to natural ACH (~ACH50 / 20).
+  const ach50 = parseFloat(audit.building_envelope?.air_sealing?.air_changes_per_hour);
+  const ach = ach50 > 0 ? Math.max(0.05, ach50 / 20) : 0.7;
+  const volume_m3 = floorArea_m2 * 3.0; // total floor area x story height
   const infiltration_m3_s = (ach * volume_m3) / 3600;
   
   // UA total (W/K)

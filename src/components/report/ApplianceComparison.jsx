@@ -2,6 +2,7 @@ import React from 'react';
 import { ResponsiveContainer, BarChart, CartesianGrid, XAxis, YAxis, Tooltip, Legend, Bar } from 'recharts';
 import { Settings } from 'lucide-react';
 import ComparisonCard from './ComparisonCard';
+import { annualOperatingHours, CO2_METRIC_TONS_PER_KWH } from '@/components/analysis/EnergyCalculations';
 
 export default function ApplianceComparison({ audit }) {
   if (!audit || !audit.appliances_equipment || audit.appliances_equipment.length === 0) {
@@ -13,8 +14,8 @@ export default function ApplianceComparison({ audit }) {
   const calculateCost = (appliance) => {
     const watts = parseFloat(appliance.power_rating_watts) || 0;
     const quantity = parseInt(appliance.quantity) || 0;
-    const hours = parseFloat(appliance.hours_per_day) || 4; // Assume 4 hours for appliances
-    const kwhPerYear = (watts * quantity * hours * 365) / 1000;
+    const hours = parseFloat(appliance.typical_hours) || parseFloat(appliance.hours_per_day) || 4; // hours per day
+    const kwhPerYear = (watts * quantity * annualOperatingHours(audit, hours)) / 1000;
     return kwhPerYear * electricityRate;
   };
   
@@ -32,7 +33,7 @@ export default function ApplianceComparison({ audit }) {
   
   // Calculate CO2 reduction
   const energySavingsKwh = (potentialSavings / electricityRate);
-  const co2Reduction = (energySavingsKwh * 0.85) / 2000; // Convert to tons
+  const co2Reduction = energySavingsKwh * CO2_METRIC_TONS_PER_KWH; // metric tons
 
   if (totalExistingCost === 0) return null;
 

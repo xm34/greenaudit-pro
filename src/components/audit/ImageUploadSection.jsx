@@ -13,7 +13,7 @@ import {
   FileText,
   Loader2 
 } from "lucide-react";
-import { UploadFile } from "@/integrations/Core";
+import { UploadFile } from "@/api/integrations";
 
 export default function ImageUploadSection({ 
   title, 

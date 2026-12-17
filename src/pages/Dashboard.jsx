@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { EnergyAudit } from "@/entities/EnergyAudit";
+import { EnergyAudit } from "@/api/entities";
 import { Link } from "react-router-dom";
 import { createPageUrl } from "@/utils";
 import { Button } from "@/components/ui/button";
@@ -47,17 +47,21 @@ export default function Dashboard() {
     setIsLoading(true);
     setLoadError(null);
     try {
-      const [recent, totalProjects, activeProjects, completedProjects] = await Promise.all([
+      const monthStart = new Date();
+      monthStart.setDate(1);
+      monthStart.setHours(0, 0, 0, 0);
+      const [recent, totalProjects, activeProjects, completedProjects, addedThisMonth] = await Promise.all([
         EnergyAudit.list("-created_date", 10),
         EnergyAudit.count({}),
         EnergyAudit.count({ status: { $ne: 'completed' } }),
-        EnergyAudit.count({ status: 'completed' })
+        EnergyAudit.count({ status: 'completed' }),
+        EnergyAudit.count({ created_date: { $gte: monthStart.toISOString() } })
       ]);
       setAudits(recent);
       const totalSavings = recent.reduce((sum, audit) => {
         return sum + (audit.recommendations?.reduce((recSum, rec) => recSum + (rec.estimated_savings || 0), 0) || 0);
       }, 0);
-      setStats({ totalProjects, activeProjects, completedProjects, totalSavings });
+      setStats({ totalProjects, activeProjects, completedProjects, totalSavings, addedThisMonth });
     } catch (error) {
       setLoadError(error?.message || "Could not load your projects. Check your connection and try again.");
     } finally {
@@ -147,7 +151,7 @@ export default function Dashboard() {
             value={stats.totalProjects}
             icon={Building2}
             color="blue"
-            trend="+12% from last month"
+            trend={`${stats.addedThisMonth || 0} added this month`}
           />
           <DashboardStats 
             title="Active Audits" 

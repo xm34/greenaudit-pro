@@ -19,7 +19,7 @@ Deno.serve(async (req) => {
         }
 
         // Enhanced OCR and data extraction using LLM
-        const extractedData = await extractUtilityDataWithAI(file_url, utility_type);
+        const extractedData = await extractUtilityDataWithAI(base44, file_url, utility_type);
 
         // Validate and clean the extracted data
         const validatedData = validateUtilityData(extractedData);
@@ -45,7 +45,7 @@ Deno.serve(async (req) => {
     }
 });
 
-async function extractUtilityDataWithAI(fileUrl, utilityType) {
+async function extractUtilityDataWithAI(base44, fileUrl, utilityType) {
     // Use InvokeLLM with the uploaded file for sophisticated extraction
     const extractionPrompt = `
     You are an expert utility bill analyzer. Extract ALL available data from this utility bill image/PDF with maximum accuracy.
@@ -201,10 +201,9 @@ async function extractUtilityDataWithAI(fileUrl, utilityType) {
     };
 
     try {
-        // Import the InvokeLLM integration
-        const { InvokeLLM } = await import('@/integrations/Core');
-        
-        const result = await InvokeLLM({
+        // '@/integrations/Core' only exists in the frontend; backend code
+        // must go through the SDK client it was given.
+        const result = await base44.integrations.Core.InvokeLLM({
             prompt: extractionPrompt,
             file_urls: [fileUrl],
             response_json_schema: responseSchema

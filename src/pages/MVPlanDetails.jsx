@@ -212,11 +212,11 @@ export default function MVPlanDetails() {
           </TabsList>
 
           <TabsContent value="data" className="space-y-6">
-            <MVDataEntry plan={plan} onUpdate={handleUpdate} />
+            <MVDataEntry plan={plan} audit={audit} onUpdate={handleUpdate} />
           </TabsContent>
 
           <TabsContent value="performance" className="space-y-6">
-            <MVPerformanceChart plan={plan} />
+            <MVPerformanceChart plan={plan} audit={audit} />
           </TabsContent>
 
           <TabsContent value="variance" className="space-y-6">

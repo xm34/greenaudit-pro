@@ -5,20 +5,11 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge"; // New import for Badge component
+import { Badge } from "@/components/ui/badge";
+import { UploadFile } from "@/api/integrations";
+import { analyzeUtilityBill as runUtilityBillAnalysis } from "@/api/functions";
 import { Loader2, Upload, CheckCircle, AlertCircle, X } from "lucide-react"; // New import for X icon
 
-// Placeholder for a file upload service. In a real application, this would be an API call
-// to upload the file to a storage service (e.g., S3, Cloudinary) and return its accessible URL.
-const UploadFile = async ({ file }) => {
-  return new Promise(resolve => {
-    setTimeout(() => {
-      // Simulate file upload to a storage service and return a dummy URL
-      const file_url = `https://example.com/uploads/${file.name}_${Date.now()}`;
-      resolve({ file_url });
-    }, 1000); // Simulate network delay
-  });
-};
 
 export default function UtilityBillUpload({ onDataExtracted }) {
   // State for managing multiple file uploads and their processing status
@@ -32,9 +23,7 @@ export default function UtilityBillUpload({ onDataExtracted }) {
   // New local function to dynamically import and call the enhanced AI analysis
   const analyzeUtilityBill = async (params) => {
     try {
-      // Dynamically import the actual analyzeUtilityBill function
-      const { analyzeUtilityBill: actualAnalyzeUtilityBill } = await import("@/functions/analyzeUtilityBill");
-      const response = await actualAnalyzeUtilityBill(params);
+      const response = await runUtilityBillAnalysis(params);
       // The actual analyzeUtilityBill function is expected to return a structure like:
       // { data: { success, extracted_data, insights, data_quality, recommendations, confidence_score, error } }
       return response.data || response;
@@ -62,9 +51,10 @@ export default function UtilityBillUpload({ onDataExtracted }) {
       electricity_rate_per_kwh: data.electricity?.rate_per_kwh || null,
       electricity_peak_demand_kw: data.electricity?.peak_demand_kw || null,
       // Gas data - prioritize current_usage if available, fall back to general usage
-      gas_usage_therms: data.gas?.current_usage_therms || data.gas?.usage_therms || null,
-      gas_total_cost: data.gas?.total_cost || null,
-      gas_rate_per_therm: data.gas?.rate_per_therm || null,
+      // The analysis service reports gas under "natural_gas"; older results used "gas".
+      gas_usage_therms: data.natural_gas?.current_usage_therms || data.gas?.current_usage_therms || data.gas?.usage_therms || null,
+      gas_total_cost: data.natural_gas?.total_cost || data.gas?.total_cost || null,
+      gas_rate_per_therm: data.natural_gas?.rate_per_therm || data.gas?.rate_per_therm || null,
       has_monthly_data: data.monthly_data && data.monthly_data.length > 0,
     };
   };
@@ -256,7 +246,7 @@ export default function UtilityBillUpload({ onDataExtracted }) {
                           <div>
                             <p className="text-gray-600">Gas Usage</p>
                             <p className="font-semibold">
-                              {(upload.extractedData.natural_gas?.current_usage_therms || upload.extractedData.gas?.current_usage_therms || upload.extractedData.gas?.usage_therms).toLocaleString()} therms
+                              {Number(upload.extractedData.natural_gas?.current_usage_therms || upload.extractedData.gas?.current_usage_therms || upload.extractedData.gas?.usage_therms || 0).toLocaleString()} therms
                             </p>
                           </div>
                         )}

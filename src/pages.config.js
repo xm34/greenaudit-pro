@@ -26,13 +26,11 @@
  * 
  * Example with Layout (wraps all pages):
  *
- *   import Home from './pages/Home';
- *   import Settings from './pages/Settings';
+ *    *   import Settings from './pages/Settings';
  *   import __Layout from './Layout.jsx';
  *
  *   export const PAGES = {
- *       "Home": Home,
- *       "Settings": Settings,
+ *    *       "Settings": Settings,
  *   }
  *
  *   export const pagesConfig = {
@@ -55,7 +53,6 @@ import Dashboard from './pages/Dashboard';
 import EditSystems from './pages/EditSystems';
 import EnergyAssistant from './pages/EnergyAssistant';
 import FieldDataCollection from './pages/FieldDataCollection';
-import Home from './pages/Home';
 import MVPlanDetails from './pages/MVPlanDetails';
 import MeasurementVerification from './pages/MeasurementVerification';
 import NewAudit from './pages/NewAudit';
@@ -63,6 +60,7 @@ import NewMVPlan from './pages/NewMVPlan';
 import ProjectAnalysis from './pages/ProjectAnalysis';
 import Projects from './pages/Projects';
 import Reports from './pages/Reports';
+import Settings from './pages/Settings';
 import __Layout from './Layout.jsx';
 
 
@@ -75,7 +73,6 @@ export const PAGES = {
     "EditSystems": EditSystems,
     "EnergyAssistant": EnergyAssistant,
     "FieldDataCollection": FieldDataCollection,
-    "Home": Home,
     "MVPlanDetails": MVPlanDetails,
     "MeasurementVerification": MeasurementVerification,
     "NewAudit": NewAudit,
@@ -83,6 +80,7 @@ export const PAGES = {
     "ProjectAnalysis": ProjectAnalysis,
     "Projects": Projects,
     "Reports": Reports,
+    "Settings": Settings,
 }
 
 export const pagesConfig = {

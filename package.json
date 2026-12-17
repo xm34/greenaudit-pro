@@ -1,18 +1,31 @@
 {
-  "name": "base44-app",
+  "name": "green-audit-pro",
+  "productName": "Green Audit Pro",
+  "description": "Building energy audit software: audits, analysis, M&V and reports, running locally.",
+  "author": "Green Audit Pro",
   "private": true,
-  "version": "0.0.0",
+  "version": "1.0.1",
   "type": "module",
+  "main": "electron/main.cjs",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "build:functions": "node scripts/build-functions.mjs",
+    "desktop": "npm run build && npm run build:functions && electron .",
+    "dist:win": "npm run build && npm run build:functions && electron-builder --win --x64",
+    "dist:dir": "npm run build && npm run build:functions && electron-builder --dir",
+    "test:backend": "node --test electron/test/backend.test.cjs",
     "lint": "eslint .",
     "typecheck": "tsc -p ./jsconfig.json",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test:calc": "esbuild tests/calculations.test.mjs --bundle --platform=node --format=esm --alias:@=./src --loader:.jsx=jsx --log-level=warning --outfile=electron/build/calculations.test.mjs && node --test electron/build/calculations.test.mjs",
+    "test": "npm run test:backend && npm run test:calc"
   },
   "dependencies": {
-    "@base44/sdk": "^0.8.67",
-    "@base44/vite-plugin": "^1.0.56",
+    "@anthropic-ai/sdk": "^1.22.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.19.0",
     "@hello-pangea/dnd": "^17.0.0",
     "@hookform/resolvers": "^4.1.2",
     "@radix-ui/react-accordion": "^1.2.3",
@@ -43,13 +56,26 @@
     "@radix-ui/react-toggle-group": "^1.1.2",
     "@radix-ui/react-tooltip": "^1.1.8",
     "@tanstack/react-query": "^5.84.1",
+    "@types/node": "^22.13.5",
+    "@types/react": "^18.2.66",
+    "@types/react-dom": "^18.2.22",
+    "@vitejs/plugin-react": "^4.3.4",
+    "autoprefixer": "^10.4.20",
     "canvas-confetti": "^1.9.4",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "cmdk": "^1.0.0",
     "date-fns": "^3.6.0",
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0",
     "embla-carousel-react": "^8.5.2",
+    "esbuild": "^0.28.2",
+    "eslint": "^9.19.0",
+    "eslint-plugin-react": "^7.37.4",
+    "eslint-plugin-react-hooks": "^5.0.0",
+    "eslint-plugin-react-refresh": "^0.4.18",
     "framer-motion": "^11.16.4",
+    "globals": "^15.14.0",
     "html2canvas": "^1.4.1",
     "input-otp": "^1.4.2",
     "jspdf": "^2.5.2",
@@ -57,6 +83,7 @@
     "lucide-react": "^0.475.0",
     "moment": "^2.30.1",
     "next-themes": "^0.4.4",
+    "postcss": "^8.5.3",
     "react": "^18.2.0",
     "react-day-picker": "^8.10.1",
     "react-dom": "^18.2.0",
@@ -70,26 +97,67 @@
     "recharts": "^2.15.4",
     "sonner": "^2.0.1",
     "tailwind-merge": "^3.0.2",
+    "tailwindcss": "^3.4.17",
     "tailwindcss-animate": "^1.0.7",
     "three": "^0.171.0",
+    "typescript": "^5.8.2",
     "vaul": "^1.1.2",
+    "vite": "^6.1.0",
     "zod": "^3.24.2"
   },
-  "devDependencies": {
-    "@eslint/js": "^9.19.0",
-    "@types/node": "^22.13.5",
-    "@types/react": "^18.2.66",
-    "@types/react-dom": "^18.2.22",
-    "@vitejs/plugin-react": "^4.3.4",
-    "autoprefixer": "^10.4.20",
-    "eslint": "^9.19.0",
-    "eslint-plugin-react": "^7.37.4",
-    "eslint-plugin-react-hooks": "^5.0.0",
-    "eslint-plugin-react-refresh": "^0.4.18",
-    "globals": "^15.14.0",
-    "postcss": "^8.5.3",
-    "tailwindcss": "^3.4.17",
-    "typescript": "^5.8.2",
-    "vite": "^6.1.0"
+  "build": {
+    "appId": "com.greenauditpro.desktop",
+    "productName": "Green Audit Pro",
+    "copyright": "Copyright © 2026 Green Audit Pro",
+    "directories": {
+      "output": "release",
+      "buildResources": "electron/icons"
+    },
+    "files": [
+      "dist/**/*",
+      "electron/**/*",
+      "!electron/test/**",
+      "base44/agents/**/*",
+      "package.json"
+    ],
+    "asar": true,
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "electron/icons/icon.ico",
+      "artifactName": "Green-Audit-Pro-Setup-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Green Audit Pro",
+      "deleteAppDataOnUninstall": false
+    },
+    "linux": {
+      "target": [
+        "AppImage"
+      ],
+      "icon": "electron/icons/icon.png",
+      "category": "Office"
+    },
+    "mac": {
+      "target": [
+        "dmg"
+      ],
+      "icon": "electron/icons/icon.png",
+      "category": "public.app-category.business"
+    },
+    "portable": {
+      "artifactName": "Green-Audit-Pro-${version}-portable.${ext}"
+    }
   }
 }

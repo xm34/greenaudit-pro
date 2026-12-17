@@ -111,7 +111,7 @@ export default async function (req) {
     const cfg = awsConfig();
     if (cfg.missing.length > 0) {
       return Response.json(
-        { error: `AWS is not configured yet. Missing: ${cfg.missing.join(', ')}. Add them on the Secrets page.` },
+        { error: `AWS is not configured yet. Missing: ${cfg.missing.join(', ')}. Add them in Settings > Integrations.` },
         { status: 400 }
       );
     }

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { EnergyAudit } from "@/entities/EnergyAudit";
+import { EnergyAudit } from "@/api/entities";
 import { useNavigate } from "react-router-dom";
 import { createPageUrl } from "@/utils";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -196,6 +196,16 @@ const steps = [
     component: ReviewStep,
   }
 ];
+
+// Titles produced by the built-in calculator before recommendations carried a `source` field
+const LEGACY_CALCULATED_TITLES = [/^wall insulation upgrade$/i, /^attic\/roof insulation upgrade$/i, /^comprehensive air sealing$/i, /^window replacement - /i, /^led retrofit - /i, /^hvac efficiency upgrade - /i];
+const isLegacyCalculatedRec = (r) => !r.source && LEGACY_CALCULATED_TITLES.some(re => re.test(r.title || ''));
+
+const optionalNumber = (value, integer = false) => {
+  if (value === '' || value === null || value === undefined) return undefined;
+  const n = integer ? parseInt(value, 10) : parseFloat(value);
+  return Number.isFinite(n) ? n : undefined;
+};
 
 export default function NewAudit() {
   const navigate = useNavigate();
@@ -601,15 +611,26 @@ export default function NewAudit() {
         },
         financial_assumptions: {
           ...auditData.financial_assumptions,
-          discount_rate_percent: parseFloat(auditData.financial_assumptions.discount_rate_percent) || 0,
-          energy_escalation_rate_percent: parseFloat(auditData.financial_assumptions.energy_escalation_rate_percent) || 0,
-          analysis_period_years: parseInt(auditData.financial_assumptions.analysis_period_years) || 0,
+          // Blank fields stay unset so the calculations fall back to defaults (5% / 2% / measure life)
+          discount_rate_percent: optionalNumber(auditData.financial_assumptions.discount_rate_percent),
+          energy_escalation_rate_percent: optionalNumber(auditData.financial_assumptions.energy_escalation_rate_percent),
+          analysis_period_years: optionalNumber(auditData.financial_assumptions.analysis_period_years, true),
         },
         step_images: auditData.step_images || {} // Ensure images are included
       };
 
-      const recommendations = await getEquipmentRecommendations(processedData);
-      processedData.recommendations = recommendations;
+      const calculated = await getEquipmentRecommendations(processedData);
+      // Keep recommendations that came from AI analysis or were added by hand;
+      // only the calculated ones are regenerated from the updated audit data.
+      let kept = [];
+      if (isEditMode && editingId) {
+        const existing = await EnergyAudit.get(editingId).catch(() => null);
+        const calculatedTitles = new Set(calculated.map(r => (r.title || '').toLowerCase()));
+        kept = (existing?.recommendations || []).filter(r =>
+          r && r.source !== 'calculated' && !calculatedTitles.has((r.title || '').toLowerCase()) && !isLegacyCalculatedRec(r)
+        );
+      }
+      processedData.recommendations = [...calculated, ...kept];
 
       let audit;
       if (isEditMode && editingId) {

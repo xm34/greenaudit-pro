@@ -8,7 +8,7 @@ export const validateAuditStep = (stepKey, data) => {
   let totalFields = 0;
 
   switch (stepKey) {
-    case 'basic_info':
+    case 'basic_info': {
       // Required fields
       if (!data.project_name?.trim()) errors.push('Project name is required');
       else completedFields++;
@@ -32,8 +32,9 @@ export const validateAuditStep = (stepKey, data) => {
       totalFields++;
 
       break;
+    }
 
-    case 'building_details':
+    case 'building_details': {
       if (!data.floor_area || data.floor_area <= 0) {
         errors.push('Floor area is required and must be greater than 0');
       } else {
@@ -70,8 +71,9 @@ export const validateAuditStep = (stepKey, data) => {
       }
 
       break;
+    }
 
-    case 'energy_data':
+    case 'energy_data': {
       const hasElectricity = data.energy_data?.annual_electricity_kwh > 0;
       const hasGas = data.energy_data?.annual_gas_therms > 0;
       
@@ -130,8 +132,9 @@ export const validateAuditStep = (stepKey, data) => {
       }
 
       break;
+    }
 
-    case 'hvac_systems':
+    case 'hvac_systems': {
       if (!data.hvac_systems?.length) {
         warnings.push('HVAC system information helps generate targeted recommendations');
       } else {
@@ -147,8 +150,9 @@ export const validateAuditStep = (stepKey, data) => {
       }
       totalFields++;
       break;
+    }
 
-    case 'lighting_systems':
+    case 'lighting_systems': {
       if (!data.lighting_systems?.length) {
         warnings.push('Lighting system information helps identify LED upgrade opportunities');
       } else {
@@ -164,8 +168,9 @@ export const validateAuditStep = (stepKey, data) => {
       }
       totalFields++;
       break;
+    }
 
-    case 'building_envelope':
+    case 'building_envelope': {
       // Building envelope is mostly optional but improves recommendations
       let envelopeScore = 0;
       if (data.building_envelope?.wall_construction?.insulation_r_value) envelopeScore++;
@@ -194,8 +199,9 @@ export const validateAuditStep = (stepKey, data) => {
         errors.push('Air changes per hour must be between 0.05 and 20');
       }
       break;
+    }
 
-    case 'equipment_appliances':
+    case 'equipment_appliances': {
       if (!data.appliances_equipment?.length && !data.industrial_equipment?.length) {
         warnings.push('Equipment information helps identify efficiency upgrade opportunities');
       } else {
@@ -203,8 +209,9 @@ export const validateAuditStep = (stepKey, data) => {
       }
       totalFields++;
       break;
+    }
 
-    case 'code_compliance':
+    case 'code_compliance': {
       if (data.code_compliance?.applicable_codes?.length > 0) {
         completedFields++;
       } else {
@@ -212,8 +219,9 @@ export const validateAuditStep = (stepKey, data) => {
       }
       totalFields++;
       break;
+    }
 
-    case 'solar_potential':
+    case 'solar_potential': {
       // Solar is optional but encouraged
       if (data.solar_potential?.system_size_kw > 0) {
         completedFields++;
@@ -222,8 +230,9 @@ export const validateAuditStep = (stepKey, data) => {
       }
       totalFields++;
       break;
+    }
 
-    case 'financial_assumptions':
+    case 'financial_assumptions': {
       if (!data.financial_assumptions?.discount_rate_percent) {
         warnings.push('Discount rate needed for NPV calculations');
       } else {
@@ -253,6 +262,7 @@ export const validateAuditStep = (stepKey, data) => {
         errors.push('Analysis period must be between 1 and 50 years');
       }
       break;
+    }
   }
 
   return {

@@ -2,6 +2,7 @@ import React from 'react';
 import { ResponsiveContainer, BarChart, CartesianGrid, XAxis, YAxis, Tooltip, Legend, Bar } from 'recharts';
 import { Lightbulb } from 'lucide-react';
 import ComparisonCard from './ComparisonCard';
+import { lightingAnnualHours, ledWattageFactor, CO2_METRIC_TONS_PER_KWH } from '@/components/analysis/EnergyCalculations';
 
 export default function LightingComparison({ audit }) {
   if (!audit || !audit.lighting_systems || audit.lighting_systems.length === 0) {
@@ -10,35 +11,14 @@ export default function LightingComparison({ audit }) {
 
   const electricityRate = audit.energy_data?.electricity_cost_per_kwh || 0.12;
 
-  const calculateCost = (system) => {
-    const watts = parseFloat(system.wattage_per_fixture) || 0;
-    const quantity = parseInt(system.quantity) || 0;
-    const hours = parseFloat(system.hours_per_day) || 8;
-    const kwhPerYear = (watts * quantity * hours * 365) / 1000;
-    return kwhPerYear * electricityRate;
-  };
-  
-  const calculateRecommendedCost = (system) => {
-    if (system.lamp_type === 'led') {
-      return calculateCost(system); // Already efficient
-    }
-    // Assume 75% reduction for non-LED
-    const watts = (parseFloat(system.wattage_per_fixture) || 0) * 0.25;
-    const quantity = parseInt(system.quantity) || 0;
-    const hours = parseFloat(system.hours_per_day) || 8;
-    const kwhPerYear = (watts * quantity * hours * 365) / 1000;
-    return kwhPerYear * electricityRate;
-  };
-
-  const calculateEnergySavings = (system) => {
-    if (system.lamp_type === 'led') return 0; // Already efficient
-    
-    const currentWatts = (parseFloat(system.wattage_per_fixture) || 0) * (parseInt(system.quantity) || 0);
-    const newWatts = currentWatts * 0.25; // LED uses 75% less energy
-    const hours = parseFloat(system.hours_per_day) || 8;
-    const kwhSavings = ((currentWatts - newWatts) * hours * 365) / 1000;
-    return kwhSavings;
-  };
+  // Same assumptions as the recommendation engine: real operating days, LED wattage by lamp type
+  const annualKwh = (system, factor = 1) =>
+    ((parseFloat(system.wattage_per_fixture) || 0) * factor * (parseInt(system.quantity) || 0) * lightingAnnualHours(audit, system)) / 1000;
+  const calculateCost = (system) => annualKwh(system) * electricityRate;
+  const calculateRecommendedCost = (system) =>
+    system.lamp_type === 'led' ? calculateCost(system) : annualKwh(system, ledWattageFactor(system.lamp_type)) * electricityRate;
+  const calculateEnergySavings = (system) =>
+    system.lamp_type === 'led' ? 0 : annualKwh(system) - annualKwh(system, ledWattageFactor(system.lamp_type));
 
   const totalExistingCost = audit.lighting_systems.reduce((sum, sys) => sum + calculateCost(sys), 0);
   const totalRecommendedCost = audit.lighting_systems.reduce((sum, sys) => sum + calculateRecommendedCost(sys), 0);
@@ -46,7 +26,7 @@ export default function LightingComparison({ audit }) {
   
   // Calculate total energy savings and CO2 reduction
   const totalEnergySavings = audit.lighting_systems.reduce((sum, sys) => sum + calculateEnergySavings(sys), 0);
-  const co2Reduction = (totalEnergySavings * 0.85) / 2000; // 0.85 lbs CO2/kWh, convert to tons
+  const co2Reduction = totalEnergySavings * CO2_METRIC_TONS_PER_KWH; // metric tons
 
   const chartData = [
     { name: 'Lighting', 'Current Annual Cost': totalExistingCost.toFixed(0), 'Recommended Annual Cost': totalRecommendedCost.toFixed(0) },

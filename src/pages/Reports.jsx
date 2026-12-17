@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { createPageUrl } from '@/utils';
-import { EnergyAudit } from '@/entities/EnergyAudit';
+import { EnergyAudit } from '@/api/entities';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Building2, BarChart3, TrendingUp, DollarSign } from 'lucide-react';

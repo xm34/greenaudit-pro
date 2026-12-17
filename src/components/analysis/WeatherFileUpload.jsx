@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { UploadFile, ExtractDataFromUploadedFile } from "@/integrations/Core";
+import { UploadFile, ExtractDataFromUploadedFile } from "@/api/integrations";
 import { CloudUpload, FileCheck, AlertCircle } from "lucide-react";
 
 export default function WeatherFileUpload({ onWeatherData }) {

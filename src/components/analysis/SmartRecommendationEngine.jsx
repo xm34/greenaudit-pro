@@ -15,7 +15,7 @@ import {
   CheckCircle,
   Star
 } from "lucide-react";
-import { InvokeLLM } from "@/integrations/Core";
+import { InvokeLLM } from "@/api/integrations";
 
 export default function SmartRecommendationEngine({ auditData, onRecommendationsGenerated }) {
   const [isAnalyzing, setIsAnalyzing] = useState(false);

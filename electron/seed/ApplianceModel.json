@@ -1,0 +1,192 @@
+[
+ {
+  "name": "Desktop computer",
+  "category": "office_equipment",
+  "type": "computer",
+  "power_rating_watts": 120,
+  "typical_hours": 9.6,
+  "energy_star_rated": false,
+  "phantom_load_watts": 3,
+  "manufacturer": "Generic"
+ },
+ {
+  "name": "Laptop computer",
+  "category": "office_equipment",
+  "type": "computer",
+  "power_rating_watts": 45,
+  "typical_hours": 9.6,
+  "energy_star_rated": true,
+  "phantom_load_watts": 1,
+  "manufacturer": "Generic"
+ },
+ {
+  "name": "LCD monitor 24 in",
+  "category": "office_equipment",
+  "type": "monitor",
+  "power_rating_watts": 25,
+  "typical_hours": 9.6,
+  "energy_star_rated": true,
+  "phantom_load_watts": 0.5,
+  "manufacturer": "Generic"
+ },
+ {
+  "name": "Laser printer (workgroup)",
+  "category": "office_equipment",
+  "type": "printer",
+  "power_rating_watts": 500,
+  "typical_hours": 1.9,
+  "energy_star_rated": false,
+  "phantom_load_watts": 5,
+  "manufacturer": "Generic"
+ },
+ {
+  "name": "Multifunction copier",
+  "category": "office_equipment",
+  "type": "copier",
+  "power_rating_watts": 800,
+  "typical_hours": 2.3,
+  "energy_star_rated": true,
+  "phantom_load_watts": 10,
+  "manufacturer": "Generic"
+ },
+ {
+  "name": "Server (1U)",
+  "category": "office_equipment",
+  "type": "server",
+  "power_rating_watts": 350,
+  "typical_hours": 24,
+  "energy_star_rated": false,
+  "phantom_load_watts": 0,
+  "manufacturer": "Generic"
+ },
+ {
+  "name": "Network switch 48-port",
+  "category": "office_equipment",
+  "type": "network",
+  "power_rating_watts": 60,
+  "typical_hours": 24,
+  "energy_star_rated": false,
+  "phantom_load_watts": 0,
+  "manufacturer": "Generic"
+ },
+ {
+  "name": "Commercial refrigerator (reach-in)",
+  "category": "kitchen",
+  "type": "refrigeration",
+  "power_rating_watts": 600,
+  "typical_hours": 24,
+  "energy_star_rated": false,
+  "phantom_load_watts": 0,
+  "manufacturer": "Generic"
+ },
+ {
+  "name": "Commercial refrigerator, ENERGY STAR",
+  "category": "kitchen",
+  "type": "refrigeration",
+  "power_rating_watts": 400,
+  "typical_hours": 24,
+  "energy_star_rated": true,
+  "phantom_load_watts": 0,
+  "manufacturer": "Generic"
+ },
+ {
+  "name": "Residential refrigerator",
+  "category": "kitchen",
+  "type": "refrigeration",
+  "power_rating_watts": 150,
+  "typical_hours": 24,
+  "energy_star_rated": true,
+  "phantom_load_watts": 0,
+  "manufacturer": "Generic"
+ },
+ {
+  "name": "Vending machine (refrigerated)",
+  "category": "kitchen",
+  "type": "vending",
+  "power_rating_watts": 400,
+  "typical_hours": 24,
+  "energy_star_rated": false,
+  "phantom_load_watts": 0,
+  "manufacturer": "Generic"
+ },
+ {
+  "name": "Microwave oven",
+  "category": "kitchen",
+  "type": "cooking",
+  "power_rating_watts": 1200,
+  "typical_hours": 0.7,
+  "energy_star_rated": false,
+  "phantom_load_watts": 3,
+  "manufacturer": "Generic"
+ },
+ {
+  "name": "Coffee maker (commercial)",
+  "category": "kitchen",
+  "type": "cooking",
+  "power_rating_watts": 1500,
+  "typical_hours": 2.7,
+  "energy_star_rated": false,
+  "phantom_load_watts": 2,
+  "manufacturer": "Generic"
+ },
+ {
+  "name": "Water cooler (hot/cold)",
+  "category": "kitchen",
+  "type": "water",
+  "power_rating_watts": 250,
+  "typical_hours": 24,
+  "energy_star_rated": false,
+  "phantom_load_watts": 0,
+  "manufacturer": "Generic"
+ },
+ {
+  "name": "Dishwasher (commercial)",
+  "category": "kitchen",
+  "type": "dishwasher",
+  "power_rating_watts": 5000,
+  "typical_hours": 2.7,
+  "energy_star_rated": false,
+  "phantom_load_watts": 0,
+  "manufacturer": "Generic"
+ },
+ {
+  "name": "Clothes washer",
+  "category": "laundry",
+  "type": "washer",
+  "power_rating_watts": 500,
+  "typical_hours": 1.1,
+  "energy_star_rated": true,
+  "phantom_load_watts": 1,
+  "manufacturer": "Generic"
+ },
+ {
+  "name": "Clothes dryer (electric)",
+  "category": "laundry",
+  "type": "dryer",
+  "power_rating_watts": 5000,
+  "typical_hours": 1.1,
+  "energy_star_rated": false,
+  "phantom_load_watts": 0,
+  "manufacturer": "Generic"
+ },
+ {
+  "name": "Television 55 in",
+  "category": "other",
+  "type": "television",
+  "power_rating_watts": 100,
+  "typical_hours": 5.5,
+  "energy_star_rated": true,
+  "phantom_load_watts": 1,
+  "manufacturer": "Generic"
+ },
+ {
+  "name": "Space heater (portable)",
+  "category": "other",
+  "type": "heater",
+  "power_rating_watts": 1500,
+  "typical_hours": 1.4,
+  "energy_star_rated": false,
+  "phantom_load_watts": 0,
+  "manufacturer": "Generic"
+ }
+]

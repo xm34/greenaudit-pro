@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Upload, File, CheckCircle, AlertCircle, BarChart3, Clock } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
-import { UploadPrivateFile } from '@/integrations/Core';
+import { UploadPrivateFile } from '@/api/integrations';
 
 export default function IntervalDataUploader({ auditData, updateData }) {
     const [file, setFile] = useState(null);

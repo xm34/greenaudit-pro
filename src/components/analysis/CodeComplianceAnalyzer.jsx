@@ -22,7 +22,7 @@ import {
   Download,
   RefreshCw
 } from 'lucide-react';
-import { analyzeCodeCompliance } from '@/functions/analyzeCodeCompliance';
+import { analyzeCodeCompliance } from '@/api/functions';
 
 const STATUS_ICONS = {
   compliant: <CheckCircle className="w-5 h-5 text-green-600" />,

@@ -122,7 +122,7 @@ async function parseEPW(weatherDataSource, audit) {
       const location = { city: loc || (payload.city || 'Unknown'), state: payload.state || '', country: 'USA', latitude: 0, longitude: 0 };
       return { location, hourlyData };
     }
-  } catch (_e) {}
+  } catch (_e) { /* fall back below */ }
   return generateSyntheticWeather(audit);
 }
         }
@@ -155,7 +155,7 @@ async function parseEPW(weatherDataSource, audit) {
       const location = { city: loc || (payload.city || 'Unknown'), state: payload.state || '', country: 'USA', latitude: 0, longitude: 0 };
       return { location, hourlyData };
     }
-  } catch (_e) {}
+  } catch (_e) { /* fall back below */ }
   return generateSyntheticWeather(audit);
 }
       }
@@ -188,7 +188,7 @@ async function parseEPW(weatherDataSource, audit) {
       const location = { city: loc || (payload.city || 'Unknown'), state: payload.state || '', country: 'USA', latitude: 0, longitude: 0 };
       return { location, hourlyData };
     }
-  } catch (_e) {}
+  } catch (_e) { /* fall back below */ }
   return generateSyntheticWeather(audit);
 }
     }
@@ -222,7 +222,7 @@ async function parseEPW(weatherDataSource, audit) {
       const location = { city: loc || (payload.city || 'Unknown'), state: payload.state || '', country: 'USA', latitude: 0, longitude: 0 };
       return { location, hourlyData };
     }
-  } catch (_e) {}
+  } catch (_e) { /* fall back below */ }
   return generateSyntheticWeather(audit);
 }
     }
@@ -285,7 +285,7 @@ async function parseEPW(weatherDataSource, audit) {
       const location = { city: loc || (payload.city || 'Unknown'), state: payload.state || '', country: 'USA', latitude: 0, longitude: 0 };
       return { location, hourlyData };
     }
-  } catch (_e) {}
+  } catch (_e) { /* fall back below */ }
   return generateSyntheticWeather(audit);
 }
     }
@@ -319,7 +319,7 @@ async function parseEPW(weatherDataSource, audit) {
       const location = { city: loc || (payload.city || 'Unknown'), state: payload.state || '', country: 'USA', latitude: 0, longitude: 0 };
       return { location, hourlyData };
     }
-  } catch (_e) {}
+  } catch (_e) { /* fall back below */ }
   return generateSyntheticWeather(audit);
 }
   }
@@ -455,7 +455,9 @@ function calculateBuildingParams(audit) {
   const floorArea = audit.floor_area || 1000;
   const stories = audit.number_of_stories || 1;
   const ceilingHeight = 10; // Standard commercial ceiling height
-  const volume = floorArea * stories * ceilingHeight;
+  // floor_area is the TOTAL floor area across all stories
+  const volume = floorArea * ceilingHeight;
+  const footprint = floorArea / Math.max(1, stories);
   
   if (!audit.floor_area) {
     warnings.push('Floor area not specified, using default 1000 sqft');
@@ -507,8 +509,8 @@ function calculateBuildingParams(audit) {
   windowSHGC = clampWithWarning(windowSHGC, 0.2, 0.85, 'Window SHGC', warnings);
   
   // Calculate wall and window areas from audit
-  const perimeter = 4 * Math.sqrt(floorArea);
-  const wallHeight = ceilingHeight;
+  const perimeter = 4 * Math.sqrt(footprint);
+  const wallHeight = ceilingHeight * Math.max(1, stories);
   const wallAreaGross = perimeter * wallHeight;
   
   // Window-to-wall ratio (WWR) - explicit input preferred
@@ -539,7 +541,7 @@ function calculateBuildingParams(audit) {
     windowArea = wallAreaGross * 0.5;
     wallArea = wallAreaGross - windowArea;
   }
-  const roofArea = ensurePositive(floorArea, 1000, 'Roof area', warnings);
+  const roofArea = ensurePositive(footprint, 1000, 'Roof area', warnings);
   
   // Infiltration from blower door test - REQUIRE explicit input or use very conservative default
   // ACH50 ranges: 1-3 (tight), 5-10 (average), 15-25 (leaky), 30+ (very leaky)
@@ -783,8 +785,13 @@ export async function runSimulation(audit, weatherDataSource, options = {}) {
       heatingLoad: 0,
       coolingLoad: 0,
       electricity: 0,
-      gas: 0
+      gas: 0,
+      coolingElec: 0,
+      heatingElec: 0,
+      lightingElec: 0,
+      equipmentElec: 0
     }));
+    let annualHeatingElec = 0;
 
     // For monthly loads (energy) and outdoor temperatures
     const monthlyCoolingLoadBtu = Array(12).fill(0);
@@ -1045,19 +1052,24 @@ export async function runSimulation(audit, weatherDataSource, options = {}) {
       const coolingElec = ensureNonNegative(((coolingLoad / BTU_PER_KWH) / safeCoolingCOP) * dt_hr, 0);
       annualCoolingElec += coolingElec;
       monthlyData[monthIndex].electricity += coolingElec;
+      monthlyData[monthIndex].coolingElec += coolingElec;
       
       // Track electric heating for heat pumps (scaled by timestep)
       const heatingElecTimestep = heatingElec * dt_hr;
       monthlyData[monthIndex].electricity += heatingElecTimestep;
+      monthlyData[monthIndex].heatingElec += heatingElecTimestep;
+      annualHeatingElec += heatingElecTimestep;
       
       // Lighting and equipment with occupancy (scaled by timestep)
       const lightingElec = ((internalGains.lightingWatts / 1000) * occupancyFactor) * dt_hr;
       annualLightingElec += lightingElec;
       monthlyData[monthIndex].electricity += lightingElec;
+      monthlyData[monthIndex].lightingElec += lightingElec;
       
       const equipmentElec = ((internalGains.equipmentWatts / 1000) * (isOccupied ? 1.0 : 0.1)) * dt_hr;
       annualEquipmentElec += equipmentElec;
       monthlyData[monthIndex].electricity += equipmentElec;
+      monthlyData[monthIndex].equipmentElec += equipmentElec;
 
       // Compute supply airflow (CFM) to meet sensible load this timestep
       let supplyCfmCooling = 0;
@@ -1265,10 +1277,10 @@ export async function runSimulation(audit, weatherDataSource, options = {}) {
         month: i + 1,
         // Scale monthly electricity by weighted end-use factors
         electricity_kwh: Math.round(
-          (m.coolingElec || 0) * hvacCoolingScaleFactor + 
-          (m.lightingElec || 0) * nonHvacScaleFactor + 
-          (m.equipmentElec || 0) * nonHvacScaleFactor
-        ) || Math.round(m.electricity * ((hvacCoolingScaleFactor + nonHvacScaleFactor) / 2)),
+          (m.coolingElec + m.heatingElec) * hvacCoolingScaleFactor +
+          m.lightingElec * nonHvacScaleFactor +
+          m.equipmentElec * nonHvacScaleFactor
+        ),
         natural_gas_therms: Math.round(m.gas * gasScaleFactor)
       })),
       monthly_loads_and_temps: monthlyLoadsTemps,
@@ -1279,7 +1291,7 @@ export async function runSimulation(audit, weatherDataSource, options = {}) {
       },
       end_use_breakdown: {
         hvac_cooling_kwh: Math.round(annualCoolingElec * hvacCoolingScaleFactor),
-        hvac_heating_kwh: 0, // Electric heating portion (if applicable)
+        hvac_heating_kwh: Math.round(annualHeatingElec * hvacCoolingScaleFactor), // heat pump / electric heat
         lighting_kwh: Math.round(annualLightingElec * nonHvacScaleFactor),
         equipment_kwh: Math.round(annualEquipmentElec * nonHvacScaleFactor),
         fans_kwh: 0, // Fans included in HVAC

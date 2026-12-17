@@ -6,7 +6,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Sparkles, Calculator, Award, Loader2 } from "lucide-react";
-import { calculateBenchmarks } from "@/functions/calculateBenchmarks";
+import { calculateBenchmarks } from "@/api/functions";
 
 const buildingArchetypes = [
   "Office - Small", "Office - Medium", "Office - Large",

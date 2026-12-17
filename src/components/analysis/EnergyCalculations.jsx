@@ -1,3 +1,5 @@
+import { financialFields } from '@/lib/finance';
+
 /**
  * Energy Calculations using EnergyPlus Heat Transfer Formulas
  * Based on ASHRAE Fundamentals and EnergyPlus Engineering Reference
@@ -6,6 +8,7 @@
 // Climate data - Heating/Cooling Degree Days by climate zone
 const CLIMATE_DATA = {
   '1A': { HDD65: 200, CDD65: 5000, designTemp: { winter: 45, summer: 95 } },
+  '1B': { HDD65: 300, CDD65: 4500, designTemp: { winter: 45, summer: 105 } },
   '2A': { HDD65: 1500, CDD65: 3000, designTemp: { winter: 32, summer: 92 } },
   '2B': { HDD65: 1000, CDD65: 3500, designTemp: { winter: 35, summer: 98 } },
   '3A': { HDD65: 2500, CDD65: 1500, designTemp: { winter: 22, summer: 92 } },
@@ -113,359 +116,359 @@ function calculateInternalGains(floorArea, buildingType, occupancyHours) {
   return internalGainsKwh;
 }
 
+// ---------------------------------------------------------------------------
+// Helpers for the recommendation engine
+// ---------------------------------------------------------------------------
+
+// Emission factors (metric tons CO2e)
+const CO2_TONS_PER_KWH = 0.417 / 1000; // US grid average
+const CO2_TONS_PER_THERM = { natural_gas: 5.3 / 1000, propane: 5.75 / 1000, oil: 7.4 / 1000 };
+
+function climateFor(zone) {
+  if (!zone) return CLIMATE_DATA.default;
+  const z = String(zone).toUpperCase().replace(/ZONE|\s/g, '');
+  return CLIMATE_DATA[z] || CLIMATE_DATA[z.replace(/[ABC]$/, '')] || CLIMATE_DATA[z.replace(/[ABC]$/, '') + 'A'] || CLIMATE_DATA.default;
+}
+
 /**
- * Main calculation engine using EnergyPlus methodology
+ * Parses an efficiency rating string like "13 SEER", "80% AFUE", "10 EER", "8.2 HSPF", "3.1 COP".
+ * When no unit is written, infers it from the number and the system type.
+ */
+export function parseEfficiency(rating, systemType) {
+  if (rating === null || rating === undefined || rating === '') return null;
+  const str = String(rating);
+  const m = str.match(/(\d+(?:\.\d+)?)/);
+  if (!m) return null;
+  const value = parseFloat(m[1]);
+  const u = str.toUpperCase();
+  let unit = null;
+  if (u.includes('SEER')) unit = 'SEER';
+  else if (u.includes('EER')) unit = 'EER';
+  else if (u.includes('HSPF')) unit = 'HSPF';
+  else if (u.includes('AFUE') || u.includes('%')) unit = 'AFUE';
+  else if (u.includes('COP')) unit = 'COP';
+  else if (u.includes('KW/TON') || u.includes('KW / TON')) unit = 'KW_TON';
+  else if (value > 40) unit = 'AFUE';
+  else if (value > 0 && value <= 1) unit = 'AFUE_FRACTION';
+  else if (['furnace', 'boiler', 'radiant'].includes(systemType) && value <= 1.0) unit = 'AFUE_FRACTION';
+  else if (value <= 6) unit = 'COP';
+  else unit = 'SEER';
+  if (unit === 'AFUE_FRACTION') return { value: value * 100, unit: 'AFUE' };
+  return { value, unit };
+}
+
+/** Converts a cooling rating to an equivalent SEER. */
+function toSeer(eff) {
+  if (!eff) return null;
+  if (eff.unit === 'SEER') return eff.value;
+  if (eff.unit === 'EER') return eff.value * 1.12;
+  if (eff.unit === 'COP') return eff.value * 3.412 * 1.12;
+  if (eff.unit === 'KW_TON' && eff.value > 0) return (12 / eff.value) * 1.12;
+  return null;
+}
+
+/** Describes how the building is heated, for converting heat loss into fuel use. */
+function heatingProfile(audit) {
+  const systems = audit.hvac_systems || [];
+  const heating = systems.find(s => ['furnace', 'boiler', 'radiant'].includes(s.system_type))
+    || systems.find(s => s.system_type === 'heat_pump')
+    || systems.find(s => s.fuel_type && s.fuel_type !== 'electricity');
+  if (!heating) return { fuel: 'natural_gas', efficiency: 0.8, electric: false };
+  const eff = parseEfficiency(heating.efficiency_rating, heating.system_type);
+  if (heating.system_type === 'heat_pump') {
+    let cop = 2.5;
+    if (eff?.unit === 'HSPF') cop = eff.value / 3.412;
+    else if (eff?.unit === 'COP') cop = eff.value;
+    return { fuel: 'electricity', efficiency: Math.max(1, cop), electric: true };
+  }
+  if (heating.fuel_type === 'electricity') return { fuel: 'electricity', efficiency: 1, electric: true };
+  const afue = eff?.unit === 'AFUE' ? eff.value / 100 : 0.8;
+  const fuel = ['propane', 'oil'].includes(heating.fuel_type) ? heating.fuel_type : 'natural_gas';
+  return { fuel, efficiency: Math.min(0.99, Math.max(0.5, afue)), electric: false };
+}
+
+/** Cooling efficiency (SEER) of the building's main cooling system, default 13. */
+function coolingSeer(audit) {
+  for (const s of audit.hvac_systems || []) {
+    if (['furnace', 'boiler', 'radiant'].includes(s.system_type)) continue;
+    const seer = toSeer(parseEfficiency(s.efficiency_rating, s.system_type));
+    if (seer) return Math.min(30, Math.max(8, seer));
+  }
+  return 13;
+}
+
+export function annualOperatingHours(audit, hoursPerDay) {
+  const occ = audit.occupancy_hours || {};
+  const days = Number(occ.days_per_week) > 0 ? Math.min(7, Number(occ.days_per_week)) : 5;
+  const weeks = Number(occ.weeks_per_year) > 0 ? Math.min(52, Number(occ.weeks_per_year)) : 52;
+  return hoursPerDay * days * weeks;
+}
+
+/** Fraction of today's wattage an LED replacement uses, by lamp type. */
+export function ledWattageFactor(lampType) {
+  if (lampType === 'incandescent' || lampType === 'halogen') return 0.15;
+  if (lampType === 'cfl') return 0.6;
+  return 0.5;
+}
+
+/** Annual operating hours of one lighting system (exit/emergency lights run all year). */
+export function lightingAnnualHours(audit, sys) {
+  const isAlwaysOn = sys.fixture_type === 'exit_sign' || sys.fixture_type === 'emergency';
+  const hoursPerDay = Number(sys.hours_per_day) || (isAlwaysOn ? 24 : 10);
+  return isAlwaysOn ? hoursPerDay * 365 : annualOperatingHours(audit, hoursPerDay);
+}
+
+export const CO2_METRIC_TONS_PER_KWH = CO2_TONS_PER_KWH;
+export const CO2_METRIC_TONS_PER_THERM = CO2_TONS_PER_THERM.natural_gas;
+
+/**
+ * Builds a recommendation record. Savings are given as energy (kWh/therms);
+ * dollars and CO2 are derived from them so the numbers stay consistent.
+ */
+function makeRec(ctx, { category, title, description, specificModel, kwhSaved = 0, thermsSaved = 0, fuel = 'natural_gas', cost, lifespan, priority }) {
+  const kwh = Math.max(0, kwhSaved || 0);
+  const therms = Math.max(0, thermsSaved || 0);
+  const annualSavings = kwh * ctx.electricityRate + therms * ctx.gasRate;
+  const co2 = kwh * CO2_TONS_PER_KWH + therms * (CO2_TONS_PER_THERM[fuel] || CO2_TONS_PER_THERM.natural_gas);
+  return {
+    source: 'calculated',
+    category,
+    title,
+    description,
+    specificModel,
+    estimated_savings: Math.round(annualSavings),
+    annual_kwh_savings: Math.round(kwh),
+    annual_therms_savings: Math.round(therms),
+    co2_reduction_tons: Math.round(co2 * 100) / 100,
+    implementation_cost: Math.round(cost),
+    ...financialFields(annualSavings, cost, lifespan, ctx.audit),
+    priority: priority || (annualSavings > 1000 ? 'High' : annualSavings > 300 ? 'Medium' : 'Low'),
+  };
+}
+
+/** Splits a heat flow (BTU/yr) into fuel use, given the building's heating profile. */
+function heatingEnergy(btu, profile) {
+  if (profile.electric) return { kwh: btu / 3412 / profile.efficiency, therms: 0 };
+  return { kwh: 0, therms: btu / 100000 / profile.efficiency };
+}
+
+/**
+ * Main recommendation engine: envelope, windows, lighting and HVAC measures
+ * computed from the audit data with degree-day heat transfer.
  */
 export const getEquipmentRecommendations = async (auditData) => {
+  const audit = auditData || {};
   const recommendations = [];
-  const electricityRate = auditData.energy_data?.electricity_cost_per_kwh || 0.12;
-  const gasRate = auditData.energy_data?.gas_cost_per_therm || 1.25;
-  const floorArea = auditData.floor_area || 1000;
-  const climateZone = auditData.location?.climate_zone || 'default';
-  const climate = CLIMATE_DATA[climateZone] || CLIMATE_DATA.default;
+  const ctx = {
+    audit,
+    electricityRate: Number(audit.energy_data?.electricity_cost_per_kwh) || 0.12,
+    gasRate: Number(audit.energy_data?.gas_cost_per_therm) || 1.25,
+  };
+  const floorArea = Number(audit.floor_area) > 0 ? Number(audit.floor_area) : 1000;
+  const stories = Math.max(1, Math.round(Number(audit.number_of_stories) || 1));
+  const storyHeight = 10;
+  const footprint = floorArea / stories;
+  const perimeter = 4 * Math.sqrt(footprint);
+  const grossWallArea = perimeter * storyHeight * stories;
+  const windows = audit.windows_doors?.windows || [];
+  const windowArea = windows.reduce((sum, w) => sum + (Number(w.total_area_sqft) || (Number(w.quantity) || 0) * 15), 0) || grossWallArea * 0.15;
+  const netWallArea = Math.max(grossWallArea * 0.3, grossWallArea - windowArea);
+  const roofArea = footprint;
+  const volume = floorArea * storyHeight;
+  const climate = climateFor(audit.location?.climate_zone);
+  const heat = heatingProfile(audit);
+  const seer = coolingSeer(audit);
 
-  // ENVELOPE HEAT TRANSFER CALCULATIONS
-  if (auditData.building_envelope) {
-    const envelope = auditData.building_envelope;
-    
-    // Wall heat loss/gain
-    if (envelope.wall_construction?.insulation_r_value) {
-      const wallArea = floorArea * 0.4; // Approximate wall area
-      const currentR = envelope.wall_construction.insulation_r_value;
-      const recommendedR = 20; // IECC recommendation
-      
-      if (currentR < recommendedR) {
-        const currentHeatingLoss = calculateConductionHeatTransfer(wallArea, currentR, climate.HDD65, true);
-        const currentCoolingGain = calculateConductionHeatTransfer(wallArea, currentR, climate.CDD65, false);
-        
-        const improvedHeatingLoss = calculateConductionHeatTransfer(wallArea, recommendedR, climate.HDD65, true);
-        const improvedCoolingGain = calculateConductionHeatTransfer(wallArea, recommendedR, climate.CDD65, false);
-        
-        const thermsSaved = currentHeatingLoss - improvedHeatingLoss;
-        const kwhSaved = currentCoolingGain - improvedCoolingGain;
-        const annualSavings = (thermsSaved * gasRate) + (kwhSaved * electricityRate);
-        
-        const implementationCost = wallArea * 2.5; // $2.50/sqft
-        // CO2 emissions: 0.417 kg/kWh electricity (US grid avg), 5.3 kg/therm gas => convert to metric tons
-        // Use absolute values to ensure positive reduction
-        const co2ReductionKg = (Math.abs(kwhSaved) * 0.417) + (Math.abs(thermsSaved) * 5.3);
-        const co2ReductionTons = co2ReductionKg / 1000;
-        
-        if (annualSavings > 100) {
-          // Calculate kWh equivalent from annual savings using national average rate
-          const nationalAvgElecRate = 0.12; // $/kWh national average
-          const estimatedKwhSaved = annualSavings / nationalAvgElecRate;
-          // CO2: 0.85 lbs/kWh (US grid average) => metric tons (1 metric ton = 2204.6 lbs)
-          const co2FromSavings = (estimatedKwhSaved * 0.85) / 2204.6;
-          
-          recommendations.push({
-            category: 'Envelope',
-            title: 'Wall Insulation Upgrade',
-            description: `Upgrade wall insulation from R-${currentR} to R-${recommendedR}`,
-            specificModel: `Spray foam or blown-in insulation to achieve R-${recommendedR}`,
-            estimated_savings: Math.round(annualSavings),
-            co2_reduction_tons: Math.round(co2FromSavings * 100) / 100,
-            implementation_cost: Math.round(implementationCost),
-            simple_payback_years: Math.round((implementationCost / annualSavings) * 10) / 10,
-            npv: calculateNPV(annualSavings, implementationCost, 30, 0.05),
-            irr_percent: calculateIRR(annualSavings, implementationCost, 30),
-            lifespan_years: 30,
-            priority: annualSavings > 500 ? 'High' : 'Medium'
-          });
-        }
-      }
-    }
+  // Conduction: BTU/yr through an area with the given R-value
+  const conductionBTU = (area, r, dd) => (area > 0 && r > 0 ? (area / r) * dd * 24 : 0);
+  const coolingKwh = (btu) => btu / (seer * 1000);
 
-    // Roof/attic heat transfer
-    if (envelope.roof_construction?.insulation_r_value) {
-      const roofArea = floorArea;
-      const currentR = envelope.roof_construction.insulation_r_value;
-      const recommendedR = 38; // IECC recommendation
-      
-      if (currentR < recommendedR) {
-        const currentHeatingLoss = calculateConductionHeatTransfer(roofArea, currentR, climate.HDD65, true);
-        const currentCoolingGain = calculateConductionHeatTransfer(roofArea, currentR, climate.CDD65, false);
-        
-        const improvedHeatingLoss = calculateConductionHeatTransfer(roofArea, recommendedR, climate.HDD65, true);
-        const improvedCoolingGain = calculateConductionHeatTransfer(roofArea, recommendedR, climate.CDD65, false);
-        
-        const thermsSaved = currentHeatingLoss - improvedHeatingLoss;
-        const kwhSaved = currentCoolingGain - improvedCoolingGain;
-        const annualSavings = (thermsSaved * gasRate) + (kwhSaved * electricityRate);
-        
-        const implementationCost = roofArea * 1.8;
-        const co2ReductionKg = (Math.abs(kwhSaved) * 0.417) + (Math.abs(thermsSaved) * 5.3);
-        const co2ReductionTons = co2ReductionKg / 1000;
-        
-        if (annualSavings > 100) {
-          // Calculate kWh equivalent from annual savings
-          const nationalAvgElecRate = 0.12;
-          const estimatedKwhSaved = annualSavings / nationalAvgElecRate;
-          // CO2: 0.85 lbs/kWh => metric tons (1 metric ton = 2204.6 lbs)
-          const co2FromSavings = (estimatedKwhSaved * 0.85) / 2204.6;
-          
-          recommendations.push({
-            category: 'Envelope',
-            title: 'Attic/Roof Insulation Upgrade',
-            description: `Increase attic insulation from R-${currentR} to R-${recommendedR}`,
-            specificModel: `Blown fiberglass or cellulose insulation`,
-            estimated_savings: Math.round(annualSavings),
-            co2_reduction_tons: Math.round(co2FromSavings * 100) / 100,
-            implementation_cost: Math.round(implementationCost),
-            simple_payback_years: Math.round((implementationCost / annualSavings) * 10) / 10,
-            npv: calculateNPV(annualSavings, implementationCost, 30, 0.05),
-            irr_percent: calculateIRR(annualSavings, implementationCost, 30),
-            lifespan_years: 30,
-            priority: 'High'
-          });
-        }
-      }
-    }
+  const envelopeMeasure = (area, currentR, targetR) => {
+    const heatBTU = conductionBTU(area, currentR, climate.HDD65) - conductionBTU(area, targetR, climate.HDD65);
+    const coolBTU = conductionBTU(area, currentR, climate.CDD65) - conductionBTU(area, targetR, climate.CDD65);
+    const h = heatingEnergy(heatBTU, heat);
+    return { kwhSaved: h.kwh + coolingKwh(coolBTU), thermsSaved: h.therms };
+  };
 
-    // Air sealing - infiltration reduction
-    if (envelope.air_sealing?.air_changes_per_hour) {
-      const currentACH = envelope.air_sealing.air_changes_per_hour;
-      const targetACH = 3.0; // Tight building target
-      
-      if (currentACH > targetACH) {
-        const ceilingHeight = 10;
-        const currentHeatingLoss = calculateInfiltrationLoss(floorArea, ceilingHeight, currentACH, climate.HDD65, true);
-        const currentCoolingLoss = calculateInfiltrationLoss(floorArea, ceilingHeight, currentACH, climate.CDD65, false);
-        
-        const improvedHeatingLoss = calculateInfiltrationLoss(floorArea, ceilingHeight, targetACH, climate.HDD65, true);
-        const improvedCoolingLoss = calculateInfiltrationLoss(floorArea, ceilingHeight, targetACH, climate.CDD65, false);
-        
-        const thermsSaved = currentHeatingLoss - improvedHeatingLoss;
-        const kwhSaved = currentCoolingLoss - improvedCoolingLoss;
-        const annualSavings = (thermsSaved * gasRate) + (kwhSaved * electricityRate);
-        
-        const implementationCost = floorArea * 0.5;
-        const co2ReductionKg = (Math.abs(kwhSaved) * 0.417) + (Math.abs(thermsSaved) * 5.3);
-        const co2ReductionTons = co2ReductionKg / 1000;
-        
-        if (annualSavings > 100) {
-          // Calculate kWh equivalent from annual savings
-          const nationalAvgElecRate = 0.12;
-          const estimatedKwhSaved = annualSavings / nationalAvgElecRate;
-          // CO2: 0.85 lbs/kWh => metric tons
-          const co2FromSavings = (estimatedKwhSaved * 0.85) / 2204.6;
-          
-          recommendations.push({
-            category: 'Air Sealing',
-            title: 'Comprehensive Air Sealing',
-            description: `Reduce air infiltration from ${currentACH.toFixed(1)} to ${targetACH} ACH50`,
-            specificModel: 'Caulk, weatherstripping, foam sealant at penetrations',
-            estimated_savings: Math.round(annualSavings),
-            co2_reduction_tons: Math.round(co2FromSavings * 100) / 100,
-            implementation_cost: Math.round(implementationCost),
-            simple_payback_years: Math.round((implementationCost / annualSavings) * 10) / 10,
-            npv: calculateNPV(annualSavings, implementationCost, 25, 0.05),
-            irr_percent: calculateIRR(annualSavings, implementationCost, 25),
-            lifespan_years: 25,
-            priority: 'High'
-          });
-        }
-      }
-    }
+  const envelope = audit.building_envelope || {};
+
+  // Wall insulation
+  const wallR = Number(envelope.wall_construction?.insulation_r_value);
+  if (wallR > 0 && wallR < 20) {
+    const targetR = 20;
+    const s = envelopeMeasure(netWallArea, wallR, targetR);
+    const rec = makeRec(ctx, {
+      category: 'Envelope',
+      title: 'Wall Insulation Upgrade',
+      description: `Upgrade wall insulation from R-${wallR} to R-${targetR} over ~${Math.round(netWallArea).toLocaleString()} sq ft of opaque wall`,
+      specificModel: `Spray foam, blown-in or continuous exterior insulation to reach R-${targetR}`,
+      ...s, fuel: heat.fuel, cost: netWallArea * 2.5, lifespan: 30,
+    });
+    if (rec.estimated_savings > 100) recommendations.push(rec);
   }
 
-  // WINDOW RECOMMENDATIONS with proper heat transfer
-  const windows = auditData.windows_doors?.windows || [];
-  if (windows.length > 0) {
-    windows.forEach((window) => {
-      // Estimate U-factor from window type
-      const uFactorMap = {
-        'single_pane': 1.04,
-        'double_pane': 0.48,
-        'triple_pane': 0.25,
-        'low_e': 0.30,
-        'argon_filled': 0.28
-      };
-      
-      const currentUFactor = uFactorMap[window.window_type] || 0.48;
-      const recommendedUFactor = 0.27; // High-performance windows
-      const recommendedSHGC = 0.27;
-      
-      if (currentUFactor > recommendedUFactor) {
-        const windowArea = window.total_area_sqft || window.quantity * 15;
-        const currentR = 1 / currentUFactor;
-        const recommendedR = 1 / recommendedUFactor;
-        
-        // Conduction heat transfer
-        const conductionHeatingLoss = calculateConductionHeatTransfer(windowArea, currentR, climate.HDD65, true) -
-                                     calculateConductionHeatTransfer(windowArea, recommendedR, climate.HDD65, true);
-        
-        const conductionCoolingGain = calculateConductionHeatTransfer(windowArea, currentR, climate.CDD65, false) -
-                                      calculateConductionHeatTransfer(windowArea, recommendedR, climate.CDD65, false);
-        
-        // Solar heat gain (reduced with low-E, low-SHGC glass)
-        const solarGainReduction = calculateSolarHeatGain(windowArea, 0.30, window.orientation, climateZone) * 0.5;
-        
-        const thermsSaved = conductionHeatingLoss;
-        const kwhSaved = conductionCoolingGain + solarGainReduction;
-        const annualSavings = (thermsSaved * gasRate) + (kwhSaved * electricityRate);
-        
-        const implementationCost = windowArea * 45; // $45/sqft for quality windows
-        const co2ReductionKg = (Math.abs(kwhSaved) * 0.417) + (Math.abs(thermsSaved) * 5.3);
-        const co2ReductionTons = co2ReductionKg / 1000;
-        
-        if (annualSavings > 50) {
-          // Calculate kWh equivalent from annual savings
-          const nationalAvgElecRate = 0.12;
-          const estimatedKwhSaved = annualSavings / nationalAvgElecRate;
-          // CO2: 0.85 lbs/kWh => metric tons
-          const co2FromSavings = (estimatedKwhSaved * 0.85) / 2204.6;
-          
-          recommendations.push({
-            category: 'Windows',
-            title: `Window Replacement - ${window.location || 'Windows'}`,
-            description: `Replace ${window.window_type} windows with high-performance triple-pane`,
-            specificModel: `Low-E triple-pane, U-${recommendedUFactor}, SHGC ${recommendedSHGC}`,
-            estimated_savings: Math.round(annualSavings),
-            co2_reduction_tons: Math.round(co2FromSavings * 100) / 100,
-            implementation_cost: Math.round(implementationCost),
-            simple_payback_years: Math.round((implementationCost / annualSavings) * 10) / 10,
-            npv: calculateNPV(annualSavings, implementationCost, 25, 0.05),
-            irr_percent: calculateIRR(annualSavings, implementationCost, 25),
-            lifespan_years: 25,
-            priority: annualSavings > 300 ? 'Medium' : 'Low'
-          });
-        }
+  // Roof insulation
+  const roofR = Number(envelope.roof_construction?.insulation_r_value);
+  if (roofR > 0 && roofR < 38) {
+    const targetR = 38;
+    const s = envelopeMeasure(roofArea, roofR, targetR);
+    const rec = makeRec(ctx, {
+      category: 'Envelope',
+      title: 'Attic/Roof Insulation Upgrade',
+      description: `Increase roof insulation from R-${roofR} to R-${targetR} over ~${Math.round(roofArea).toLocaleString()} sq ft`,
+      specificModel: 'Blown fiberglass or cellulose (attic) or rigid board (low-slope roof)',
+      ...s, fuel: heat.fuel, cost: roofArea * 1.8, lifespan: 30,
+    });
+    if (rec.estimated_savings > 100) recommendations.push(rec);
+  }
+
+  // Air sealing. The audit records blower-door ACH50; natural ACH ≈ ACH50 / 20.
+  const ach50 = Number(envelope.air_sealing?.air_changes_per_hour);
+  const targetAch50 = 3.0;
+  if (ach50 > targetAch50) {
+    const deltaNatAch = (ach50 - targetAch50) / 20;
+    const cfm = (deltaNatAch * volume) / 60;
+    const heatBTU = 1.08 * cfm * climate.HDD65 * 24;
+    const coolBTU = 1.08 * cfm * climate.CDD65 * 24 * 1.3; // sensible + latent
+    const h = heatingEnergy(heatBTU, heat);
+    const rec = makeRec(ctx, {
+      category: 'Air Sealing',
+      title: 'Comprehensive Air Sealing',
+      description: `Reduce air leakage from ${ach50.toFixed(1)} to ${targetAch50} ACH50`,
+      specificModel: 'Caulk, weatherstripping and foam sealant at penetrations; verify with blower door',
+      kwhSaved: h.kwh + coolingKwh(coolBTU), thermsSaved: h.therms, fuel: heat.fuel,
+      cost: floorArea * 0.5, lifespan: 20,
+    });
+    if (rec.estimated_savings > 100) recommendations.push(rec);
+  }
+
+  // Windows
+  const uFactorMap = { single_pane: 1.04, double_pane: 0.48, triple_pane: 0.25, low_e: 0.30, argon_filled: 0.28 };
+  const shgcMap = { single_pane: 0.76, double_pane: 0.62, triple_pane: 0.45, low_e: 0.40, argon_filled: 0.40 };
+  const solarByOrientation = { north: 500, south: 1500, east: 1200, west: 1200 }; // BTU/ft²/day
+  windows.forEach((w) => {
+    const currentU = uFactorMap[w.window_type] || 0.48;
+    const targetU = 0.27;
+    const targetSHGC = 0.27;
+    if (currentU <= targetU) return;
+    const area = Number(w.total_area_sqft) || (Number(w.quantity) || 0) * 15;
+    if (!area) return;
+    const heatBTU = area * (currentU - targetU) * climate.HDD65 * 24;
+    const coolBTU = area * (currentU - targetU) * climate.CDD65 * 24;
+    // Solar gain only matters during the cooling season (~ CDD share of the year)
+    const coolingSeasonFraction = Math.min(0.6, climate.CDD65 / (climate.CDD65 + climate.HDD65 + 1));
+    const solarBTU = area * Math.max(0, (shgcMap[w.window_type] || 0.6) - targetSHGC) * (solarByOrientation[w.orientation] || 1000) * 365 * coolingSeasonFraction;
+    const h = heatingEnergy(heatBTU, heat);
+    const rec = makeRec(ctx, {
+      category: 'Windows',
+      title: `Window Replacement - ${w.location || 'Windows'}`,
+      description: `Replace ${String(w.window_type || 'existing').replace(/_/g, ' ')} windows (${Math.round(area)} sq ft) with high-performance units`,
+      specificModel: `Low-E insulated glazing, U-${targetU}, SHGC ${targetSHGC}`,
+      kwhSaved: h.kwh + coolingKwh(coolBTU + solarBTU), thermsSaved: h.therms, fuel: heat.fuel,
+      cost: area * 45, lifespan: 25,
+    });
+    if (rec.estimated_savings > 50) recommendations.push(rec);
+  });
+
+  // Lighting
+  (audit.lighting_systems || []).forEach((sys) => {
+    if (sys.lamp_type === 'led') return;
+    const watts = Number(sys.wattage_per_fixture) || 0;
+    const quantity = Number(sys.quantity) || 0;
+    if (!watts || !quantity) return;
+    const annualHours = lightingAnnualHours(audit, sys);
+    const ledFactor = ledWattageFactor(sys.lamp_type);
+    const ledWatts = watts * ledFactor;
+    const kwhSaved = ((watts - ledWatts) * quantity * annualHours) / 1000;
+    // Interactive effects: less cooling, a little more heating
+    const coolingBonus = (kwhSaved * 3412 * (climate.CDD65 / (climate.CDD65 + climate.HDD65 + 1))) / (seer * 1000) * 0.5;
+    const heatPenaltyBTU = kwhSaved * 3412 * (climate.HDD65 / (climate.CDD65 + climate.HDD65 + 1)) * 0.5;
+    const hp = heatingEnergy(heatPenaltyBTU, heat);
+    const rec = makeRec(ctx, {
+      category: 'Lighting',
+      title: `LED Retrofit - ${sys.location || 'Lighting Zone'}`,
+      description: `Replace ${quantity} ${String(sys.lamp_type || '').replace(/_/g, ' ')} fixtures (${watts}W) with ${Math.round(ledWatts)}W LED`,
+      specificModel: `${Math.round(ledWatts)}W LED fixtures or lamps (${quantity} units)`,
+      kwhSaved: kwhSaved + coolingBonus - hp.kwh,
+      thermsSaved: -hp.therms,
+      cost: quantity * (sys.fixture_type === 'high_bay' ? 250 : 75),
+      lifespan: 15,
+    });
+    // A heating penalty in therms is a cost, not a saving
+    if (hp.therms > 0) {
+      const penalty = hp.therms * ctx.gasRate;
+      rec.estimated_savings = Math.round(rec.estimated_savings - penalty);
+      Object.assign(rec, financialFields(rec.estimated_savings, rec.implementation_cost, 15, audit));
+    }
+    if (rec.estimated_savings > 0) recommendations.push(rec);
+  });
+
+  // HVAC equipment. Loads come from the building's actual consumption when it is known,
+  // otherwise from a simple envelope estimate. Each rating is compared in its own unit.
+  const systems = audit.hvac_systems || [];
+  if (systems.length > 0) {
+    const ed = audit.energy_data || {};
+    const annualKwh = Number(ed.annual_electricity_kwh) || 0;
+    const annualTherms = Number(ed.annual_gas_therms) || 0;
+    const residential = audit.building_type === 'residential';
+    const coolingKwhTotal = Number(ed.hvac_cooling_kwh) || annualKwh * (residential ? 0.18 : 0.15);
+    const envelopeUA = netWallArea / Math.max(wallR || 11, 1) + roofArea / Math.max(roofR || 19, 1) + windowArea * 0.5 + 1.08 * ((Math.max(ach50 || 10, 1) / 20) * volume) / 60;
+    const estHeatBTU = envelopeUA * climate.HDD65 * 24;
+    let heatingThermsTotal = 0;
+    let heatingKwhTotal = Number(ed.hvac_heating_kwh) || 0;
+    if (!heat.electric) heatingThermsTotal = annualTherms > 0 ? annualTherms * 0.75 : estHeatBTU / 100000 / heat.efficiency;
+    else if (!heatingKwhTotal) heatingKwhTotal = estHeatBTU / 3412 / heat.efficiency;
+
+    const totalCapacity = systems.reduce((s, x) => s + (Number(x.capacity_btu) || 0), 0);
+    const share = (sys) => (totalCapacity > 0 && Number(sys.capacity_btu) > 0 ? Number(sys.capacity_btu) / totalCapacity : 1 / systems.length);
+
+    systems.forEach((sys) => {
+      const eff = parseEfficiency(sys.efficiency_rating, sys.system_type);
+      if (!eff) return;
+      const capacity = Number(sys.capacity_btu) || floorArea * 30 * share(sys);
+      const name = sys.system_name || String(sys.system_type || 'System').replace(/_/g, ' ');
+      const isHeatingOnly = ['furnace', 'boiler', 'radiant'].includes(sys.system_type);
+
+      if (eff.unit === 'AFUE') {
+        const target = 95;
+        if (eff.value >= target) return;
+        const fuel = ['propane', 'oil'].includes(sys.fuel_type) ? sys.fuel_type : 'natural_gas';
+        const therms = heatingThermsTotal * share(sys) * (1 - eff.value / target);
+        const rec = makeRec(ctx, {
+          category: 'HVAC',
+          title: `High-Efficiency ${sys.system_type === 'boiler' ? 'Boiler' : 'Furnace'} - ${name}`,
+          description: `Replace ${eff.value}% AFUE ${sys.system_type || 'heating'} equipment with a ${target}% AFUE condensing unit`,
+          specificModel: `Condensing ${sys.system_type === 'boiler' ? 'boiler' : 'furnace'}, ${target}% AFUE`,
+          thermsSaved: therms, fuel, cost: capacity * 0.04, lifespan: 20,
+        });
+        if (rec.estimated_savings > 100) recommendations.push(rec);
+        return;
       }
+
+      if (isHeatingOnly) return; // a cooling rating on a heating-only system can't be acted on
+
+      const currentSeer = toSeer(eff) || (eff.unit === 'HSPF' ? null : eff.value);
+      const isHeatPump = sys.system_type === 'heat_pump';
+      const targetSeer = isHeatPump ? 18 : 16;
+      let kwh = 0;
+      if (currentSeer && currentSeer < targetSeer) kwh += coolingKwhTotal * share(sys) * (1 - currentSeer / targetSeer);
+      if (isHeatPump && heat.electric && heatingKwhTotal > 0) {
+        const currentHspf = eff.unit === 'HSPF' ? eff.value : 8.2;
+        const targetHspf = 10;
+        if (currentHspf < targetHspf) kwh += heatingKwhTotal * share(sys) * (1 - currentHspf / targetHspf);
+      }
+      if (kwh <= 0) return;
+      const rec = makeRec(ctx, {
+        category: 'HVAC',
+        title: `HVAC Efficiency Upgrade - ${name}`,
+        description: `Replace ${eff.value} ${eff.unit} equipment with a ${targetSeer} SEER ${isHeatPump ? 'heat pump' : 'unit'}`,
+        specificModel: `${isHeatPump ? 'High-efficiency heat pump' : 'High-efficiency AC / packaged unit'} - ${targetSeer} SEER`,
+        kwhSaved: kwh, cost: capacity * 0.08, lifespan: 18,
+      });
+      if (rec.estimated_savings > 100) recommendations.push(rec);
     });
   }
 
-  // LIGHTING - Use actual wattage calculations
-  const lightingSystems = auditData.lighting_systems || [];
-  if (lightingSystems.length > 0) {
-    lightingSystems.forEach((system) => {
-      if (system.lamp_type !== 'led') {
-        const watts = parseFloat(system.wattage_per_fixture) || 0;
-        const quantity = parseInt(system.quantity) || 0;
-        const hours = parseFloat(system.hours_per_day) || 8;
-        
-        const currentAnnualKwh = (watts * quantity * hours * 365) / 1000;
-        const ledWatts = watts * 0.25; // LED 75% reduction
-        const newAnnualKwh = (ledWatts * quantity * hours * 365) / 1000;
-        const kwhSaved = currentAnnualKwh - newAnnualKwh;
-        
-        // Cooling benefit: lighting heat reduction
-        const coolingBenefit = kwhSaved * 0.25; // 25% of lighting reduction reduces cooling
-        const totalKwhSaved = kwhSaved + coolingBenefit;
-        
-        const annualSavings = totalKwhSaved * electricityRate;
-        const implementationCost = quantity * 50;
-        // CO2: 0.417 kg/kWh (US grid average)
-        const co2ReductionKg = Math.abs(totalKwhSaved) * 0.417;
-        const co2ReductionTons = co2ReductionKg / 1000;
-
-        if (annualSavings > 0) {
-          // For lighting, we already have kWh saved directly
-          // CO2: 0.85 lbs/kWh => metric tons (1 metric ton = 2204.6 lbs)
-          const co2FromSavings = (totalKwhSaved * 0.85) / 2204.6;
-          
-          recommendations.push({
-            category: 'Lighting',
-            title: `LED Retrofit - ${system.location || 'Lighting Zone'}`,
-            description: `Replace ${system.lamp_type} with LED (${ledWatts.toFixed(0)}W)`,
-            specificModel: `${Math.round(ledWatts)}W LED fixtures (${quantity} units)`,
-            estimated_savings: Math.round(annualSavings),
-            co2_reduction_tons: Math.round(co2FromSavings * 100) / 100,
-            implementation_cost: implementationCost,
-            simple_payback_years: Math.round((implementationCost / annualSavings) * 10) / 10,
-            npv: calculateNPV(annualSavings, implementationCost, 15, 0.05),
-            irr_percent: calculateIRR(annualSavings, implementationCost, 15),
-            lifespan_years: 15,
-            priority: annualSavings > 300 ? 'High' : 'Medium'
-          });
-        }
-      }
-    });
-  }
-
-  // HVAC - Heat pump replacement based on actual loads
-  if (auditData.hvac_systems?.length > 0) {
-    auditData.hvac_systems.forEach((system) => {
-      const currentEfficiency = parseEfficiencyFromString(system.efficiency_rating);
-      let recommendedEfficiency;
-      let systemType;
-      
-      if (system.system_type?.includes('heat_pump')) {
-        recommendedEfficiency = 18; // SEER
-        systemType = 'High-efficiency heat pump';
-      } else if (system.fuel_type === 'electricity') {
-        recommendedEfficiency = 16; // SEER
-        systemType = 'High-efficiency AC';
-      } else {
-        recommendedEfficiency = 95; // AFUE
-        systemType = 'Condensing furnace';
-      }
-      
-      if (currentEfficiency && currentEfficiency < recommendedEfficiency) {
-        // Calculate actual HVAC load based on envelope
-        const heatingLoad = calculateInfiltrationLoss(floorArea, 10, 0.5, climate.HDD65, true);
-        const coolingLoad = calculateInfiltrationLoss(floorArea, 10, 0.5, climate.CDD65, false);
-        
-        // Efficiency improvement
-        const efficiencyRatio = currentEfficiency / recommendedEfficiency;
-        const thermsSaved = heatingLoad * (1 - efficiencyRatio);
-        const kwhSaved = coolingLoad * (1 - efficiencyRatio);
-        
-        const annualSavings = (thermsSaved * gasRate) + (kwhSaved * electricityRate);
-        const implementationCost = (system.capacity_btu || floorArea * 30) * 0.05;
-        // CO2: 0.417 kg/kWh electricity, 5.3 kg/therm natural gas
-        const co2ReductionKg = (Math.abs(kwhSaved) * 0.417) + (Math.abs(thermsSaved) * 5.3);
-        const co2ReductionTons = co2ReductionKg / 1000;
-        
-        if (annualSavings > 100) {
-          // Calculate kWh equivalent from annual savings
-          const nationalAvgElecRate = 0.12;
-          const estimatedKwhSaved = annualSavings / nationalAvgElecRate;
-          // CO2: 0.85 lbs/kWh => metric tons
-          const co2FromSavings = (estimatedKwhSaved * 0.85) / 2204.6;
-          
-          recommendations.push({
-            category: 'HVAC',
-            title: `HVAC Efficiency Upgrade - ${system.system_name || 'System'}`,
-            description: `Replace with ${systemType}`,
-            specificModel: `${systemType} - ${recommendedEfficiency}${system.fuel_type === 'electricity' ? ' SEER' : ' AFUE'}`,
-            estimated_savings: Math.round(annualSavings),
-            co2_reduction_tons: Math.round(co2FromSavings * 100) / 100,
-            implementation_cost: Math.round(implementationCost),
-            simple_payback_years: Math.round((implementationCost / annualSavings) * 10) / 10,
-            npv: calculateNPV(annualSavings, implementationCost, 20, 0.05),
-            irr_percent: calculateIRR(annualSavings, implementationCost, 20),
-            lifespan_years: 20,
-            priority: 'High'
-          });
-        }
-      }
-    });
-  }
-
-  // Sort by savings
   recommendations.sort((a, b) => (b.estimated_savings || 0) - (a.estimated_savings || 0));
   return recommendations;
 };
-
-function parseEfficiencyFromString(efficiencyString) {
-  if (!efficiencyString) return null;
-  const match = efficiencyString.match(/(\d+(?:\.\d+)?)/);
-  return match ? parseFloat(match[1]) : null;
-}
-
-function calculateNPV(annualSavings, initialCost, lifespan, discountRate) {
-  let npv = -initialCost;
-  for (let year = 1; year <= lifespan; year++) {
-    npv += annualSavings / Math.pow(1 + discountRate, year);
-  }
-  return Math.round(npv);
-}
-
-function calculateIRR(annualSavings, initialCost, lifespan) {
-  if (annualSavings <= 0 || initialCost <= 0) return 0;
-  const simplePayback = initialCost / annualSavings;
-  if (simplePayback >= lifespan) return 0;
-  const approximateIRR = (1 / simplePayback) * 100;
-  return Math.min(approximateIRR, 50);
-}

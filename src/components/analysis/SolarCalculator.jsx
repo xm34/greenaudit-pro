@@ -7,7 +7,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Slider } from "@/components/ui/slider";
 import { Button } from "@/components/ui/button";
 import { Sun, Zap, DollarSign, Loader2, MapPin, Settings } from "lucide-react";
-import { getPVWattsData } from "@/functions/getPVWattsData";
+import { getPVWattsData } from "@/api/functions";
 
 // Fallback solar irradiance data
 const fallbackSolarIrradiance = {

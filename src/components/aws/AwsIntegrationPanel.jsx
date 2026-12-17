@@ -28,7 +28,7 @@ function errorMessage(error) {
     error?.response?.data?.error ||
     error?.data?.error ||
     error?.message ||
-    'The AWS request failed. Check the credentials on the Secrets page and try again.'
+    'The AWS request failed. Check the AWS credentials in Settings > Data services and try again.'
   );
 }
 

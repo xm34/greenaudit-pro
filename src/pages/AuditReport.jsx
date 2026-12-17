@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useLocation, Link } from 'react-router-dom';
 import { createPageUrl } from '@/utils';
-import { EnergyAudit } from '@/entities/EnergyAudit';
+import { EnergyAudit } from '@/api/entities';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -83,7 +83,7 @@ export default function AuditReport() {
                 </div>
               </div>
             </div>
-            <Link to={createPageUrl(`EnergyAuditReport?id=${audit.id}`)}>
+            <Link to={createPageUrl(`ProjectAnalysis?id=${audit.id}&tab=report`)}>
               <Button>
                 Generate Full Report
                 <ArrowRight className="w-4 h-4 ml-2" />

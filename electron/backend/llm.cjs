@@ -1,18 +1,36 @@
 'use strict';
-// InvokeLLM replacement backed by the Anthropic API, using the user's own key.
+// InvokeLLM replacement using the user's own key: Google Gemini (has a free
+// tier) or Anthropic Claude, picked in Settings.
 
 const Anthropic = require('@anthropic-ai/sdk');
+const { GeminiClient, DEFAULT_GEMINI_MODEL } = require('./gemini.cjs');
 
 const DEFAULT_MODEL = 'claude-opus-5-5';
 const FALLBACK_BETA = 'server-side-fallback-2026-07-01';
 const MAX_PAUSE_CONTINUATIONS = 5;
 
 class LLM {
-  constructor({ settings, files }) {
+  constructor({ settings, files, fetchImpl }) {
     this.settings = settings;
+    this.fetchImpl = fetchImpl;
     this.files = files;
     this._client = null;
     this._key = null;
+  }
+
+  provider() {
+    return this.settings.get('aiProvider') === 'anthropic' ? 'anthropic' : 'gemini';
+  }
+
+  gemini() {
+    const key = this.settings.get('geminiApiKey');
+    if (!key) {
+      const err = new Error('AI features need a Gemini API key (free at aistudio.google.com). Add one in Settings.');
+      err.code = 'NO_API_KEY';
+      err.status = 400;
+      throw err;
+    }
+    return new GeminiClient({ apiKey: key, model: this.settings.get('geminiModel') || DEFAULT_GEMINI_MODEL, fetchImpl: this.fetchImpl });
   }
 
   client() {
@@ -32,6 +50,10 @@ class LLM {
 
   model() {
     return this.settings.get('aiModel') || DEFAULT_MODEL;
+  }
+
+  currentModel() {
+    return this.provider() === 'gemini' ? (this.settings.get('geminiModel') || DEFAULT_GEMINI_MODEL) : this.model();
   }
 
   async fileBlocks(fileUrls) {
@@ -54,7 +76,12 @@ class LLM {
 
   // Run one request, keeping the server-side refusal fallback on when the
   // account supports it, and resuming web-search turns that pause.
-  async run({ system, messages, tools, maxTokens = 32000 }) {
+  async run({ system, messages, tools, maxTokens = 32000, json = false }) {
+    if (this.provider() === 'gemini') {
+      const msg = await this.gemini().run({ system, messages, tools, maxTokens, json });
+      if (msg.stop_reason === 'refusal') throw new Error('The AI declined this request.');
+      return msg;
+    }
     const client = this.client();
     const base = {
       model: this.model(),
@@ -101,7 +128,7 @@ class LLM {
     }
     const tools = web ? [{ type: 'web_search_20260318', name: 'web_search', max_uses: 5 }] : undefined;
 
-    const msg = await this.run({ system, messages: [{ role: 'user', content }], tools });
+    const msg = await this.run({ system, messages: [{ role: 'user', content }], tools, json: !!schema });
     const text = textOf(msg);
     if (!schema) return text;
 
@@ -113,6 +140,7 @@ class LLM {
         system: `Convert the user's text into a single JSON value matching this JSON Schema. Output only the JSON.\n${JSON.stringify(schema)}`,
         messages: [{ role: 'user', content: text || 'No answer was produced.' }],
         maxTokens: 16000,
+        json: true,
       });
       return parseJson(textOf(fix));
     }

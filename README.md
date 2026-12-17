@@ -20,8 +20,10 @@ your PC" the first time. Click **More info → Run anyway**.
 
 ## First run
 
-1. Open **Settings → AI** and paste an Anthropic API key (console.anthropic.com
-   → API Keys). The AI features use it: bill reading, benchmarking, envelope
+1. Open **Settings → AI** and paste a Gemini API key. It's free: sign in at
+   aistudio.google.com and click Get API key (the free tier has daily limits).
+   You can switch the provider to Claude and use a paid Anthropic key instead.
+   The AI features use it: bill reading, benchmarking, envelope
    analysis, recommendations, report text and the Energy Assistant. Everything
    else works without a key.
 2. Optional: **Settings → Data services** for an NREL API key (solar, utility
@@ -45,7 +47,7 @@ uploads, `settings.json`). API keys are encrypted with Windows DPAPI. Use
 | Data store | `electron/backend/store.cjs` | JSON documents per entity with Base44-style queries |
 | Files | `electron/backend/files.cjs` | Uploads stored under the data folder |
 | Analysis functions | `base44/functions/*/entry.ts` | Bundled by `scripts/build-functions.mjs` and run locally |
-| AI | `electron/backend/llm.cjs`, `agents.cjs` | Anthropic API with your key |
+| AI | `electron/backend/llm.cjs`, `agents.cjs` | Gemini (free tier) or Anthropic, with your key |
 | Reference data | `electron/seed/` | ECMs, lighting, appliance and HVAC models loaded on first run |
 
 ## Development

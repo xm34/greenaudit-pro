@@ -121,7 +121,7 @@ export default function FinancialModelingViewer({ ecm, auditData }) {
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-sm text-slate-600">Internal Rate of Return</p>
-                <p className="text-2xl font-bold text-blue-600">{financialSummary.irr}%</p>
+                <p className="text-2xl font-bold text-blue-600">{financialSummary.irr === null ? "—" : `${financialSummary.irr}%`}</p>
               </div>
               <Percent className="w-8 h-8 text-blue-600" />
             </div>
@@ -134,7 +134,7 @@ export default function FinancialModelingViewer({ ecm, auditData }) {
               <div>
                 <p className="text-sm text-slate-600">Simple Payback</p>
                 <p className="text-2xl font-bold text-purple-600">
-                  {financialSummary.paybackPeriod.simple} yrs
+                  {financialSummary.paybackPeriod.simple === null ? "Beyond analysis period" : `${financialSummary.paybackPeriod.simple} yrs`}
                 </p>
               </div>
               <Calendar className="w-8 h-8 text-purple-600" />

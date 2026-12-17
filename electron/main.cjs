@@ -16,6 +16,7 @@ const { makeServerClient } = require('./backend/client.cjs');
 const { FunctionRuntime } = require('./backend/functions.cjs');
 const { Agents } = require('./backend/agents.cjs');
 const backup = require('./backend/backup.cjs');
+const { seedReferenceData } = require('./backend/seed.cjs');
 
 const APP_ORIGIN = 'app://local';
 const ROOT = path.join(__dirname, '..');
@@ -57,21 +58,8 @@ function createBackend() {
     onUpdate: (id, conv) => send('conversation', { id, ...conv }),
   });
   store.onChange((evt) => send('entity', { entity: evt.entity, type: evt.type, id: evt.id }));
-  seedReferenceData(store);
+  seedReferenceData(store, SEED_DIR);
   return { settings, store, files, llm, client, runtime, agents, userData };
-}
-
-// First run: fill the reference tables (ECMs, lighting, appliances, HVAC)
-// so the equipment pickers and ECM engine have something to work with.
-function seedReferenceData(store) {
-  for (const file of fs.readdirSync(SEED_DIR)) {
-    if (!file.endsWith('.json')) continue;
-    const entity = path.basename(file, '.json');
-    if (store.count(entity) > 0) continue;
-    const records = JSON.parse(fs.readFileSync(path.join(SEED_DIR, file), 'utf8'));
-    store.bulkCreate(entity, records);
-  }
-  store.flush();
 }
 
 function send(channel, payload) {

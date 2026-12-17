@@ -143,3 +143,22 @@ test('old settings with an Anthropic key keep using Claude', () => {
   const fresh = new LLM({ settings: new Settings(path.join(dir, 'none.json'), null), files: null });
   assert.equal(fresh.provider(), 'gemini');
 });
+
+test('seed data is installed once and old seed records are upgraded', () => {
+  const { seedReferenceData, SEED_VERSION } = require('../backend/seed.cjs');
+  const seedDir = path.join(__dirname, '..', 'seed');
+  const s = new Store(tmp());
+  // An install from the first release: unmarked generic records plus one the user added
+  s.create('HVACModel', { name: 'old seed', manufacturer: 'Generic', system_type: 'rooftop' });
+  s.create('HVACModel', { name: 'my unit', manufacturer: 'Carrier' });
+  s.create('ECMDatabase', { ecm_id: 'ECM-LT-01', name: 'old ecm' });
+  seedReferenceData(s, seedDir);
+  const hvac = s.list('HVACModel');
+  assert.ok(!hvac.some((r) => r.name === 'old seed'), 'stale seed record removed');
+  assert.ok(hvac.some((r) => r.name === 'my unit'), 'user record kept');
+  assert.ok(hvac.filter((r) => r.seed_version === SEED_VERSION).length > 0);
+  assert.ok(!s.list('ECMDatabase').some((r) => r.name === 'old ecm'));
+  const before = s.count('HVACModel', {});
+  seedReferenceData(s, seedDir); // idempotent
+  assert.equal(s.count('HVACModel', {}), before);
+});

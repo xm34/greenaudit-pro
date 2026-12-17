@@ -2,6 +2,7 @@ import React from 'react';
 import { ResponsiveContainer, BarChart, CartesianGrid, XAxis, YAxis, Tooltip, Legend, Bar } from 'recharts';
 import { Thermometer } from 'lucide-react';
 import ComparisonCard from './ComparisonCard';
+import { CO2_METRIC_TONS_PER_KWH, CO2_METRIC_TONS_PER_THERM } from '@/components/analysis/EnergyCalculations';
 
 export default function HVACComparison({ audit }) {
   if (!audit || !audit.energy_data) {
@@ -16,22 +17,22 @@ export default function HVACComparison({ audit }) {
   // Assumption: HVAC accounts for 45% of total energy costs.
   const hvacEnergyCost = totalAnnualEnergyCost * 0.45;
   
-  // Assumption: A new high-efficiency system provides 25% savings.
-  const recommendedHvacCost = hvacEnergyCost * 0.75;
-  const potentialSavings = hvacEnergyCost - recommendedHvacCost;
+  // Use the audit's own HVAC recommendations when there are any; otherwise assume a 25% gain.
+  const hvacRecs = (audit.recommendations || []).filter(r => String(r.category || '').toLowerCase() === 'hvac' && r.estimated_savings > 0);
+  const fromRecs = hvacRecs.length > 0;
+  const potentialSavings = fromRecs
+    ? Math.min(hvacEnergyCost, hvacRecs.reduce((s, r) => s + r.estimated_savings, 0))
+    : hvacEnergyCost * 0.25;
+  const recommendedHvacCost = hvacEnergyCost - potentialSavings;
 
-  // Calculate CO2 reduction
+  // CO2: from the recommendations, or split the estimate by the building's electric/gas cost shares
+  const elecShare = totalAnnualEnergyCost > 0 ? elecCost / totalAnnualEnergyCost : 1;
   const electricityRate = audit.energy_data?.electricity_cost_per_kwh || 0.12;
   const gasRate = audit.energy_data?.gas_cost_per_therm || 1.25;
-  
-  // Estimate energy savings from cost savings (70% electricity, 30% gas)
-  const electricitySavingsKwh = (potentialSavings * 0.7) / electricityRate;
-  const gasSavingsTherm = (potentialSavings * 0.3) / gasRate;
-  
-  // Calculate CO2 reduction (0.85 lbs CO2/kWh, 11.7 lbs CO2/therm)
-  const electricityCO2 = electricitySavingsKwh * 0.85;
-  const gasCO2 = gasSavingsTherm * 11.7;
-  const co2Reduction = (electricityCO2 + gasCO2) / 2000; // Convert to tons
+  const co2Reduction = fromRecs
+    ? hvacRecs.reduce((s, r) => s + (r.co2_reduction_tons || 0), 0)
+    : ((potentialSavings * elecShare) / electricityRate) * CO2_METRIC_TONS_PER_KWH +
+      ((potentialSavings * (1 - elecShare)) / gasRate) * CO2_METRIC_TONS_PER_THERM;
 
   // Only show chart if there's an actual cost.
   if (hvacEnergyCost === 0) return null;
@@ -67,7 +68,9 @@ export default function HVACComparison({ audit }) {
           CO₂ Reduction: {co2Reduction.toFixed(1)} tons annually
         </p>
         <p className="text-sm text-gray-600">
-          Based on an estimated 25% efficiency gain from new equipment.
+          {fromRecs
+            ? `Based on ${hvacRecs.length} HVAC recommendation${hvacRecs.length === 1 ? '' : 's'} in this audit.`
+            : 'Based on an estimated 25% efficiency gain from new equipment.'}
         </p>
       </div>
     </ComparisonCard>

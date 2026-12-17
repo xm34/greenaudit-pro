@@ -1,70 +1,70 @@
 [
  {
   "name": "Desktop computer",
-  "category": "office",
+  "category": "office_equipment",
   "type": "computer",
   "power_rating_watts": 120,
-  "typical_hours": 2500,
+  "typical_hours": 9.6,
   "energy_star_rated": false,
   "phantom_load_watts": 3,
   "manufacturer": "Generic"
  },
  {
   "name": "Laptop computer",
-  "category": "office",
+  "category": "office_equipment",
   "type": "computer",
   "power_rating_watts": 45,
-  "typical_hours": 2500,
+  "typical_hours": 9.6,
   "energy_star_rated": true,
   "phantom_load_watts": 1,
   "manufacturer": "Generic"
  },
  {
   "name": "LCD monitor 24 in",
-  "category": "office",
+  "category": "office_equipment",
   "type": "monitor",
   "power_rating_watts": 25,
-  "typical_hours": 2500,
+  "typical_hours": 9.6,
   "energy_star_rated": true,
   "phantom_load_watts": 0.5,
   "manufacturer": "Generic"
  },
  {
   "name": "Laser printer (workgroup)",
-  "category": "office",
+  "category": "office_equipment",
   "type": "printer",
   "power_rating_watts": 500,
-  "typical_hours": 500,
+  "typical_hours": 1.9,
   "energy_star_rated": false,
   "phantom_load_watts": 5,
   "manufacturer": "Generic"
  },
  {
   "name": "Multifunction copier",
-  "category": "office",
+  "category": "office_equipment",
   "type": "copier",
   "power_rating_watts": 800,
-  "typical_hours": 600,
+  "typical_hours": 2.3,
   "energy_star_rated": true,
   "phantom_load_watts": 10,
   "manufacturer": "Generic"
  },
  {
   "name": "Server (1U)",
-  "category": "it",
+  "category": "office_equipment",
   "type": "server",
   "power_rating_watts": 350,
-  "typical_hours": 8760,
+  "typical_hours": 24,
   "energy_star_rated": false,
   "phantom_load_watts": 0,
   "manufacturer": "Generic"
  },
  {
   "name": "Network switch 48-port",
-  "category": "it",
+  "category": "office_equipment",
   "type": "network",
   "power_rating_watts": 60,
-  "typical_hours": 8760,
+  "typical_hours": 24,
   "energy_star_rated": false,
   "phantom_load_watts": 0,
   "manufacturer": "Generic"
@@ -74,7 +74,7 @@
   "category": "kitchen",
   "type": "refrigeration",
   "power_rating_watts": 600,
-  "typical_hours": 8760,
+  "typical_hours": 24,
   "energy_star_rated": false,
   "phantom_load_watts": 0,
   "manufacturer": "Generic"
@@ -84,7 +84,7 @@
   "category": "kitchen",
   "type": "refrigeration",
   "power_rating_watts": 400,
-  "typical_hours": 8760,
+  "typical_hours": 24,
   "energy_star_rated": true,
   "phantom_load_watts": 0,
   "manufacturer": "Generic"
@@ -94,7 +94,7 @@
   "category": "kitchen",
   "type": "refrigeration",
   "power_rating_watts": 150,
-  "typical_hours": 8760,
+  "typical_hours": 24,
   "energy_star_rated": true,
   "phantom_load_watts": 0,
   "manufacturer": "Generic"
@@ -104,7 +104,7 @@
   "category": "kitchen",
   "type": "vending",
   "power_rating_watts": 400,
-  "typical_hours": 8760,
+  "typical_hours": 24,
   "energy_star_rated": false,
   "phantom_load_watts": 0,
   "manufacturer": "Generic"
@@ -114,7 +114,7 @@
   "category": "kitchen",
   "type": "cooking",
   "power_rating_watts": 1200,
-  "typical_hours": 250,
+  "typical_hours": 0.7,
   "energy_star_rated": false,
   "phantom_load_watts": 3,
   "manufacturer": "Generic"
@@ -124,7 +124,7 @@
   "category": "kitchen",
   "type": "cooking",
   "power_rating_watts": 1500,
-  "typical_hours": 1000,
+  "typical_hours": 2.7,
   "energy_star_rated": false,
   "phantom_load_watts": 2,
   "manufacturer": "Generic"
@@ -134,7 +134,7 @@
   "category": "kitchen",
   "type": "water",
   "power_rating_watts": 250,
-  "typical_hours": 8760,
+  "typical_hours": 24,
   "energy_star_rated": false,
   "phantom_load_watts": 0,
   "manufacturer": "Generic"
@@ -144,7 +144,7 @@
   "category": "kitchen",
   "type": "dishwasher",
   "power_rating_watts": 5000,
-  "typical_hours": 1000,
+  "typical_hours": 2.7,
   "energy_star_rated": false,
   "phantom_load_watts": 0,
   "manufacturer": "Generic"
@@ -154,7 +154,7 @@
   "category": "laundry",
   "type": "washer",
   "power_rating_watts": 500,
-  "typical_hours": 400,
+  "typical_hours": 1.1,
   "energy_star_rated": true,
   "phantom_load_watts": 1,
   "manufacturer": "Generic"
@@ -164,27 +164,27 @@
   "category": "laundry",
   "type": "dryer",
   "power_rating_watts": 5000,
-  "typical_hours": 400,
+  "typical_hours": 1.1,
   "energy_star_rated": false,
   "phantom_load_watts": 0,
   "manufacturer": "Generic"
  },
  {
   "name": "Television 55 in",
-  "category": "entertainment",
+  "category": "other",
   "type": "television",
   "power_rating_watts": 100,
-  "typical_hours": 2000,
+  "typical_hours": 5.5,
   "energy_star_rated": true,
   "phantom_load_watts": 1,
   "manufacturer": "Generic"
  },
  {
   "name": "Space heater (portable)",
-  "category": "plug_load",
+  "category": "other",
   "type": "heater",
   "power_rating_watts": 1500,
-  "typical_hours": 500,
+  "typical_hours": 1.4,
   "energy_star_rated": false,
   "phantom_load_watts": 0,
   "manufacturer": "Generic"

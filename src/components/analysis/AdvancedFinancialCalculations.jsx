@@ -229,30 +229,25 @@ export function calculateAdvancedIRR(ecm, auditData) {
     cashFlows.push(cf.netCashFlow);
   });
   
-  // Newton-Raphson method to find IRR
-  let irr = 0.1; // Initial guess
-  const maxIterations = 100;
-  const tolerance = 0.0001;
-  
-  for (let i = 0; i < maxIterations; i++) {
-    let npv = 0;
-    let dnpv = 0;
-    
-    cashFlows.forEach((cf, t) => {
-      npv += cf / Math.pow(1 + irr, t);
-      dnpv -= t * cf / Math.pow(1 + irr, t + 1);
-    });
-    
-    const newIRR = irr - npv / dnpv;
-    
-    if (Math.abs(newIRR - irr) < tolerance) {
-      return Math.round(newIRR * 1000) / 10; // Return as percentage
-    }
-    
-    irr = newIRR;
+  return irrFromCashFlows(cashFlows);
+}
+
+/**
+ * IRR (percent) of a cash-flow series starting at t=0, found by bisection.
+ * Returns null if the flows never turn net positive.
+ */
+export function irrFromCashFlows(cashFlows) {
+  const npvAt = (r) => cashFlows.reduce((sum, cf, t) => sum + cf / Math.pow(1 + r, t), 0);
+  if (!cashFlows.length || npvAt(0) <= 0 || cashFlows[0] >= 0) return null;
+  let lo = 0;
+  let hi = 1;
+  while (npvAt(hi) > 0 && hi < 1000) hi *= 2;
+  if (npvAt(hi) > 0) return null;
+  for (let i = 0; i < 200 && hi - lo > 1e-7; i++) {
+    const mid = (lo + hi) / 2;
+    if (npvAt(mid) > 0) lo = mid; else hi = mid;
   }
-  
-  return 0; // Failed to converge
+  return Math.round(((lo + hi) / 2) * 1000) / 10;
 }
 
 /**
@@ -264,27 +259,27 @@ export function calculatePaybackPeriod(cashFlows, initialInvestment) {
   let simplePayback = null;
   let discountedPayback = null;
   
+  if (!(initialInvestment > 0)) return { simple: 0, discounted: 0 };
+
   for (const cf of cashFlows) {
+    const prevU = cumulativeUndiscounted;
+    const prevD = cumulativeDiscounted;
     cumulativeUndiscounted += cf.netCashFlow;
     cumulativeDiscounted += cf.discountedCashFlow;
-    
-    if (simplePayback === null && cumulativeUndiscounted >= 0) {
-      simplePayback = cf.year;
+
+    // Interpolate within the year the balance crosses zero
+    if (simplePayback === null && cumulativeUndiscounted >= 0 && cf.netCashFlow > 0) {
+      simplePayback = cf.year - 1 + (-prevU / cf.netCashFlow);
     }
-    
-    if (discountedPayback === null && cumulativeDiscounted >= 0) {
-      discountedPayback = cf.year;
+    if (discountedPayback === null && cumulativeDiscounted >= 0 && cf.discountedCashFlow > 0) {
+      discountedPayback = cf.year - 1 + (-prevD / cf.discountedCashFlow);
     }
-    
-    if (simplePayback !== null && discountedPayback !== null) {
-      break;
-    }
+    if (simplePayback !== null && discountedPayback !== null) break;
   }
-  
-  return {
-    simple: simplePayback || cashFlows.length,
-    discounted: discountedPayback || cashFlows.length
-  };
+
+  // null means the measure does not pay back within the analysis period
+  const r1 = (v) => (v === null ? null : Math.round(v * 10) / 10);
+  return { simple: r1(simplePayback), discounted: r1(discountedPayback) };
 }
 
 /**

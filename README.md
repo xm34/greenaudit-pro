@@ -55,7 +55,7 @@ uploads, `settings.json`). API keys are encrypted with Windows DPAPI. Use
 ```bash
 npm install
 npm run desktop        # build UI + functions, then start the app
-npm run test:backend   # backend tests (after npm run build:functions)
+npm test               # backend + calculation tests (after npm run build:functions)
 npm run lint
 npm run dist:win       # Windows installer into release/ (needs Windows, or Wine on Linux)
 ```

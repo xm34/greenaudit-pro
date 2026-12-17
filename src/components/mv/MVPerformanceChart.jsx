@@ -1,8 +1,9 @@
 import React from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { BarChart3 } from "lucide-react";
+import { targetCostPerPeriod } from "@/lib/mv";
 
-export default function MVPerformanceChart({ plan }) {
+export default function MVPerformanceChart({ plan, audit }) {
   const measurements = plan.measurement_data || [];
   
   if (measurements.length === 0) {
@@ -16,7 +17,9 @@ export default function MVPerformanceChart({ plan }) {
     );
   }
 
-  const maxCost = Math.max(...measurements.map(m => m.cost || 0), plan.predicted_savings?.annual_cost_savings / 12 || 0);
+  // Target = baseline cost for one period minus the predicted savings for that period
+  const target = targetCostPerPeriod(plan, audit);
+  const maxCost = Math.max(...measurements.map(m => m.cost || 0), target || 0, 1);
 
   return (
     <div className="space-y-6">
@@ -33,7 +36,7 @@ export default function MVPerformanceChart({ plan }) {
               </div>
               <div className="flex items-center gap-2">
                 <div className="w-4 h-4 bg-green-500 rounded"></div>
-                <span className="text-sm text-slate-600">Target (Predicted)</span>
+                <span className="text-sm text-slate-600">Target cost per period{target !== null ? ` ($${Math.round(target).toLocaleString()})` : " (needs audit baseline)"}</span>
               </div>
             </div>
             
@@ -46,7 +49,7 @@ export default function MVPerformanceChart({ plan }) {
                 <div className="relative h-8 bg-slate-100 rounded-lg overflow-hidden">
                   <div 
                     className="absolute h-full bg-blue-500 transition-all duration-300"
-                    style={{ width: `${(measurement.cost / maxCost) * 100}%` }}
+                    style={{ width: `${Math.min(100, ((measurement.cost || 0) / maxCost) * 100)}%` }}
                   ></div>
                   <div 
                     className="absolute h-full border-l-2 border-green-500"

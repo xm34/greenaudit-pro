@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { desktop } from "@/api/base44Client";
+import { base44, desktop } from "@/api/base44Client";
 import { useAuth } from "@/lib/AuthContext";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -102,6 +102,16 @@ export default function Settings() {
     }
   };
 
+  const uploadLogo = async (file) => {
+    if (!file) return;
+    try {
+      const { file_url } = await base44.integrations.Core.UploadFile({ file });
+      set("companyLogo")(file_url);
+    } catch (e) {
+      toast({ title: "Could not read that image", description: e.message, variant: "destructive" });
+    }
+  };
+
   const testAi = async () => {
     setTesting(true);
     try {
@@ -184,8 +194,8 @@ export default function Settings() {
             <CardHeader>
               <CardTitle className="flex items-center gap-2"><KeyRound className="w-5 h-5" /> AI features</CardTitle>
               <CardDescription>
-                Bill reading, benchmarking, envelope analysis, recommendations, reports and the Energy Assistant need
-                an AI provider. Google Gemini has a free tier. Claude (Anthropic) is paid per use.
+                Bill reading, nameplate reading, envelope analysis, AI suggestions and the Energy Assistant need an AI
+                provider. Reports, savings and benchmarks work without one. Google Gemini has a free tier. Claude (Anthropic) is paid per use.
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
@@ -243,6 +253,15 @@ export default function Settings() {
               <Field id="userName" label="Name"><Input id="userName" value={form.userName || ""} onChange={(e) => set("userName")(e.target.value)} /></Field>
               <Field id="userEmail" label="Email"><Input id="userEmail" value={form.userEmail || ""} onChange={(e) => set("userEmail")(e.target.value)} /></Field>
               <Field id="companyName" label="Company"><Input id="companyName" value={form.companyName || ""} onChange={(e) => set("companyName")(e.target.value)} /></Field>
+              <Field id="companyLogo" label="Company logo" hint="PNG or JPG. Printed at the top of your reports.">
+                {form.companyLogo && (
+                  <div className="flex items-center gap-3">
+                    <img src={form.companyLogo} alt="Company logo" className="max-h-16 max-w-[200px] object-contain border border-slate-200 rounded p-1 bg-white" />
+                    <Button type="button" variant="outline" size="sm" onClick={() => set("companyLogo")("")}>Remove</Button>
+                  </div>
+                )}
+                <Input id="companyLogo" type="file" accept="image/png,image/jpeg,image/webp" onChange={(e) => uploadLogo(e.target.files?.[0])} />
+              </Field>
               <Button onClick={save} disabled={saving}>{saving ? "Saving…" : "Save"}</Button>
             </CardContent>
           </Card>

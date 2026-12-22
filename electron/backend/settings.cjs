@@ -11,6 +11,7 @@ const DEFAULTS = {
   userName: 'Energy Auditor',
   userEmail: 'auditor@local',
   companyName: '',
+  companyLogo: '',
   aiProvider: 'gemini',
   geminiApiKey: '',
   geminiModel: 'gemini-flash-latest',
@@ -134,6 +135,7 @@ class Settings {
       email: this.values.userEmail || 'auditor@local',
       full_name: this.values.userName || 'Energy Auditor',
       company_name: this.values.companyName || '',
+      company_logo: this.values.companyLogo || '',
       role: 'admin',
     };
   }

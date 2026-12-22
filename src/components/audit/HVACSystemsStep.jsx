@@ -1,81 +1,14 @@
 
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-// Removed Select, SelectContent, SelectItem, SelectTrigger, SelectValue imports as native <select> tags are used as per outline
 import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Plus, Trash2, Thermometer, Copy } from "lucide-react";
 
-// Removed EquipmentSelector and HVACModel imports as they are no longer used
-
-// Placeholder for EnhancedEquipmentSelector component
-// In a real application, this would be in its own file (e.g., ./equipment-selection/EnhancedEquipmentSelector.jsx)
-const EnhancedEquipmentSelector = ({ equipmentType, capacityRange, currentEquipment, onEquipmentSelect }) => {
-  const [selectedDbEquipment, setSelectedDbEquipment] = useState(null);
-
-  // Sync internal state with external currentEquipment prop
-  useEffect(() => {
-    // If currentEquipment is from the database, display it. Otherwise, clear selection.
-    if (currentEquipment && currentEquipment.data_source === 'database') {
-      setSelectedDbEquipment(currentEquipment);
-    } else {
-      setSelectedDbEquipment(null);
-    }
-  }, [currentEquipment]);
-
-  const handleSelectDummyEquipment = () => {
-    // Simulate fetching and selecting a piece of equipment from a database
-    const dummyEquipment = {
-      system_name: `DB ${equipmentType || 'Generic'} Unit`,
-      system_type: equipmentType || 'central_air',
-      fuel_type: 'natural_gas',
-      capacity_btu: '90000', // Example capacity
-      efficiency_rating: '15 SEER / 90% AFUE', // Example rating
-      age_years: '', // Database might not provide specific age, to be user-entered
-      condition: 'good', // Database might provide a default/typical condition
-      zones_served: '3', // User-specific, not from database typically
-      maintenance_schedule: 'Annual professional check-up', // Database might provide typical
-      controls_type: 'Smart Thermostat Compatible', // Database might provide
-      ductwork_condition: 'Good', // User-specific
-      notes: `Model: XYZ-9000. Manufacturer: ClimateTech. Efficiency data from database.`,
-      data_source: 'database' // Mark this as coming from the database
-    };
-    setSelectedDbEquipment(dummyEquipment);
-    onEquipmentSelect(dummyEquipment);
-  };
-
-  return (
-    <Card className="bg-white border-dashed border-gray-300">
-      <CardContent className="p-4 space-y-2">
-        <h4 className="font-semibold text-lg">Equipment Database Search</h4>
-        <p className="text-sm text-gray-600">Search for equipment models and pre-fill details.</p>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div className="space-y-2">
-            <Label>Equipment Type (for search)</Label>
-            <Input value={equipmentType || 'N/A'} readOnly className="bg-gray-50" />
-          </div>
-          <div className="space-y-2">
-            <Label>Capacity Range (for search)</Label>
-            <Input value={capacityRange || 'N/A'} readOnly className="bg-gray-50" />
-          </div>
-        </div>
-        {selectedDbEquipment && selectedDbEquipment.data_source === 'database' ? (
-          <div className="bg-green-50 p-2 rounded-md text-sm text-green-800 flex items-center justify-between">
-            <span>Selected: <span className="font-medium">{selectedDbEquipment.system_name}</span> ({selectedDbEquipment.efficiency_rating})</span>
-            <Button variant="link" size="sm" onClick={() => { setSelectedDbEquipment(null); onEquipmentSelect({}); }} className="text-green-800 hover:text-green-900 px-2">Clear Selection</Button>
-          </div>
-        ) : (
-          <Button onClick={handleSelectDummyEquipment} className="w-full">
-            Simulate Search & Select Equipment
-          </Button>
-        )}
-      </CardContent>
-    </Card>
-  );
-};
-
+import NameplateReader from "../NameplateReader";
+import EquipmentLibraryPicker from "./EquipmentLibraryPicker";
 
 export default function HVACSystemsStep({ data, updateData }) {
   const getInitialNewSystemState = () => ({
@@ -84,6 +17,9 @@ export default function HVACSystemsStep({ data, updateData }) {
     fuel_type: "",
     capacity_btu: "",
     efficiency_rating: "",
+    manufacturer: "",
+    model: "",
+    serial_number: "",
     age_years: "",
     condition: "",
     zones_served: "",
@@ -105,30 +41,38 @@ export default function HVACSystemsStep({ data, updateData }) {
     }));
   };
 
-  // Callback for when equipment is selected from the database
-  const handleEquipmentSelect = (selectedEquipment) => {
-    setNewSystem(prev => ({
-      ...prev, // Keep any existing user-entered data
-      ...selectedEquipment, // Overlay database data
-      // For fields where user input should take precedence over database default
-      // or to ensure values from database are correctly formatted/used as defaults
-      system_name: prev.system_name || selectedEquipment.system_name || "",
-      notes: prev.notes || selectedEquipment.notes || "", // Combine/prioritize user notes
-      capacity_btu: (prev.capacity_btu || selectedEquipment.capacity_btu)?.toString() || "",
-      age_years: (prev.age_years || selectedEquipment.age_years)?.toString() || "",
-      // If selectedEquipment doesn't provide a specific value for these, prev will keep its value (likely empty string)
-      condition: prev.condition,
-      zones_served: prev.zones_served,
-      maintenance_schedule: prev.maintenance_schedule,
-      controls_type: prev.controls_type,
-      ductwork_condition: prev.ductwork_condition,
-      data_source: selectedEquipment.data_source || ""
-    }));
+  // Fills the form; details the source doesn't have keep what the user typed
+  const fillSystem = (found, source) => {
+    const given = Object.fromEntries(Object.entries(found).filter(([, v]) => v !== "" && v !== null && v !== undefined));
+    setNewSystem(prev => ({ ...prev, ...given, data_source: source }));
   };
+
+  const fillFromLibrary = (m) => fillSystem({
+    system_name: newSystem.system_name || m.name,
+    system_type: m.system_type,
+    fuel_type: m.fuel_type,
+    capacity_btu: m.capacity_btu?.toString(),
+    efficiency_rating: m.efficiency_rating,
+    // The built-in units are generic, so there is no maker or model to copy
+    manufacturer: m.manufacturer === "Generic" ? "" : m.manufacturer,
+    model: m.model
+  }, "library");
+
+  const fillFromNameplate = (n) => fillSystem({
+    system_name: newSystem.system_name || [n.manufacturer, n.equipment_type].filter(Boolean).join(" "),
+    system_type: n.system_type,
+    fuel_type: n.fuel_type,
+    capacity_btu: n.capacity_btu?.toString(),
+    efficiency_rating: n.efficiency_rating,
+    manufacturer: n.manufacturer,
+    model: n.model,
+    serial_number: n.serial,
+    age_years: n.age_years?.toString()
+  }, "nameplate");
 
   // Loads an existing system into the form for editing
   const startEditing = (index) => {
-    setNewSystem({ ...data.hvac_systems[index] });
+    setNewSystem({ ...getInitialNewSystemState(), ...data.hvac_systems[index] });
     setEditingIndex(index);
   };
 
@@ -199,13 +143,10 @@ export default function HVACSystemsStep({ data, updateData }) {
           </CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
-          {/* Enhanced Equipment Selector */}
-          <EnhancedEquipmentSelector
-            equipmentType={newSystem.system_type || 'central_air'} // Pass current system type for search context
-            capacityRange={newSystem.capacity_btu ? `${Math.max(12000, parseInt(newSystem.capacity_btu) * 0.8)}-${parseInt(newSystem.capacity_btu) * 1.2}` : "12000-120000"} // Dynamic capacity range
-            currentEquipment={newSystem} // Pass the entire newSystem object
-            onEquipmentSelect={handleEquipmentSelect}
-          />
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-end">
+            <NameplateReader onRead={fillFromNameplate} />
+            <EquipmentLibraryPicker systemType={newSystem.system_type} onSelect={fillFromLibrary} />
+          </div>
 
           {/* Manual Entry Fields (for additional details and overrides) */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-4 border-t border-blue-200">
@@ -279,6 +220,18 @@ export default function HVACSystemsStep({ data, updateData }) {
                 className="bg-white"
               />
             </div>
+
+            {[["manufacturer", "Manufacturer"], ["model", "Model"], ["serial_number", "Serial Number"]].map(([field, label]) => (
+              <div className="space-y-2" key={field}>
+                <Label htmlFor={`hvac-${field}`}>{label}</Label>
+                <Input
+                  id={`hvac-${field}`}
+                  value={newSystem[field] || ""}
+                  onChange={(e) => updateNewSystem(field, e.target.value)}
+                  className="bg-white"
+                />
+              </div>
+            ))}
 
             <div className="space-y-2">
               <Label>Age (Years)</Label>

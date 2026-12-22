@@ -119,6 +119,7 @@ export const desktop = {
   info: () => call('app.info'),
   openDataFolder: () => call('app.openDataFolder'),
   openFile: (ref) => call('app.openFile', ref),
+  savePdf: (html, name) => call('report.savePdf', { html, name }),
   exportBackup: () => call('backup.export'),
   restoreBackup: () => call('backup.restore'),
   importFromCloud: (url) => call('backup.importCloud', url),

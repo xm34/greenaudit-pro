@@ -1,4 +1,5 @@
 import React, { useState, useRef } from "react";
+import { base44 } from "@/api/base44Client";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -82,9 +83,19 @@ export default function VoiceNotesTab({ notes, onNotesChange }) {
     }
   };
 
-  const saveRecording = () => {
+  const saveRecording = async () => {
     if (currentRecording) {
-      onNotesChange([...notes, currentRecording]);
+      // The recording only exists in memory until it is stored as a file
+      try {
+        const blob = await (await fetch(currentRecording.audio_url)).blob();
+        const file = new File([blob], "voice-note.webm", { type: "audio/webm" });
+        const { file_url } = await base44.integrations.Core.UploadFile({ file });
+        onNotesChange([...notes, { ...currentRecording, audio_url: file_url }]);
+      } catch (error) {
+        console.error("Error saving recording:", error);
+        alert(`The recording could not be saved: ${error.message}`);
+        return;
+      }
       setCurrentRecording(null);
       setLiveTranscript("");
     }

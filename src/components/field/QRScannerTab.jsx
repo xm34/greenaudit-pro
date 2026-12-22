@@ -6,6 +6,11 @@ import { Textarea } from "@/components/ui/textarea";
 import { Card } from "@/components/ui/card";
 import { QrCode, Plus, Trash2, Tag } from "lucide-react";
 
+const FIELDS = [
+  ["equipment_type", "Type"], ["manufacturer", "Manufacturer"], ["model", "Model"], ["serial", "Serial number"],
+  ["capacity_btu", "Capacity (BTU/hr)"], ["efficiency_rating", "Efficiency"], ["age_years", "Age (years)"], ["notes", "Notes"],
+];
+
 export default function QRScannerTab({ scans, onScansChange }) {
   const [newEquipment, setNewEquipment] = useState({
     equipment_type: "",
@@ -41,6 +46,10 @@ export default function QRScannerTab({ scans, onScansChange }) {
       serial: "",
       notes: ""
     });
+  };
+
+  const updateScan = (index, field, value) => {
+    onScansChange(scans.map((s, i) => (i === index ? { ...s, [field]: value } : s)));
   };
 
   const deleteScan = (index) => {
@@ -128,18 +137,18 @@ export default function QRScannerTab({ scans, onScansChange }) {
               <div className="flex gap-4">
                 {/* Equipment Tag */}
                 <div className="flex-shrink-0">
-                  <div className="w-20 h-20 rounded-lg border-2 border-indigo-200 bg-indigo-50 flex items-center justify-center">
+                  {scan.photo_url ? <img src={scan.photo_url} alt="Nameplate" className="w-20 h-20 object-cover rounded-lg border" /> : <div className="w-20 h-20 rounded-lg border-2 border-indigo-200 bg-indigo-50 flex items-center justify-center">
                     <div className="text-center">
                       <Tag className="w-6 h-6 text-indigo-600 mx-auto mb-1" />
                       <p className="text-xs font-mono text-indigo-700">{scan.qr_code}</p>
                     </div>
-                  </div>
+                  </div>}
                 </div>
 
                 {/* Equipment Details */}
                 <div className="flex-1 space-y-2">
                   <div className="flex items-start justify-between">
-                    <h4 className="font-semibold text-slate-900">{scan.equipment_type}</h4>
+                    <h4 className="font-semibold text-slate-900">{scan.equipment_type || "Equipment"}</h4>
                     <Button
                       size="sm"
                       variant="ghost"
@@ -150,27 +159,23 @@ export default function QRScannerTab({ scans, onScansChange }) {
                     </Button>
                   </div>
 
-                  {scan.manufacturer && (
-                    <p className="text-sm text-slate-600">
-                      <span className="font-medium">Mfg:</span> {scan.manufacturer}
-                    </p>
+                  {scan.unreadable && (
+                    <p className="text-sm text-amber-700">Hard to read in the photo: {scan.unreadable}</p>
                   )}
 
-                  {scan.model && (
-                    <p className="text-sm text-slate-600">
-                      <span className="font-medium">Model:</span> {scan.model}
-                    </p>
-                  )}
-
-                  {scan.serial && (
-                    <p className="text-sm text-slate-600">
-                      <span className="font-medium">Serial:</span> {scan.serial}
-                    </p>
-                  )}
-
-                  {scan.notes && (
-                    <p className="text-xs text-slate-500 mt-2 italic">{scan.notes}</p>
-                  )}
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                    {FIELDS.map(([field, label]) => (
+                      <div key={field}>
+                        <Label className="text-xs text-slate-600" htmlFor={`scan-${index}-${field}`}>{label}</Label>
+                        <Input
+                          id={`scan-${index}-${field}`}
+                          className="h-8 bg-white"
+                          value={scan[field] ?? ""}
+                          onChange={(e) => updateScan(index, field, e.target.value)}
+                        />
+                      </div>
+                    ))}
+                  </div>
 
                   {scan.timestamp && (
                     <p className="text-xs text-slate-400">

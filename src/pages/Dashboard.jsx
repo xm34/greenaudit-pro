@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from "react";
+import UnfinishedAudits from "../components/audit/UnfinishedAudits";
 import { auditSavings } from "@/lib/savings";
 import { EnergyAudit } from "@/api/entities";
 import { Link } from "react-router-dom";
@@ -70,6 +71,7 @@ export default function Dashboard() {
 
   return (
     <div className="min-h-screen bg-slate-50 p-6">
+      <UnfinishedAudits />
       {/* Hero Section */}
       <div className="mb-8 bg-gradient-to-br from-slate-800 to-slate-900 rounded-2xl shadow-2xl overflow-hidden">
         <div className="p-8 lg:p-12">

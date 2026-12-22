@@ -2,7 +2,10 @@
 import test from 'node:test';
 import assert from 'node:assert';
 import { npv, irr, simplePayback, financialFields } from '../src/lib/finance.js';
-import { computeActualSavings, targetCostPerPeriod } from '../src/lib/mv.js';
+import { baselineMonths, computeActualSavings, measurementStart, targetCostPerPeriod, weatherAdjustedSavings, weatherPeriods } from '../src/lib/mv.js';
+import { benchmark } from '../src/lib/benchmarks.js';
+import { auditReport, mvReport, newNumbers } from '../src/lib/report.js';
+import { cleanNameplate } from '../src/lib/nameplate.js';
 import { getEquipmentRecommendations, parseEfficiency } from '../src/components/analysis/EnergyCalculations.jsx';
 import { combineMeasures } from '../src/lib/savings.js';
 import { climateFor, typicalYear, summarizeHours } from '../src/lib/climate.js';
@@ -173,4 +176,81 @@ test('weather uses recorded hours when they load and says so when they do not', 
   assert.notEqual(w.source, 'open-meteo_era5');
   assert.match(w.label, /typical/i);
   assert.equal(w.hours.length, 8760);
+});
+
+test('a mild winter is not counted as savings', () => {
+  // Building uses 20 therms/day + 0.5 therm per HDD, and 500 kWh/day + 10 kWh per CDD
+  const months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  const hdd = [1200, 1000, 800, 450, 200, 20, 0, 0, 80, 400, 750, 1100];
+  const cdd = [0, 0, 0, 10, 60, 200, 320, 290, 120, 10, 0, 0];
+  const plan = { mv_plan_details: { measurement_interval: 'monthly', baseline_period_start: '2024-01-01', baseline_period_end: '2024-12-31' }, predicted_savings: { annual_cost_savings: 1000 } };
+  const base = baselineMonths(plan, {});
+  assert.equal(base[0].start, '2024-01-01');
+  assert.equal(base[11].end, '2024-12-31');
+  const days = base.map((p) => (Date.parse(p.end) - Date.parse(p.start)) / 86400000 + 1);
+  const monthly = months.map((month, i) => ({ month, gas_therms: 20 * days[i] + 0.5 * hdd[i], electricity_kwh: 500 * days[i] + 10 * cdd[i] }));
+  const total = (k) => monthly.reduce((s, m) => s + m[k], 0);
+  const audit = { building_type: 'commercial', floor_area: 20000, energy_data: { annual_electricity_kwh: total('electricity_kwh'), annual_gas_therms: total('gas_therms'), electricity_cost_per_kwh: 0.1, gas_cost_per_therm: 1, monthly_utility_data: monthly } };
+  const dd = (p, i, h, c) => ({ ...p, days: days[i], hdd: h, cdd: c, covered: days[i] });
+  const mild = { measurement_date: '2025-01-31', kwh_consumption: 500 * 31, therm_consumption: 20 * 31 + 0.5 * 800 };
+  assert.deepEqual(weatherPeriods(plan, audit, [mild]).at(-1), { start: '2025-01-01', end: '2025-01-31' });
+
+  const weather = { source: 'open-meteo_era5', label: 'recorded', periods: [...base.map((p, i) => dd(p, i, hdd[i], cdd[i])), { start: '2025-01-01', end: '2025-01-31', days: 31, hdd: 800, cdd: 0, covered: 31 }] };
+  const same = weatherAdjustedSavings(plan, audit, [mild], weather);
+  assert.equal(same.actual_savings.method, 'weather_adjusted');
+  close(same.actual_savings.total_cost_savings, 0, 5);
+  assert.equal(same.actual_savings.fit_therms, 100);
+
+  // 20% less gas than expected in that weather is 20% of a year's gas
+  const saved = weatherAdjustedSavings(plan, audit, [{ ...mild, therm_consumption: 0.8 * (20 * 31 + 400) }], weather);
+  close(saved.actual_savings.total_therm_savings, 0.2 * total('gas_therms'), 5);
+  close(saved.measurement_data[0].expected_therms, 1020, 1);
+
+  // No weather at all still gives the simple comparison, and says so
+  assert.equal(weatherAdjustedSavings(plan, audit, [mild], null).actual_savings.method, 'simple');
+});
+
+test('measurement periods follow month ends', () => {
+  const plan = { mv_plan_details: { measurement_interval: 'monthly' } };
+  assert.equal(measurementStart(plan, '2025-02-28'), '2025-02-01');
+  assert.equal(measurementStart(plan, '2025-03-15'), '2025-02-16');
+  assert.equal(measurementStart({ mv_plan_details: { measurement_interval: 'quarterly' } }, '2025-03-31'), '2025-01-01');
+});
+
+test('benchmarks use the published figure and the building\'s own bills', () => {
+  const b = benchmark({ floor_area: 10000, energy_data: { annual_electricity_kwh: 100000, annual_gas_therms: 2000 }, benchmarking_data: { building_archetype: 'Office' } });
+  close(b.eui.site, 54.1, 0.05); // (341.2 + 200) MBtu / 10,000 ft²
+  close(b.eui.source, 116.5, 0.1);
+  assert.equal(b.percent, 2);
+  assert.equal(benchmark({ floor_area: 10000, energy_data: {} }), null);
+});
+
+test('report: escapes text, matches the combined total and lists every measure', async () => {
+  const audit = office({ project_name: 'P <script>alert(1)</script>', building_name: 'Main & Co', client_name: 'Client "A"', location: { climate_zone: '5A', city: 'Chicago', state: 'IL' }, benchmarking_data: { building_archetype: 'Office' } });
+  audit.recommendations = await getEquipmentRecommendations(audit);
+  const total = combineMeasures(audit.recommendations, audit);
+  const visits = [{ session_date: '2025-03-01T15:00:00Z', photos: [{ url: 'app://local/files/abc/x.jpg', category: 'hvac' }, { url: 'javascript:alert(1)' }], measurements: [{ type: 'temperature', location: 'Lobby', value: 71, unit: '°F' }] }];
+  const html = auditReport({ audit, visits, profile: { company_name: 'ACME', company_logo: 'https://evil.example/x.png' }, reportDate: '2025-03-05' });
+  assert.ok(!/<script/i.test(html));
+  assert.ok(!html.includes('evil.example') && !html.includes('javascript:'));
+  assert.ok(html.includes('P &lt;script&gt;') && html.includes('Main &amp; Co') && html.includes('March 5, 2025'));
+  assert.ok(html.includes(`$${total.totalSavings.toLocaleString('en-US')}`));
+  assert.ok(html.includes('Lobby') && html.includes('app://local/files/abc/x.jpg'));
+  for (const r of audit.recommendations) assert.ok(html.includes(r.title.replace(/&/g, '&amp;')), r.title);
+  assert.ok(!/undefined|NaN|Infinity|null/.test(html.replace(/<style>.*?<\/style>/s, '')));
+  // An almost empty audit still makes a readable report
+  const bare = auditReport({ audit: { project_name: 'X' } });
+  assert.ok(!/undefined|NaN|Infinity|null/.test(bare.replace(/<style>.*?<\/style>/s, '')), bare);
+  assert.ok(!/undefined|NaN|Infinity|null/.test(mvReport({ plan: { ecm_title: 'LED' }, audit }).replace(/<style>.*?<\/style>/s, '')));
+});
+
+test('AI rewording that changes a figure is caught', () => {
+  assert.deepEqual(newNumbers('Saves $12,345 a year, 4.0 years', 'It saves $12,345 with 4 years payback'), []);
+  assert.deepEqual(newNumbers('Saves $12,500', 'Saves $12,345'), ['12500']);
+});
+
+test('nameplate readings drop invented or impossible values', () => {
+  const n = cleanNameplate({ system_type: 'packaged_unit', fuel_type: 'unknown', manufacturer: ' Trane ', model: 'N/A', capacity_btu: 5, efficiency_rating: '13 SEER', year_made: 3000 }, 2026);
+  assert.deepEqual([n.system_type, n.fuel_type, n.manufacturer, n.model, n.capacity_btu, n.age_years], ['packaged_unit', '', 'Trane', '', '', '']);
+  assert.equal(cleanNameplate({ year_made: 2010 }, 2026).age_years, 16);
 });

@@ -4,8 +4,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Plus, Save, Trash2 } from "lucide-react";
-import { computeActualSavings, baselinePerPeriod } from "@/lib/mv";
+import { Loader2, RefreshCw, Save, Trash2 } from "lucide-react";
+import { getDegreeDays } from "@/api/functions";
+import { baselinePerPeriod, measurementStart, weatherAdjustedSavings, weatherPeriods } from "@/lib/mv";
+import SavingsMethodNote from "./SavingsMethodNote";
 
 const toNumber = (value) => {
   const n = parseFloat(value);
@@ -13,7 +15,9 @@ const toNumber = (value) => {
 };
 
 export default function MVDataEntry({ plan, audit, onUpdate }) {
+  const [isSaving, setIsSaving] = useState(false);
   const [newData, setNewData] = useState({
+    period_start: "",
     measurement_date: new Date().toISOString().split('T')[0],
     kwh_consumption: 0,
     therm_consumption: 0,
@@ -23,16 +27,31 @@ export default function MVDataEntry({ plan, audit, onUpdate }) {
     notes: ""
   });
 
-  const handleSaveData = () => {
-    const updatedMeasurements = [...(plan.measurement_data || []), newData];
-    // Savings = audit baseline for the period minus measured use, annualized
-    onUpdate({
-      measurement_data: updatedMeasurements,
-      actual_savings: computeActualSavings(plan, audit, updatedMeasurements)
-    });
+  // Savings = what the building would have used in the same weather before the change, minus what was measured
+  const saveMeasurements = async (measurements) => {
+    setIsSaving(true);
+    try {
+      let weather = null;
+      if (measurements.length > 0 && baselinePerPeriod(plan, audit)) {
+        const res = await getDegreeDays({ location: audit?.location || {}, periods: weatherPeriods(plan, audit, measurements) })
+          .catch((e) => { console.error("Could not load degree days:", e); return null; });
+        weather = res?.data?.periods ? res.data : null;
+      }
+      await onUpdate(weatherAdjustedSavings(plan, audit, measurements, weather));
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const periodStart = newData.period_start || measurementStart(plan, newData.measurement_date) || "";
+  const badPeriod = !newData.measurement_date || periodStart > newData.measurement_date;
+
+  const handleSaveData = async () => {
+    await saveMeasurements([...(plan.measurement_data || []), { ...newData, period_start: periodStart }]);
 
     // Reset form
     setNewData({
+      period_start: "",
       measurement_date: new Date().toISOString().split('T')[0],
       kwh_consumption: 0,
       therm_consumption: 0,
@@ -46,10 +65,7 @@ export default function MVDataEntry({ plan, audit, onUpdate }) {
   const handleDeleteData = (index) => {
     const updatedMeasurements = [...(plan.measurement_data || [])];
     updatedMeasurements.splice(index, 1);
-    onUpdate({
-      measurement_data: updatedMeasurements,
-      actual_savings: computeActualSavings(plan, audit, updatedMeasurements)
-    });
+    saveMeasurements(updatedMeasurements);
   };
 
   return (
@@ -58,6 +74,7 @@ export default function MVDataEntry({ plan, audit, onUpdate }) {
       <Card className="bg-white border border-slate-200 shadow-lg">
         <CardHeader className="border-b border-slate-100">
           <CardTitle className="text-slate-900">Add New Measurement</CardTitle>
+          <p className="text-sm text-slate-600">Enter the whole building's use from the utility bill or meter, because it is compared with the whole building before the upgrade.</p>
         </CardHeader>
         <CardContent className="p-6 space-y-4">
           {!baselinePerPeriod(plan, audit) && (
@@ -67,8 +84,19 @@ export default function MVDataEntry({ plan, audit, onUpdate }) {
           )}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div className="space-y-2">
-              <Label className="text-slate-900 font-semibold">Measurement Date</Label>
-              <Input 
+              <Label className="text-slate-900 font-semibold" htmlFor="mv-start">First day measured</Label>
+              <Input
+                id="mv-start"
+                type="date"
+                value={periodStart}
+                onChange={(e) => setNewData({ ...newData, period_start: e.target.value })}
+                className="bg-white border-slate-300 text-slate-900"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label className="text-slate-900 font-semibold" htmlFor="mv-end">Last day measured</Label>
+              <Input
+                id="mv-end"
                 type="date"
                 value={newData.measurement_date}
                 onChange={(e) => setNewData({ ...newData, measurement_date: e.target.value })}
@@ -123,10 +151,11 @@ export default function MVDataEntry({ plan, audit, onUpdate }) {
           </div>
           <Button 
             onClick={handleSaveData}
+            disabled={isSaving || badPeriod}
             className="bg-gradient-to-r from-green-500 to-emerald-600 hover:from-green-600 hover:to-emerald-700 text-white w-full"
           >
-            <Save className="w-4 h-4 mr-2" />
-            Save Measurement
+            {isSaving ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Save className="w-4 h-4 mr-2" />}
+            {isSaving ? "Checking the weather…" : "Save Measurement"}
           </Button>
         </CardContent>
       </Card>
@@ -134,17 +163,26 @@ export default function MVDataEntry({ plan, audit, onUpdate }) {
       {/* Historical Data */}
       <Card className="bg-white border border-slate-200 shadow-lg">
         <CardHeader className="border-b border-slate-100">
-          <CardTitle className="text-slate-900">Historical Measurements</CardTitle>
+          <div className="flex items-center justify-between gap-4">
+            <CardTitle className="text-slate-900">Historical Measurements</CardTitle>
+            {(plan.measurement_data || []).length > 0 && (
+              <Button variant="outline" size="sm" disabled={isSaving} onClick={() => saveMeasurements(plan.measurement_data)}>
+                <RefreshCw className={`w-4 h-4 mr-2 ${isSaving ? "animate-spin" : ""}`} />
+                Recalculate savings
+              </Button>
+            )}
+          </div>
         </CardHeader>
         <CardContent className="p-6">
           {(plan.measurement_data || []).length === 0 ? (
             <p className="text-slate-500 text-center py-8">No measurements recorded yet</p>
           ) : (
             <div className="space-y-4">
+              <SavingsMethodNote savings={plan.actual_savings} />
               {(plan.measurement_data || []).map((data, index) => (
                 <div key={index} className="border border-slate-200 rounded-lg p-4">
                   <div className="flex items-center justify-between mb-3">
-                    <h4 className="font-semibold text-slate-900">{data.measurement_date}</h4>
+                    <h4 className="font-semibold text-slate-900">{data.period_start ? `${data.period_start} to ${data.measurement_date}` : data.measurement_date}</h4>
                     <Button 
                       variant="ghost"
                       size="sm"
@@ -158,10 +196,12 @@ export default function MVDataEntry({ plan, audit, onUpdate }) {
                     <div>
                       <p className="text-slate-600">Electricity</p>
                       <p className="font-semibold text-slate-900">{data.kwh_consumption?.toLocaleString()} kWh</p>
+                      {data.expected_kwh != null && <p className="text-xs text-slate-500">Expected without the upgrade: {data.expected_kwh.toLocaleString()}</p>}
                     </div>
                     <div>
                       <p className="text-slate-600">Gas</p>
                       <p className="font-semibold text-slate-900">{data.therm_consumption?.toLocaleString()} Therms</p>
+                      {data.expected_therms != null && <p className="text-xs text-slate-500">Expected without the upgrade: {data.expected_therms.toLocaleString()}</p>}
                     </div>
                     <div>
                       <p className="text-slate-600">Peak Demand</p>

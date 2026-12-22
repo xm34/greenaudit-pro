@@ -118,7 +118,7 @@ export async function degreeDays(location, periods) {
         hdd += Math.max(0, 65 - mean);
         cdd += Math.max(0, mean - 65);
       }
-      return { ...p, days: n, hdd: Math.round(hdd * 10) / 10, cdd: Math.round(cdd * 10) / 10, complete: missing === 0 };
+      return { ...p, days: n, hdd: Math.round(hdd * 10) / 10, cdd: Math.round(cdd * 10) / 10, covered: n - missing, complete: missing === 0 };
     }),
   };
 }

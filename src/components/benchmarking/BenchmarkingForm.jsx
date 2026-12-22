@@ -1,88 +1,54 @@
-import React, { useState } from "react";
+import React from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Button } from "@/components/ui/button";
-import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Sparkles, Calculator, Award, Loader2 } from "lucide-react";
-import { calculateBenchmarks } from "@/api/functions";
-
-const buildingArchetypes = [
-  "Office - Small", "Office - Medium", "Office - Large",
-  "Retail - Standalone", "Retail - Strip Mall", "Retail - Enclosed Mall",
-  "Warehouse - Unrefrigerated", "Warehouse - Refrigerated",
-  "School - Primary", "School - Secondary",
-  "Hospital - General", "Hospital - Outpatient",
-  "Hotel - Small", "Hotel - Large",
-  "Restaurant - Full Service", "Restaurant - Quick Service",
-  "Apartment - Mid-Rise", "Apartment - High-Rise"
-];
+import { PROPERTY_TYPES, propertyType } from "@/lib/benchmarks";
+import BenchmarkResult from "./BenchmarkResult";
 
 export default function BenchmarkingForm({ data, updateData, auditData }) {
-  const [isCalculating, setIsCalculating] = useState(false);
-  const [calculationMessage, setCalculationMessage] = useState("");
-
-  const handleAutoCalculate = async () => {
-    setIsCalculating(true);
-    setCalculationMessage("");
-    
-    try {
-      const response = await calculateBenchmarks({
-        building_type: auditData.building_type,
-        floor_area: auditData.floor_area,
-        annual_kwh: auditData.energy_data?.annual_electricity_kwh,
-        annual_therms: auditData.energy_data?.annual_gas_therms,
-        climate_zone: auditData.location?.climate_zone
-      });
-
-      if (response.data.benchmarks) {
-        updateData(response.data.benchmarks);
-        setCalculationMessage("Benchmarks calculated successfully!");
-      }
-    } catch (error) {
-      console.error("Error calculating benchmarks:", error);
-      setCalculationMessage("Error calculating benchmarks. Please enter manually.");
-    } finally {
-      setIsCalculating(false);
-    }
+  const numberOrNull = (value) => {
+    const n = parseFloat(value);
+    return Number.isFinite(n) ? n : null;
   };
+  const known = propertyType(data.building_archetype);
 
   return (
     <div className="space-y-6">
-      <Card className="bg-gradient-to-br from-blue-50 to-indigo-50 border-blue-200">
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-slate-900">
-            <Sparkles className="w-5 h-5 text-blue-600" />
-            Auto-Calculate Benchmarks
-          </CardTitle>
+      <Card className="bg-white border border-slate-200">
+        <CardHeader className="border-b border-slate-100">
+          <CardTitle className="text-slate-900">Compare with similar buildings</CardTitle>
         </CardHeader>
-        <CardContent>
-          <p className="text-slate-700 mb-4">
-            Use AI to automatically calculate benchmarks based on your building data and industry standards.
-          </p>
-          <Button
-            onClick={handleAutoCalculate}
-            disabled={isCalculating}
-            className="w-full bg-gradient-to-r from-blue-500 to-blue-600 hover:from-blue-600 hover:to-blue-700 text-white"
-          >
-            {isCalculating ? (
-              <>
-                <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                Calculating...
-              </>
-            ) : (
-              <>
-                <Calculator className="w-4 h-4 mr-2" />
-                Calculate Benchmarks with AI
-              </>
-            )}
-          </Button>
-          {calculationMessage && (
-            <Alert className="mt-4 bg-green-50 border-green-200">
-              <AlertDescription className="text-green-800">{calculationMessage}</AlertDescription>
-            </Alert>
+        <CardContent className="p-6 space-y-4">
+          <div className="space-y-2">
+            <Label className="text-slate-900 font-semibold" htmlFor="property-type">Property type</Label>
+            <Select
+              value={known ? data.building_archetype : ""}
+              onValueChange={(value) => updateData({ ...data, building_archetype: value, peer_median_eui: propertyType(value).site, peer_75th_percentile_eui: null })}
+            >
+              <SelectTrigger id="property-type" className="bg-white border-slate-300 text-slate-900">
+                <SelectValue placeholder="Choose the closest match" />
+              </SelectTrigger>
+              <SelectContent>
+                {PROPERTY_TYPES.map((p) => <SelectItem key={p.name} value={p.name}>{p.name}</SelectItem>)}
+              </SelectContent>
+            </Select>
+            <p className="text-xs text-slate-500">Figures are published by ENERGY STAR and the U.S. Energy Information Administration. There is none for factories.</p>
+          </div>
+          {!known && (
+            <div className="space-y-2">
+              <Label className="text-slate-900 font-semibold" htmlFor="own-eui">Or enter your own comparison figure (kBtu/ft² a year)</Label>
+              <Input
+                id="own-eui"
+                type="number"
+                step="0.1"
+                value={data.peer_median_eui || ""}
+                onChange={(e) => updateData({ ...data, peer_median_eui: numberOrNull(e.target.value) })}
+                className="bg-white border-slate-300 text-slate-900"
+              />
+            </div>
           )}
+          <BenchmarkResult audit={{ ...auditData, benchmarking_data: data }} />
         </CardContent>
       </Card>
 
@@ -91,111 +57,30 @@ export default function BenchmarkingForm({ data, updateData, auditData }) {
           <CardTitle className="text-slate-900">ENERGY STAR Portfolio Manager</CardTitle>
         </CardHeader>
         <CardContent className="p-6 space-y-4">
+          <p className="text-sm text-slate-600">If this building has a score in Portfolio Manager, copy it here. Only Portfolio Manager can calculate it.</p>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="space-y-2">
-              <Label className="text-slate-900 font-semibold">ENERGY STAR Score (1-100)</Label>
+              <Label className="text-slate-900 font-semibold" htmlFor="es-score">ENERGY STAR score (1 to 100)</Label>
               <Input
+                id="es-score"
                 type="number"
+                min="1"
+                max="100"
                 value={data.energy_star_score || ""}
-                onChange={(e) => updateData({ ...data, energy_star_score: parseInt(e.target.value) || 0 })}
-                placeholder="75"
+                onChange={(e) => updateData({ ...data, energy_star_score: numberOrNull(e.target.value) })}
                 className="bg-white border-slate-300 text-slate-900"
               />
-              <p className="text-xs text-slate-500">75+ qualifies for ENERGY STAR certification</p>
+              <p className="text-xs text-slate-500">75 or higher can qualify for certification</p>
             </div>
-
             <div className="space-y-2">
-              <Label className="text-slate-900 font-semibold">Portfolio Manager Property ID</Label>
+              <Label className="text-slate-900 font-semibold" htmlFor="pm-id">Property ID</Label>
               <Input
+                id="pm-id"
                 value={data.portfolio_manager_id || ""}
                 onChange={(e) => updateData({ ...data, portfolio_manager_id: e.target.value })}
                 placeholder="Optional"
                 className="bg-white border-slate-300 text-slate-900"
               />
-            </div>
-          </div>
-        </CardContent>
-      </Card>
-
-      <Card className="bg-white border border-slate-200">
-        <CardHeader className="border-b border-slate-100">
-          <CardTitle className="text-slate-900">Energy Use Intensity (EUI)</CardTitle>
-        </CardHeader>
-        <CardContent className="p-6 space-y-4">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="space-y-2">
-              <Label className="text-slate-900 font-semibold">Site EUI (kBtu/sqft/year)</Label>
-              <Input
-                type="number"
-                step="0.1"
-                value={data.site_eui || ""}
-                onChange={(e) => updateData({ ...data, site_eui: parseFloat(e.target.value) || 0 })}
-                placeholder="e.g., 85.5"
-                className="bg-white border-slate-300 text-slate-900"
-              />
-            </div>
-
-            <div className="space-y-2">
-              <Label className="text-slate-900 font-semibold">Source EUI (kBtu/sqft/year)</Label>
-              <Input
-                type="number"
-                step="0.1"
-                value={data.source_eui || ""}
-                onChange={(e) => updateData({ ...data, source_eui: parseFloat(e.target.value) || 0 })}
-                placeholder="e.g., 145.2"
-                className="bg-white border-slate-300 text-slate-900"
-              />
-            </div>
-          </div>
-        </CardContent>
-      </Card>
-
-      <Card className="bg-white border border-slate-200">
-        <CardHeader className="border-b border-slate-100">
-          <CardTitle className="text-slate-900">Peer Comparison</CardTitle>
-        </CardHeader>
-        <CardContent className="p-6 space-y-4">
-          <div className="space-y-2">
-            <Label className="text-slate-900 font-semibold">Building Archetype</Label>
-            <Select
-              value={data.building_archetype || ""}
-              onValueChange={(value) => updateData({ ...data, building_archetype: value })}
-            >
-              <SelectTrigger className="bg-white border-slate-300 text-slate-900">
-                <SelectValue placeholder="Select archetype..." />
-              </SelectTrigger>
-              <SelectContent>
-                {buildingArchetypes.map(arch => (
-                  <SelectItem key={arch} value={arch}>{arch}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="space-y-2">
-              <Label className="text-slate-900 font-semibold">Peer Median EUI (kBtu/sqft/yr)</Label>
-              <Input
-                type="number"
-                step="0.1"
-                value={data.peer_median_eui || ""}
-                onChange={(e) => updateData({ ...data, peer_median_eui: parseFloat(e.target.value) || 0 })}
-                placeholder="e.g., 95.0"
-                className="bg-white border-slate-300 text-slate-900"
-              />
-            </div>
-
-            <div className="space-y-2">
-              <Label className="text-slate-900 font-semibold">Top 25% EUI (kBtu/sqft/yr)</Label>
-              <Input
-                type="number"
-                step="0.1"
-                value={data.peer_75th_percentile_eui || ""}
-                onChange={(e) => updateData({ ...data, peer_75th_percentile_eui: parseFloat(e.target.value) || 0 })}
-                placeholder="e.g., 65.0"
-                className="bg-white border-slate-300 text-slate-900"
-              />
-              <p className="text-xs text-slate-500">Lower is better for top performers</p>
             </div>
           </div>
         </CardContent>

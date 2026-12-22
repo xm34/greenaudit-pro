@@ -25,21 +25,26 @@ import VoiceNotesTab from "../components/field/VoiceNotesTab";
 import QRScannerTab from "../components/field/QRScannerTab";
 import MeasurementsTab from "../components/field/MeasurementsTab";
 
+const DRAFT_KEY = "unsavedSiteVisit";
+const EMPTY_VISIT = { photos: [], voice_notes: [], checklist_items: [], equipment_scans: [], measurements: [] };
+
 export default function FieldDataCollection() {
   const navigate = useNavigate();
   const [audits, setAudits] = useState([]);
-  const [selectedAuditId, setSelectedAuditId] = useState(null);
+  const [selectedAuditId, setSelectedAuditId] = useState(() => new URLSearchParams(window.location.search).get("audit"));
   const [isOnline, setIsOnline] = useState(navigator.onLine);
   const [currentLocation, setCurrentLocation] = useState(null);
   const [isSaving, setIsSaving] = useState(false);
+  const [saveNote, setSaveNote] = useState(null);
 
-  const [fieldData, setFieldData] = useState({
-    photos: [],
-    voice_notes: [],
-    checklist_items: [],
-    equipment_scans: [],
-    measurements: []
+  const [fieldData, setFieldData] = useState(() => {
+    try { return { ...EMPTY_VISIT, ...JSON.parse(localStorage.getItem(DRAFT_KEY)) }; } catch { return EMPTY_VISIT; }
   });
+
+  // Keeps the visit if the page or the app is closed before it is saved
+  useEffect(() => {
+    localStorage.setItem(DRAFT_KEY, JSON.stringify(fieldData));
+  }, [fieldData]);
 
   useEffect(() => {
     loadAudits();
@@ -92,7 +97,7 @@ export default function FieldDataCollection() {
 
   const handleSave = async () => {
     if (!selectedAuditId) {
-      alert("Please select an audit project first");
+      setSaveNote({ ok: false, text: "Choose an audit project first." });
       return;
     }
 
@@ -103,23 +108,16 @@ export default function FieldDataCollection() {
         session_date: new Date().toISOString(),
         location: currentLocation,
         ...fieldData,
-        status: isOnline ? "synced" : "in_progress"
+        status: "synced"
       };
 
       await base44.entities.FieldData.create(dataToSave);
-      alert("Field data saved successfully!");
+      setSaveNote({ ok: true, text: "Saved. It's on the audit's page and will be in its report." });
       
-      setFieldData({
-        photos: [],
-        voice_notes: [],
-        checklist_items: [],
-        equipment_scans: [],
-        measurements: []
-      });
+      setFieldData(EMPTY_VISIT);
     } catch (error) {
       console.error("Error saving field data:", error);
-      alert("Error saving field data. Data stored locally.");
-      localStorage.setItem('fieldData_' + Date.now(), JSON.stringify(fieldData));
+      setSaveNote({ ok: false, text: `Not saved: ${error.message || "something went wrong"}. Everything is still on this page, so you can try again.` });
     }
     setIsSaving(false);
   };
@@ -159,6 +157,12 @@ export default function FieldDataCollection() {
             </Button>
           </div>
         </div>
+
+        {saveNote && (
+          <p role="status" className={`text-sm rounded-md border p-3 ${saveNote.ok ? "text-green-800 bg-green-50 border-green-200" : "text-red-800 bg-red-50 border-red-200"}`}>
+            {saveNote.text}
+          </p>
+        )}
 
         {/* Project Selection */}
         <Card>
@@ -217,7 +221,10 @@ export default function FieldDataCollection() {
                 </TabsTrigger>
                 <TabsTrigger value="qr" className="flex flex-col md:flex-row items-center gap-1 py-3">
                   <QrCode className="w-4 h-4" />
-                  <span className="text-xs md:text-sm">QR Scan</span>
+                  <span className="text-xs md:text-sm">Equipment</span>
+                  {fieldData.equipment_scans.length > 0 && (
+                    <Badge variant="secondary" className="ml-1">{fieldData.equipment_scans.length}</Badge>
+                  )}
                 </TabsTrigger>
                 <TabsTrigger value="measurements" className="flex flex-col md:flex-row items-center gap-1 py-3">
                   <MapPin className="w-4 h-4" />
@@ -229,6 +236,7 @@ export default function FieldDataCollection() {
                 <PhotoCaptureTab
                   photos={fieldData.photos}
                   onPhotosChange={(photos) => updateFieldData('photos', photos)}
+                  onEquipment={(item) => setFieldData(prev => ({ ...prev, equipment_scans: [...prev.equipment_scans, item] }))}
                   currentLocation={currentLocation}
                 />
               </TabsContent>

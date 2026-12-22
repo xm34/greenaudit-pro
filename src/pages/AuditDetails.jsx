@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from "react";
+import { base44 } from "@/api/base44Client";
 import { EnergyAudit } from "@/api/entities";
 import { useNavigate } from "react-router-dom";
 import { createPageUrl } from "@/utils";
@@ -34,6 +35,7 @@ import {
   BrainCircuit
 } from "lucide-react";
 import BenchmarkingCard from "../components/benchmarking/BenchmarkingCard";
+import FieldVisitsCard from "../components/field/FieldVisitsCard";
 
 const statusConfig = {
   draft: { label: "Draft", color: "bg-gray-100 text-gray-800", icon: FileText },
@@ -88,6 +90,7 @@ export default function AuditDetails() {
     try {
       if (audit?.id) {
         await EnergyAudit.delete(audit.id);
+        await base44.entities.AuditDraft.deleteMany({ audit_id: audit.id }); // unsaved edits to it
         navigate(createPageUrl("Projects"));
       }
     } catch (error) {
@@ -338,6 +341,8 @@ export default function AuditDetails() {
             )}
 
             <BenchmarkingCard audit={audit} />
+
+            <FieldVisitsCard audit={audit} onAuditChange={setAudit} />
 
             <Card className="border border-slate-300">
               <CardHeader>

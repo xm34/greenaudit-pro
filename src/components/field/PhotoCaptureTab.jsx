@@ -5,8 +5,9 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Camera, Upload, X, Tag, MapPin } from "lucide-react";
 import { base44 } from "@/api/base44Client";
+import NameplateReader from "../NameplateReader";
 
-export default function PhotoCaptureTab({ photos, onPhotosChange, currentLocation }) {
+export default function PhotoCaptureTab({ photos, onPhotosChange, onEquipment, currentLocation }) {
   const [isUploading, setIsUploading] = useState(false);
   const [selectedPhoto, setSelectedPhoto] = useState(null);
   const fileInputRef = useRef(null);
@@ -194,6 +195,18 @@ export default function PhotoCaptureTab({ photos, onPhotosChange, currentLocatio
                   />
                 </div>
               </div>
+            </div>
+
+            <div>
+              <NameplateReader
+                key={photos[selectedPhoto].url}
+                photoUrl={photos[selectedPhoto].url}
+                label="Read nameplate"
+                onRead={(n, url) => {
+                  onEquipment({ ...n, equipment_type: n.equipment_type || "Equipment", equipment_tag: photos[selectedPhoto].equipment_tag || "", notes: "", photo_url: url, timestamp: new Date().toISOString() });
+                }}
+              />
+              <p className="text-xs text-slate-600 mt-1">Adds what it reads to the Equipment tab, where you can check it.</p>
             </div>
 
             {photos[selectedPhoto].gps_location && (

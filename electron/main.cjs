@@ -6,6 +6,7 @@
 const { app, BrowserWindow, protocol, ipcMain, shell, dialog, Menu, safeStorage, session, net } = require('electron');
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 const { pathToFileURL } = require('url');
 
 const { Store } = require('./backend/store.cjs');
@@ -72,6 +73,17 @@ function registerAppProtocol() {
     const url = new URL(request.url);
     if (url.host !== 'local') return new Response('Not found', { status: 404 });
     const pathname = decodeURIComponent(url.pathname);
+
+    if (pathname.startsWith('/report/')) {
+      const html = reports.get(pathname.slice('/report/'.length));
+      if (!html) return new Response('Not found', { status: 404 });
+      return new Response(html, {
+        headers: {
+          'content-type': 'text/html; charset=utf-8',
+          'content-security-policy': "default-src 'none'; img-src app: data:; style-src 'unsafe-inline'",
+        },
+      });
+    }
 
     if (pathname.startsWith('/files/')) {
       const file = backend.files.resolve(request.url);
@@ -156,6 +168,7 @@ function rpcHandlers() {
     }),
     'app.openDataFolder': () => shell.openPath(backend.userData),
     'app.openFile': (ref) => openFileRef(ref),
+    'report.savePdf': (p) => saveReportPdf(p),
     'backup.export': () => exportBackupDialog(),
     'backup.restore': () => restoreBackupDialog(),
     'backup.importCloud': (url) => importFromCloud(url),
@@ -185,6 +198,46 @@ async function openFileRef(ref) {
   if (local) return shell.openPath(local);
   if (/^https?:\/\//i.test(ref)) return shell.openExternal(ref);
   throw new Error('File not found');
+}
+
+// Reports waiting to be printed, served to a hidden window at app://local/report/<id>.
+const reports = new Map();
+
+// Turns report HTML into a PDF where the user chooses, then opens it.
+async function saveReportPdf({ html, name }) {
+  if (typeof html !== 'string' || !html) throw new Error('There is no report to save.');
+  const fileName = `${String(name || 'Report').replace(/[<>:"/\\|?*\x00-\x1f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120) || 'Report'}.pdf`;
+  const { canceled, filePath } = await dialog.showSaveDialog(mainWindow, {
+    title: 'Save report as PDF',
+    defaultPath: path.join(app.getPath('documents'), fileName),
+    filters: [{ name: 'PDF', extensions: ['pdf'] }],
+  });
+  if (canceled || !filePath) return { canceled: true };
+
+  const id = crypto.randomUUID();
+  reports.set(id, html);
+  const win = new BrowserWindow({ show: false, webPreferences: { sandbox: true, contextIsolation: true, javascript: false } });
+  try {
+    await win.loadURL(`${APP_ORIGIN}/report/${id}`);
+    const pdf = await win.webContents.printToPDF({
+      printBackground: true,
+      preferCSSPageSize: true,
+      displayHeaderFooter: true,
+      headerTemplate: '<span></span>',
+      footerTemplate: '<div style="width:100%;text-align:center;font:8px Arial,sans-serif;color:#64748b">Page <span class="pageNumber"></span> of <span class="totalPages"></span></div>',
+    });
+    try {
+      fs.writeFileSync(filePath, pdf);
+    } catch (err) {
+      if (['EBUSY', 'EPERM', 'EACCES'].includes(err.code)) throw new Error('That file could not be replaced. If it is open in another program, close it there or choose a different name.');
+      throw err;
+    }
+  } finally {
+    reports.delete(id);
+    win.destroy();
+  }
+  const openError = await shell.openPath(filePath);
+  return { canceled: false, filePath, opened: !openError };
 }
 
 async function exportBackupDialog() {

@@ -11,6 +11,7 @@ export const calculateBenchmarks = fn('calculateBenchmarks');
 export const generateEnergyAuditReport = fn('generateEnergyAuditReport');
 export const generateMVReport = fn('generateMVReport');
 export const getClimateData = fn('getClimateData');
+export const getDegreeDays = fn('getDegreeDays');
 export const getEquipmentData = fn('getEquipmentData');
 export const getPVWattsData = fn('getPVWattsData');
 export const getUtilityRates = fn('getUtilityRates');

@@ -1,4 +1,6 @@
 import React, { useState, useCallback, useEffect } from 'react';
+import SavingsNote from "@/components/analysis/SavingsNote";
+import { combineMeasures, energyBaseline } from "@/lib/savings";
 import { Link } from 'react-router-dom';
 import { createPageUrl } from '@/utils';
 import { EnergyAudit } from '@/api/entities';
@@ -91,11 +93,13 @@ export default function AnalysisDashboard({ audit, onAuditUpdate }) {
         };
         const res = await base44.functions.invoke('getClimateData', payload);
         const source = res?.data?.source || null;
+        const label = res?.data?.label || null;
         const location = res?.data?.data?.location || null;
         const months = res?.data?.data?.monthly_avg_temps_f || null;
         if (Array.isArray(months) && months.length === 12) {
           setClimateInfo({
             source,
+            label,
             location,
             monthlyTemps: months.map((v, i) => ({
               month: ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][i],
@@ -110,7 +114,6 @@ export default function AnalysisDashboard({ audit, onAuditUpdate }) {
       }
     };
     fetchClimate();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [audit?.id]);
 
   const handleRunAnalysis = useCallback(async () => {
@@ -124,9 +127,7 @@ export default function AnalysisDashboard({ audit, onAuditUpdate }) {
     try {
       const response = await runAdvancedAnalysis({
         audit_id: audit.id,
-        interval_data_file_uri: audit.energy_data?.interval_data_file_uri || null,
-        people_count_override: 4,
-        people_watts_override: 38.5
+        interval_data_file_uri: audit.energy_data?.interval_data_file_uri || null
       });
       const payload = response?.data ?? response;
       const inputWarnings = payload?.validation?.inputs?.warnings || [];
@@ -168,17 +169,8 @@ export default function AnalysisDashboard({ audit, onAuditUpdate }) {
   const activeAudit = currentAudit || audit;
   const recommendations = Array.isArray(activeAudit?.recommendations) ? activeAudit.recommendations : [];
   const auditLocation = activeAudit?.location || {};
-  const auditAddressLabel = activeAudit?.id === '69711f666bf792747a011e93'
-    ? '609 Wimberly St. Las Cruces, NM 88001'
-    : auditLocation.address
-      ? [auditLocation.address, auditLocation.city, auditLocation.state, auditLocation.zip_code].filter(Boolean).join(', ')
-      : [auditLocation.city, auditLocation.state, auditLocation.zip_code].filter(Boolean).join(', ');
-  const summaryStats = {
-    totalSavings: recommendations.reduce((sum, rec) => sum + (rec?.estimated_savings || 0), 0),
-    totalCO2: recommendations.reduce((sum, rec) => sum + (rec?.co2_reduction_tons || 0), 0),
-    totalCost: recommendations.reduce((sum, rec) => sum + (rec?.implementation_cost || 0), 0),
-  };
-  summaryStats.overallPayback = summaryStats.totalSavings > 0 ? summaryStats.totalCost / summaryStats.totalSavings : 0;
+  const auditAddressLabel = [auditLocation.address, auditLocation.city, auditLocation.state, auditLocation.zip_code].filter(Boolean).join(', ');
+  const summaryStats = combineMeasures(recommendations, activeAudit);
 
   return (
     <div className="space-y-8">
@@ -227,7 +219,7 @@ export default function AnalysisDashboard({ audit, onAuditUpdate }) {
                 <p className="text-slate-600 text-sm">More accurate HVAC consumption based on hourly temperature data.</p>
                 {climateInfo.source && (
                   <p className="text-xs text-slate-500 mt-1">
-                    Weather source: {climateInfo.source === 'open-meteo_era5' ? 'ERA5 historical (Open‑Meteo)' : climateInfo.source}
+                    Weather source: {climateInfo.label || climateInfo.source}
                     {auditAddressLabel ? ` • ${auditAddressLabel}` : climateInfo.location ? ` • ${climateInfo.location}` : ''}
                     {audit?.location?.latitude && audit?.location?.longitude ? ' • (manual override)' : ''}
                   </p>
@@ -251,6 +243,11 @@ export default function AnalysisDashboard({ audit, onAuditUpdate }) {
                     </p>
                   </div>
                 </div>
+                {Number(activeAudit.advanced_analysis_results.bin_analysis?.heating_therms) > energyBaseline(activeAudit).therms && energyBaseline(activeAudit).thermsMetered && (
+                  <p className="text-sm text-slate-600 mt-3">
+                    This model comes out higher than the gas bills ({formatNumber(energyBaseline(activeAudit).therms)} therms), so the savings below are scaled down to fit the bills.
+                  </p>
+                )}
                 <div className="text-center mt-4 text-sm text-slate-600 flex items-center justify-center gap-2">
                   <span>Building Balance Point: {activeAudit.advanced_analysis_results.bin_analysis?.balance_point_f ? `${activeAudit.advanced_analysis_results.bin_analysis.balance_point_f}°F` : 'N/A'}</span>
                   <TooltipProvider>
@@ -425,11 +422,12 @@ export default function AnalysisDashboard({ audit, onAuditUpdate }) {
                   </CardTitle>
                 </CardHeader>
                 <CardContent>
-                  <p className="text-3xl font-bold text-blue-600">{summaryStats.overallPayback.toFixed(1)} yrs</p>
+                  <p className="text-3xl font-bold text-blue-600">{summaryStats.overallPayback == null ? 'N/A' : `${summaryStats.overallPayback.toFixed(1)} yrs`}</p>
                 </CardContent>
               </Card>
             </div>
           )}
+          <SavingsNote combined={summaryStats} className="mb-6" />
 
           <Table>
             <TableHeader>

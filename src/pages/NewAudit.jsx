@@ -1,6 +1,9 @@
 import React, { useState, useEffect } from "react";
 import { EnergyAudit } from "@/api/entities";
-import { useNavigate } from "react-router-dom";
+import { base44 } from "@/api/base44Client";
+import { useAuditDraft } from "@/lib/useAuditDraft";
+import UnfinishedAudits from "../components/audit/UnfinishedAudits";
+import { useLocation, useNavigate } from "react-router-dom";
 import { createPageUrl } from "@/utils";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -207,7 +210,13 @@ const optionalNumber = (value, integer = false) => {
   return Number.isFinite(n) ? n : undefined;
 };
 
+// Opening the page again (a new audit, another draft) starts a new form
 export default function NewAudit() {
+  const { key } = useLocation();
+  return <AuditForm key={key} />;
+}
+
+function AuditForm() {
   const navigate = useNavigate();
   const [currentStep, setCurrentStep] = useState(0); // 0-indexed step
   const [isSubmitting, setIsSubmitting] = useState(false); // Renamed from isLoading
@@ -217,6 +226,9 @@ export default function NewAudit() {
   const [completionStatus, setCompletionStatus] = useState({});
   const [validationErrors, setValidationErrors] = useState({});
   const [submitError, setSubmitError] = useState(null);
+  const [formReady, setFormReady] = useState(false);
+  const [loadError, setLoadError] = useState(null);
+  const [resumed, setResumed] = useState(null); // { id } of the draft this form continues
 
   const [auditData, setAuditData] = useState({
     project_name: "",
@@ -298,6 +310,37 @@ export default function NewAudit() {
     step_images: {} // New field to store images by step
   });
 
+  const draft = useAuditDraft({ data: auditData, step: currentStep, ready: formReady, auditId: editingId });
+
+  // Puts a draft into the form. The saved audit's results stay as they are now, not as they were in the draft.
+  const resumeDraft = (record) => {
+    const { recommendations: _r, advanced_analysis_results: _a, ...data } = record.data || {};
+    setAuditData((prev) => ({ ...prev, ...data }));
+    setCurrentStep(Math.min(Math.max(0, record.step || 0), steps.length - 1));
+    draft.resume(record);
+    setResumed(record);
+  };
+
+  const openForm = async (editId, duplicateId, draftId) => {
+    try {
+      if (editId || duplicateId) await loadExistingAudit(editId || duplicateId, !editId);
+      const record = draftId
+        ? await base44.entities.AuditDraft.get(draftId).catch(() => null)
+        : editId && (await base44.entities.AuditDraft.filter({ audit_id: editId }, "-updated_date", 1))[0];
+      if (record) resumeDraft(record);
+      setFormReady(true);
+    } catch (error) {
+      console.error("Error loading existing audit:", error);
+      setLoadError(error?.message || "This audit could not be opened.");
+    }
+  };
+
+  const discardDraft = async () => {
+    if (!window.confirm(isEditMode ? "Throw away these changes and go back to the saved audit?" : "Throw away this unfinished audit?")) return;
+    await draft.close();
+    navigate(createPageUrl(isEditMode ? `AuditDetails?id=${editingId}` : "Dashboard"));
+  };
+
   useEffect(() => {
     const urlParams = new URLSearchParams(window.location.search);
     const editId = urlParams.get('edit');
@@ -306,13 +349,12 @@ export default function NewAudit() {
     if (editId) {
       setIsEditMode(true);
       setEditingId(editId);
-      loadExistingAudit(editId, false);
     } else if (duplicateId) {
       setIsEditMode(false);
       setEditingId(null);
       setIsDuplicating(true);
-      loadExistingAudit(duplicateId, true);
     }
+    openForm(editId, duplicateId, urlParams.get('draft'));
   }, []);
 
   // Update validation when auditData changes
@@ -330,7 +372,8 @@ export default function NewAudit() {
         throw err;
       });
 
-      if (foundAudit) {
+      if (!foundAudit) throw new Error("This audit no longer exists.");
+      {
         let dataToLoad = { ...foundAudit };
 
         if (isDuplicateLoad) {
@@ -359,6 +402,7 @@ export default function NewAudit() {
           year_built: dataToLoad.year_built?.toString() || "",
           number_of_stories: dataToLoad.number_of_stories?.toString() || "",
           occupancy_hours: {
+            ...dataToLoad.occupancy_hours,
             hours_per_day: dataToLoad.occupancy_hours?.hours_per_day?.toString() || "",
             days_per_week: dataToLoad.occupancy_hours?.days_per_week?.toString() || "",
             weeks_per_year: dataToLoad.occupancy_hours?.weeks_per_year?.toString() || ""
@@ -423,10 +467,9 @@ export default function NewAudit() {
 
         setAuditData(formattedAudit);
       }
-    } catch (error) {
-      console.error("Error loading existing audit:", error);
+    } finally {
+      setIsSubmitting(false);
     }
-    setIsSubmitting(false);
   };
 
   // Enhanced updateData function with validation
@@ -506,6 +549,7 @@ export default function NewAudit() {
         year_built: parseInt(auditData.year_built) || undefined,
         number_of_stories: parseInt(auditData.number_of_stories) || undefined,
         occupancy_hours: {
+          ...auditData.occupancy_hours,
           hours_per_day: parseFloat(auditData.occupancy_hours.hours_per_day) || undefined,
           days_per_week: parseFloat(auditData.occupancy_hours.days_per_week) || undefined,
           weeks_per_year: parseFloat(auditData.occupancy_hours.weeks_per_year) || undefined
@@ -640,6 +684,7 @@ export default function NewAudit() {
         audit = await EnergyAudit.create(processedData);
       }
 
+      await draft.close();
       navigate(createPageUrl(`AuditDetails?id=${audit.id}`));
     } catch (error) {
       setSubmitError(error?.message || "The audit could not be saved. Your entries are still here, so please try again.");
@@ -647,6 +692,17 @@ export default function NewAudit() {
       setIsSubmitting(false);
     }
   };
+
+  if (loadError) {
+    return (
+      <div className="min-h-screen bg-slate-50 p-6">
+        <div className="max-w-xl mx-auto text-center space-y-4 py-16">
+          <p className="text-slate-900">{loadError}</p>
+          <Button onClick={() => navigate(createPageUrl("Dashboard"))}>Back to Dashboard</Button>
+        </div>
+      </div>
+    );
+  }
 
   // The `isLoading` conditional render block is now using `isSubmitting`
   if (isSubmitting && (isEditMode || isDuplicating)) {
@@ -665,6 +721,15 @@ export default function NewAudit() {
   return (
     <div className="min-h-screen bg-slate-50 p-6">
       <div className="max-w-7xl mx-auto">
+        {!isEditMode && !resumed && !draft.savedAt && <UnfinishedAudits newOnly />}
+        {resumed && (
+          <div className="mb-6 bg-blue-50 border border-blue-200 rounded-lg p-4 flex items-center justify-between gap-4 flex-wrap" role="status">
+            <p className="text-sm text-slate-900">
+              {isEditMode ? "These changes were not saved to the audit yet." : "You're continuing where you left off."}
+            </p>
+            <Button size="sm" variant="outline" onClick={discardDraft}>{isEditMode ? "Discard changes" : "Delete this draft"}</Button>
+          </div>
+        )}
         {/* Enhanced Header */}
         <div className="mb-8">
           <div className="flex items-center justify-between mb-4">
@@ -681,6 +746,11 @@ export default function NewAudit() {
               </h1>
               <p className="text-slate-600 mt-2">
                 {steps[currentStep]?.title} - {steps[currentStep]?.description}
+              </p>
+              <p className={`text-sm mt-1 h-5 ${draft.error ? "text-red-700" : "text-slate-500"}`} aria-live="polite">
+                {draft.error
+                  ? `Your latest changes are not saved yet: ${draft.error}`
+                  : draft.savedAt && `Draft saved ${draft.savedAt.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}. ${isEditMode ? "Update the audit on the last step to apply it." : "Create the audit on the last step."}`}
               </p>
             </div>
             <div className="text-right">

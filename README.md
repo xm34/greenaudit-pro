@@ -23,8 +23,8 @@ your PC" the first time. Click **More info → Run anyway**.
 1. Open **Settings → AI** and paste a Gemini API key. It's free: sign in at
    aistudio.google.com and click Get API key (the free tier has daily limits).
    You can switch the provider to Claude and use a paid Anthropic key instead.
-   The AI features use it: bill reading, benchmarking, envelope
-   analysis, recommendations, report text and the Energy Assistant. Everything
+   The AI features use it: bill and nameplate reading, envelope
+   analysis, AI suggestions and the Energy Assistant. Everything
    else works without a key.
 2. Optional: **Settings → Data services** for an NREL API key (solar, utility
    rates, weather), AWS and Pollination.

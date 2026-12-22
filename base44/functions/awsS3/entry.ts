@@ -1,3 +1,4 @@
+import { auditSavings } from '../../../src/lib/savings.js';
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.6';
 import { secrets } from 'base44:runtime';
 import { signAwsRequest, presignS3Url, encodeKeyPath } from '../../shared/awsSigV4.ts';
@@ -213,7 +214,7 @@ export default async function (req) {
           annual_electricity_kwh: audit.energy_data?.annual_electricity_kwh ?? null,
           annual_gas_therms: audit.energy_data?.annual_gas_therms ?? null,
           annual_savings_usd: Array.isArray(audit.recommendations)
-            ? Math.round(audit.recommendations.reduce((sum, rec) => sum + (rec?.estimated_savings || 0), 0))
+            ? auditSavings(audit).totalSavings
             : null,
           recommendation_count: Array.isArray(audit.recommendations) ? audit.recommendations.length : 0,
           location: audit.location || null,

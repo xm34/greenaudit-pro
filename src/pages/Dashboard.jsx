@@ -1,4 +1,6 @@
 import React, { useState, useEffect } from "react";
+import UnfinishedAudits from "../components/audit/UnfinishedAudits";
+import { auditSavings } from "@/lib/savings";
 import { EnergyAudit } from "@/api/entities";
 import { Link } from "react-router-dom";
 import { createPageUrl } from "@/utils";
@@ -58,9 +60,7 @@ export default function Dashboard() {
         EnergyAudit.count({ created_date: { $gte: monthStart.toISOString() } })
       ]);
       setAudits(recent);
-      const totalSavings = recent.reduce((sum, audit) => {
-        return sum + (audit.recommendations?.reduce((recSum, rec) => recSum + (rec.estimated_savings || 0), 0) || 0);
-      }, 0);
+      const totalSavings = recent.reduce((sum, audit) => sum + auditSavings(audit).totalSavings, 0);
       setStats({ totalProjects, activeProjects, completedProjects, totalSavings, addedThisMonth });
     } catch (error) {
       setLoadError(error?.message || "Could not load your projects. Check your connection and try again.");
@@ -71,6 +71,7 @@ export default function Dashboard() {
 
   return (
     <div className="min-h-screen bg-slate-50 p-6">
+      <UnfinishedAudits />
       {/* Hero Section */}
       <div className="mb-8 bg-gradient-to-br from-slate-800 to-slate-900 rounded-2xl shadow-2xl overflow-hidden">
         <div className="p-8 lg:p-12">

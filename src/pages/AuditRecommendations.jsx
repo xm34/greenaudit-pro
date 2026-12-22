@@ -1,4 +1,6 @@
 import React, { useState, useEffect } from "react";
+import SavingsNote from "@/components/analysis/SavingsNote";
+import { combineMeasures } from "@/lib/savings";
 import { EnergyAudit } from "@/api/entities";
 import { useNavigate } from "react-router-dom";
 import { createPageUrl } from "@/utils";
@@ -100,7 +102,7 @@ export default function AuditRecommendations() {
     setAiLoading(true);
     setSuggestError(null);
     try {
-      const sim = await runSimulation(audit, null); // synthetic weather default
+      const sim = await runSimulation(audit, null); // weather for the audit's location
       setSimResults(sim);
       const engine = new AdvancedECMEngine();
       await engine.loadECMDatabase();
@@ -137,13 +139,7 @@ export default function AuditRecommendations() {
     }
   };
 
-  const summaryStats = {
-    totalSavings: recommendations.reduce((sum, rec) => sum + (rec.estimated_savings || 0), 0),
-    totalCO2: recommendations.reduce((sum, rec) => sum + (rec.co2_reduction_tons || 0), 0),
-    totalCost: recommendations.reduce((sum, rec) => sum + (rec.implementation_cost || 0), 0),
-  };
-
-  summaryStats.overallPayback = summaryStats.totalSavings > 0 ? summaryStats.totalCost / summaryStats.totalSavings : null;
+  const summaryStats = combineMeasures(recommendations, audit);
 
   if (isLoading) {
     return (
@@ -285,6 +281,7 @@ export default function AuditRecommendations() {
             </CardContent>
           </Card>
         </div>
+        <SavingsNote combined={summaryStats} />
 
         {/* Recommendations Table */}
         <Card className="shadow-lg bg-white/90 backdrop-blur-sm">

@@ -1,4 +1,7 @@
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.6';
+import { hourlyWeather } from '../../../src/lib/weather.js';
+import { summarizeHours } from '../../../src/lib/climate.js';
+import { paybackPriority, combineMeasures, endUses, energyBaseline, usesElectricHeat } from '../../../src/lib/savings.js';
 import { validateAuditInputs, checkAnalysisResults, sanitizeRecommendations } from '../../shared/auditValidation.ts';
 
 // Share of lighting/plug load still running when the building is unoccupied.
@@ -32,7 +35,7 @@ Deno.serve(async (req) => {
     }
 
     const body = await req.json();
-    const { audit_id, interval_data_file_uri, people_count_override, people_watts_override } = body || {};
+    const { audit_id, interval_data_file_uri } = body || {};
 
     if (!audit_id) {
       return Response.json({ error: 'audit_id is required' }, { status: 400 });
@@ -48,34 +51,24 @@ Deno.serve(async (req) => {
     // Check the inputs are physically plausible before running any physics on them
     const inputCheck = validateAuditInputs(auditData);
 
-    // Apply per-run occupancy overrides for this specific audit (non-persistent)
-    const augmentedAudit = {
-      ...auditData,
-      occupancy_hours: {
-        ...(auditData.occupancy_hours || {}),
-        ...(Number.isFinite(people_count_override) ? { people_count: people_count_override } : {}),
-        ...(Number.isFinite(people_watts_override) ? { people_watts: people_watts_override } : {}),
-      },
-    };
-
     // Compute advanced analysis with preference for 15-min interval-driven bins when available
     let intervalResult = null;
     if (interval_data_file_uri) {
-      intervalResult = await analyzeIntervalData(base44, interval_data_file_uri, augmentedAudit);
+      intervalResult = await analyzeIntervalData(base44, interval_data_file_uri, auditData);
     } else if (Array.isArray(auditData?.energy_data?.monthly_utility_data) && auditData.energy_data.monthly_utility_data.some((m: any) => toNum(m?.electricity_kwh, 0) > 0)) {
       // NEW: synthesize 15-min from monthly when no CSV
-      intervalResult = await analyzeFromMonthly(base44, augmentedAudit);
+      intervalResult = await analyzeFromMonthly(base44, auditData);
     }
     let binAnalysis = intervalResult?.bin_analysis_15min || null;
     if (!binAnalysis) {
-      try { binAnalysis = await runBinAnalysis(base44, augmentedAudit); } catch (e) { console.error("Bin analysis failed:", e); binAnalysis = null; }
+      try { binAnalysis = await runBinAnalysis(base44, auditData); } catch (e) { console.error("Bin analysis failed:", e); binAnalysis = null; }
     }
     const intervalAnalysis = intervalResult?.interval_analysis || auditData.advanced_analysis_results?.interval_analysis || null;
 
     const results = { bin_analysis: binAnalysis, interval_analysis: intervalAnalysis };
 
     // Generate ECM recommendations using EnergyPlus-style equations
-    const recommendations = await generateECMRecommendations(base44, augmentedAudit);
+    const recommendations = await generateECMRecommendations(base44, auditData);
 
     // Cap savings against the building's real annual energy spend and strip impossible values
     const electricityRate = toNum(auditData?.energy_data?.electricity_cost_per_kwh, 0.12) || 0.12;
@@ -86,7 +79,10 @@ Deno.serve(async (req) => {
     const baselineAnnualCost = meteredCost > 0 ? meteredCost : 0;
 
     const cleanRecommendations = sanitizeRecommendations(recommendations, baselineAnnualCost);
-    const resultChecks = checkAnalysisResults(augmentedAudit, results);
+    const resultChecks = checkAnalysisResults(auditData, results);
+    if (binAnalysis && binAnalysis.weather_source !== 'open-meteo_era5') {
+      resultChecks.warnings.push({ field: 'weather', message: `Recorded weather could not be downloaded, so this run used ${binAnalysis.weather_label}. Run it again when you're online for a more accurate result.` });
+    }
     const validation = {
       inputs: inputCheck,
       results: resultChecks,
@@ -95,7 +91,9 @@ Deno.serve(async (req) => {
 
     // Replace only the recommendations this analysis (or the built-in calculator) produced;
     // keep AI suggestions and anything added by hand.
-    const analysisRecs = cleanRecommendations.map((r: any) => ({ ...r, source: 'analysis' }));
+    const analysisRecs = cleanRecommendations.map((r: any) => ({
+      ...r, source: 'analysis', priority: r.ai_generated ? r.priority : paybackPriority(r.simple_payback_years),
+    }));
     const newTitles = new Set(analysisRecs.map((r: any) => String(r.title || '').toLowerCase()));
     const keptRecs = (Array.isArray(auditData?.recommendations) ? auditData.recommendations : []).filter((r: any) =>
       r && !['analysis', 'calculated'].includes(r.source) && !newTitles.has(String(r.title || '').toLowerCase())
@@ -105,7 +103,7 @@ Deno.serve(async (req) => {
       recommendations: [...analysisRecs, ...keptRecs],
     });
 
-    return Response.json({ success: true, results, recommendations: analysisRecs, validation });
+    return Response.json({ success: true, results, recommendations: analysisRecs, combined: combineMeasures([...analysisRecs, ...keptRecs], auditData), validation });
   } catch (error) {
     console.error('Error in runAdvancedAnalysis:', error);
     return Response.json(
@@ -115,95 +113,10 @@ Deno.serve(async (req) => {
   }
 });
 
-// Real-weather helpers (geocoding + hourly temps via Open-Meteo ERA5)
-async function geocodeLocation(query, contactEmail) {
-  const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(query)}`;
-  const res = await fetch(url, {
-    headers: { 'User-Agent': `EnergyAuditPro/1.0 (${contactEmail || 'contact@example.com'})` },
-    signal: AbortSignal.timeout(10000)
-  });
-  if (!res.ok) return null;
-  const data = await res.json();
-  if (!Array.isArray(data) || data.length === 0) return null;
-  const item = data[0];
-  const lat = parseFloat(item.lat);
-  const lon = parseFloat(item.lon);
-  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
-  return { lat, lon, display_name: item.display_name };
-}
-
-async function fetchHourlyTemps(lat, lon) {
-  const url = `https://archive-api.open-meteo.com/v1/era5?latitude=${lat}&longitude=${lon}&start_date=2020-01-01&end_date=2020-12-31&hourly=temperature_2m&temperature_unit=fahrenheit&timezone=UTC`;
-  const res = await fetch(url, { signal: AbortSignal.timeout(20000) });
-  if (!res.ok) return null;
-  const data = await res.json();
-  const time = data?.hourly?.time;
-  const tempsF = data?.hourly?.temperature_2m;
-  if (!Array.isArray(time) || !Array.isArray(tempsF) || time.length !== tempsF.length || time.length === 0) return null;
-  return { time, tempsF };
-}
-
-function getAuditLatLon(audit) {
-  const lat = toNum(audit?.location?.latitude, null);
-  const lon = toNum(audit?.location?.longitude, null);
-  return Number.isFinite(lat) && Number.isFinite(lon) ? { lat, lon } : null;
-}
-
-function getAuditLocationQuery(audit) {
-  const city = audit?.location?.city;
-  const state = audit?.location?.state;
-  const zip = audit?.location?.zip_code;
-  const address = audit?.location?.address;
-  return address || (city && state ? `${city}, ${state}${zip ? ' ' + zip : ''}` : (zip || city || null));
-}
-
-function buildBinsFromHourly(time, tempsF) {
-  const finiteTemps = tempsF.filter((t)=>Number.isFinite(t));
-  if (finiteTemps.length === 0) return null;
-  const minT = Math.min(...finiteTemps);
-  const maxT = Math.max(...finiteTemps);
-  const start = Math.floor(minT/5)*5;
-  const end = Math.ceil(maxT/5)*5;
-  const binMap = new Map();
-  for (let t of finiteTemps) {
-    const key = Math.round(t/5)*5;
-    binMap.set(key, (binMap.get(key) || 0) + 1);
-  }
-  for (let k=start; k<=end; k+=5) { if (!binMap.has(k)) binMap.set(k, 0); }
-  return Array.from(binMap.entries()).sort((a,b)=>a[0]-b[0]).map(([temp_f, hours])=>({ temp_f, hours }));
-}
-
-async function getBinsForAudit(audit) {
-        try {
-          const coords = getAuditLatLon(audit);
-          if (coords) {
-            const hourly = await fetchHourlyTemps(coords.lat, coords.lon);
-            if (hourly) {
-              const bins = buildBinsFromHourly(hourly.time, hourly.tempsF);
-              if (bins && bins.length) return bins;
-            }
-          }
-          const query = getAuditLocationQuery(audit);
-          if (query) {
-            const contactEmail = Deno.env.get('NREL_EMAIL');
-            const geo = await geocodeLocation(query, contactEmail);
-            if (geo) {
-              const hourly = await fetchHourlyTemps(geo.lat, geo.lon);
-              if (hourly) {
-                const bins = buildBinsFromHourly(hourly.time, hourly.tempsF);
-                if (bins && bins.length) return bins;
-              }
-            }
-          }
-        } catch (_e) {}
-        // Fallback synthetic (~warm-dry) scaled to 8760 hrs
-  const pairs = [
-    { temp_f: 30, hours: 400 }, { temp_f: 40, hours: 900 }, { temp_f: 50, hours: 1200 }, { temp_f: 60, hours: 1700 },
-    { temp_f: 70, hours: 1800 }, { temp_f: 80, hours: 1400 }, { temp_f: 90, hours: 1000 }, { temp_f: 100, hours: 360 }
-  ];
-  const total = pairs.reduce((s, p) => s + p.hours, 0);
-  const scale = 8760 / total;
-  return pairs.map(p => ({ temp_f: p.temp_f, hours: Math.round(p.hours * scale) }));
+// Weather bins for the audit's location, with a note of where they came from
+async function getWeatherForAudit(audit) {
+  const weather = await hourlyWeather(audit?.location);
+  return { bins: summarizeHours(weather.hours).bin_data_f, source: weather.source, label: weather.label };
 }
 
 /*
@@ -323,8 +236,8 @@ async function runBinAnalysis(base44, audit) {
   T_cbp = clamp(T_cbp, 35, 80);
 
   // Get temperature bin data (°F bins with hours per bin) from real weather if possible
-  const bins = await getBinsForAudit(audit);
-  // bins guaranteed populated
+  const weather = await getWeatherForAudit(audit);
+  const bins = weather.bins;
 
   // Degree-hour summations
   let annualHeatingBTU = 0;
@@ -386,6 +299,8 @@ async function runBinAnalysis(base44, audit) {
     cooling_kwh: round1(cooling_kWh),
     co2_cooling_tons: round3(co2_cooling_tons),
     co2_heating_tons: round3(co2_heating_tons),
+    weather_source: weather.source,
+    weather_label: weather.label,
     assumptions: {
       stories,
       story_height_ft: storyHeightFt,
@@ -448,41 +363,31 @@ async function analyzeIntervalData(base44, fileUri, audit) {
 
     intervals.sort((a,b)=>a.tsMs-b.tsMs);
 
-    // Fetch hourly weather for audit location (prefer explicit audit coordinates)
-    let hourly = null;
-    try {
-      const coords = getAuditLatLon(audit);
-      if (coords) {
-        hourly = await fetchHourlyTemps(coords.lat, coords.lon);
-      }
-      if (!hourly) {
-        const query = getAuditLocationQuery(audit);
-        if (query) {
-          const contactEmail = Deno.env.get('NREL_EMAIL');
-          const geo = await geocodeLocation(query, contactEmail);
-          if (geo) hourly = await fetchHourlyTemps(geo.lat, geo.lon);
-        }
-      }
-    } catch (_e) {}
-
-    let temps = [];
-    if (hourly?.time?.length && hourly?.tempsF?.length && hourly.time.length === hourly.tempsF.length) {
-      // Build interpolator aligned to interval timestamps
-      const timeMs = hourly.time.map(t => new Date(t).getTime());
-      const vals = hourly.tempsF;
-      let idx = 0;
-      for (const r of intervals) {
-        while (idx + 1 < timeMs.length && timeMs[idx + 1] <= r.tsMs) idx++;
-        const t0 = timeMs[idx]; const t1 = timeMs[Math.min(idx+1, timeMs.length-1)];
-        const v0 = vals[idx]; const v1 = vals[Math.min(idx+1, vals.length-1)];
-        const frac = t1 > t0 ? (r.tsMs - t0) / (t1 - t0) : 0;
-        const tempF = (v0 != null && v1 != null) ? (v0 + (v1 - v0) * Math.max(0, Math.min(1, frac))) : null;
-        temps.push(tempF);
-      }
-    } else {
-      // No weather available
-      temps = new Array(intervals.length).fill(null);
+    // Recorded weather for the same dates as the meter data
+    const stamp = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+    const weather = await hourlyWeather(audit?.location, { start: stamp(intervals[0].tsMs), end: stamp(intervals[intervals.length - 1].tsMs) });
+    if (weather.source !== 'open-meteo_era5') {
+      // Typical weather can't be matched to real meter readings, so only the load profile is reported
+      const hours = Object.keys(hourBuckets).map(Number).sort((a, b) => a - b);
+      const averageKw = totalKWh / (count * 0.25);
+      return {
+        interval_analysis: {
+          peak_demand_kw: Number(peakKW.toFixed(2)),
+          average_load_kw: Number(averageKw.toFixed(2)),
+          load_factor_percent: peakKW > 0 ? Number(((averageKw / peakKW) * 100).toFixed(1)) : 0,
+          total_kwh: Math.round(totalKWh),
+          load_profile_data: hours.map((h) => ({ hour: h, average_kw: Number((hourBuckets[h].sum / hourBuckets[h].n).toFixed(2)) })),
+          intervals_parsed: intervals.length,
+          intervals_aligned: 0,
+        },
+        bin_analysis_15min: null,
+      };
     }
+    const tempAt = new Map(weather.hours.map((h) => [`${h.year}-${h.month}-${h.day}-${h.hour}`, h.tempF]));
+    const temps = intervals.map((r) => {
+      const d = new Date(r.tsMs);
+      return tempAt.get(`${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}-${d.getHours()}`) ?? null;
+    });
 
     // Build 5°F bins with 15-min weighting
     const binMap = new Map(); // key -> {count, hours, sum_kw, min_kw, max_kw}
@@ -562,6 +467,8 @@ async function analyzeIntervalData(base44, fileUri, audit) {
       heating_therms: 0,
       cooling_kwh: Number(coolingKwh.toFixed(1)),
       bins_5f,
+      weather_source: weather.source,
+      weather_label: weather.label,
       assumptions: {
         method: '15min_interval_regression',
         base_kw: Number((base_kw||0).toFixed(2)),
@@ -615,35 +522,17 @@ async function analyzeFromMonthly(base44, audit) {
       return { interval_analysis: null, bin_analysis_15min: null };
     }
 
-    // Geocode + hourly temps for alignment (2020 ERA5 as in other flows)
-    let hourly = null;
-    try {
-      const coords = getAuditLatLon(audit);
-      if (coords) {
-        hourly = await fetchHourlyTemps(coords.lat, coords.lon);
-      }
-      if (!hourly) {
-        const query = getAuditLocationQuery(audit);
-        if (query) {
-          const contactEmail = Deno.env.get('NREL_EMAIL');
-          const geo = await geocodeLocation(query, contactEmail);
-          if (geo) hourly = await fetchHourlyTemps(geo.lat, geo.lon);
-        }
-      }
-    } catch (_e) {}
-    if (!hourly?.time?.length || !hourly?.tempsF?.length || hourly.time.length !== hourly.tempsF.length) {
-      return { interval_analysis: null, bin_analysis_15min: null };
-    }
+    const weather = await hourlyWeather(audit?.location);
+    if (weather.source !== 'open-meteo_era5') return { interval_analysis: null, bin_analysis_15min: null };
+    const tempsF = weather.hours.map((h) => h.tempF);
 
     // Build hourly weights by temperature deviation around 60°F, then scale to monthly totals
     const bp = 60;
-    const time = hourly.time; const tempsF = hourly.tempsF;
-    const hourWeights = new Array(time.length).fill(0);
+    const hourWeights = new Array(tempsF.length).fill(0);
     const monthHours = Array.from({length:12}, ()=>({ idxs: [], sumW: 0 }));
 
-    for (let i=0; i<time.length; i++) {
-      const ts = new Date(time[i]);
-      const m = ts.getUTCMonth();
+    for (let i=0; i<tempsF.length; i++) {
+      const m = weather.hours[i].month - 1;
       const T = tempsF[i];
       const w = 0.3 + 0.7 * Math.min(1, Math.max(0, Math.abs((T ?? bp) - bp) / 30)); // 0.3..1.0
       hourWeights[i] = w;
@@ -652,7 +541,8 @@ async function analyzeFromMonthly(base44, audit) {
     }
 
     // Distribute monthly kWh to each hour, then expand to 15-min intervals
-    const intervals = []; // {tsMs, kW}
+    const intervals = []; // {kW}
+    const temps = [];
     let peakKW = 0; let totalKWh = 0; let count = 0;
     const hourBuckets = {};
 
@@ -660,35 +550,18 @@ async function analyzeFromMonthly(base44, audit) {
       const monthKwh = monthly[m] || 0;
       const sumW = monthHours[m].sumW || 0;
       for (const i of monthHours[m].idxs) {
-        const ts = new Date(time[i]);
-        const kwhHour = sumW > 0 ? monthKwh * (hourWeights[i] / sumW) : 0;
-        const kW = kwhHour; // since 1 hour period
-        // Expand to 4 quarters
+        const kW = sumW > 0 ? monthKwh * (hourWeights[i] / sumW) : 0; // kWh over one hour = kW
+        const h = weather.hours[i].hour;
+        if (!hourBuckets[h]) hourBuckets[h] = { sum: 0, n: 0 };
         for (let q=0; q<4; q++) {
-          const tsMs = ts.getTime() + q * 15 * 60 * 1000;
-          intervals.push({ tsMs, kW });
+          intervals.push({ kW });
+          temps.push(tempsF[i]);
           peakKW = Math.max(peakKW, kW);
           totalKWh += kW * 0.25;
           count += 1;
-          const h = new Date(tsMs).getHours();
-          if (!hourBuckets[h]) hourBuckets[h] = { sum: 0, n: 0 };
           hourBuckets[h].sum += kW; hourBuckets[h].n += 1;
         }
       }
-    }
-
-    // Interpolate temps to 15-min intervals
-    const timeMs = time.map(t => new Date(t).getTime());
-    const vals = tempsF;
-    const temps = [];
-    let idx = 0;
-    for (const r of intervals) {
-      while (idx + 1 < timeMs.length && timeMs[idx + 1] <= r.tsMs) idx++;
-      const t0 = timeMs[idx]; const t1 = timeMs[Math.min(idx+1, timeMs.length-1)];
-      const v0 = vals[idx]; const v1 = vals[Math.min(idx+1, vals.length-1)];
-      const frac = t1 > t0 ? (r.tsMs - t0) / (t1 - t0) : 0;
-      const tempF = (v0 != null && v1 != null) ? (v0 + (v1 - v0) * Math.max(0, Math.min(1, frac))) : null;
-      temps.push(tempF);
     }
 
     // Build 5°F bins with 15-min weighting
@@ -764,6 +637,8 @@ async function analyzeFromMonthly(base44, audit) {
       heating_therms: 0,
       cooling_kwh: Number(coolingKwh.toFixed(1)),
       bins_5f,
+      weather_source: weather.source,
+      weather_label: weather.label,
       assumptions: {
         method: 'synthetic_15min_from_monthly',
         base_kw: Number((base_kw||0).toFixed(2)),
@@ -775,131 +650,6 @@ async function analyzeFromMonthly(base44, audit) {
   } catch (_e) {
     return { interval_analysis: null, bin_analysis_15min: null };
   }
-}
-
-// EnergyPlus-style engine: compute annual energy using heat balance equations and bin weather
-function epComputeAnnual(audit, overrides = {}) {
-  // Geometry and envelope (same basis as runBinAnalysis but supports overrides)
-  const floorArea = toNum(audit.floor_area, 0) || 1000;
-  const stories = Math.max(1, Math.round(toNum(audit.number_of_stories, 1)));
-  const storyHeightFt = 10;
-  const buildingHeightFt = storyHeightFt * stories;
-  const perimeterFt = 4 * Math.sqrt(floorArea / stories);
-  const wallAreaFt2 = perimeterFt * buildingHeightFt;
-  const roofAreaFt2 = floorArea / stories;
-
-  const baseRWall = clampMin(toNum(audit.building_envelope?.wall_construction?.insulation_r_value, 13), 1);
-  const R_wall = overrides.wall_r_value ? clampMin(toNum(overrides.wall_r_value, baseRWall), 1) : baseRWall;
-  const R_roof = clampMin(toNum(audit.building_envelope?.roof_construction?.insulation_r_value, 30), 1);
-  const U_wall = 1 / R_wall;
-  const U_roof = 1 / R_roof;
-  const providedWindowArea = (audit.windows_doors?.windows || []).reduce((sum, w) => sum + toNum(w?.total_area_sqft, 0), 0);
-  const windowAreaFt2 = providedWindowArea > 0 ? providedWindowArea : 0.15 * wallAreaFt2;
-  const U_window = 0.5; // double-pane default
-
-  const ach = naturalAchFromAudit(audit);
-  const volumeFt3 = floorArea * storyHeightFt; // floor_area is total floor area across all stories
-  const cfm = (ach * volumeFt3) / 60;
-  const UA_infiltration = 1.08 * cfm; // BTU/hr-F
-
-  const UA_total = U_wall * wallAreaFt2 + U_roof * roofAreaFt2 + U_window * windowAreaFt2 + UA_infiltration;
-
-  // Internal gains (lighting/equipment baseline, then apply overrides)
-  const lightWattsProvided = (audit.lighting_systems || []).reduce((sum, z) => sum + (toNum(z.wattage_per_fixture, 0) * toNum(z.quantity, 0)), 0);
-  const equipWattsProvided = (audit.appliances_equipment || []).reduce((sum, a) => sum + (toNum(a.power_rating_watts, 0) * toNum(a.quantity, 0)), 0);
-  let lightingW = lightWattsProvided > 0 ? lightWattsProvided : 1.0 * floorArea;
-  let equipmentW = equipWattsProvided > 0 ? equipWattsProvided : 0.75 * floorArea;
-  if (Number.isFinite(overrides.delta_lighting_watts)) {
-    lightingW = Math.max(0, lightingW + overrides.delta_lighting_watts);
-  }
-
-  // Annual operating hours estimate
-  const hoursPerDay = toNum(audit.occupancy_hours?.hours_per_day, 10) || 10;
-  const daysPerWeek = toNum(audit.occupancy_hours?.days_per_week, 5) || 5;
-  const weeksPerYear = toNum(audit.occupancy_hours?.weeks_per_year, 52) || 52;
-  const opHours = hoursPerDay * daysPerWeek * weeksPerYear; // ~2600 default
-
-  // People gains (sensible)
-  const peopleCount = toNum(audit.occupancy_hours?.people_count, Math.max(1, Math.round(floorArea / 200)));
-  const occupancyDuty = clamp(opHours / 8760, 0, 1);
-  const peopleWattsPerPerson = toNum(audit.occupancy_hours?.people_watts, 60);
-  const Q_people_BTUh = peopleCount * peopleWattsPerPerson * 3.412 * occupancyDuty;
-  const Q_internal_BTUh = (lightingW + equipmentW) * 3.412 * (occupancyDuty + UNOCCUPIED_LOAD_FRACTION * (1 - occupancyDuty)) + Q_people_BTUh;
-
-  // Solar gains (average) via windows
-  const Q_solar_avg_BTUh = windowAreaFt2 * 8; // proxy per EP Eng Ref guidance for simple method
-
-  const T_heat_set = 68; const T_cool_set = 75;
-  let T_hbp = clamp(T_heat_set - Q_internal_BTUh / UA_total, 35, 75);
-  let T_cbp = clamp(T_cool_set - (Q_internal_BTUh + Q_solar_avg_BTUh) / UA_total, 35, 80);
-
-  // Weather bins
-  // NOTE: We rely on same bin source as runBinAnalysis; this function expects caller to pass bins for performance.
-  // For simplicity within this server function, fetch bins synchronously using the audit location each call.
-  // In practice we'd cache, but this is acceptable for audit-scale calls.
-  const bins = globalThis.__cachedBins || null; // simple cache
-
-  // Since we can't await here (non-async), epComputeAnnual is used only inside async wrapper below that populates bins.
-  return {
-    __needs_bins: true,
-    computeWithBins: (binData) => {
-      let annualHeatingBTU = 0; let annualCoolingBTU = 0;
-      for (const bin of binData) {
-        const T = toNum(bin.temp_f, null); const H = toNum(bin.hours, 0);
-        if (T === null || H <= 0) continue;
-        const heatRate = UA_total * Math.max(T_hbp - T, 0);
-        annualHeatingBTU += heatRate * H;
-        const coolRate = Math.max(UA_total * (T - T_cbp), 0);
-        annualCoolingBTU += coolRate * H;
-      }
-
-      // HVAC performance
-      const coolingEER = Number.isFinite(overrides.cooling_eer) ? overrides.cooling_eer : auditCoolingEER(audit);
-      const cooling_kWh = annualCoolingBTU / (coolingEER * 1000); // EER is BTU per watt-hour
-
-      let heating_therms = 0; let heating_kWh = 0;
-      const heatingFuel = overrides.heating_fuel || 'gas';
-      if (heatingFuel === 'electric') {
-        const COP = Number.isFinite(overrides.heating_cop) ? overrides.heating_cop : 3.0;
-        heating_kWh = annualHeatingBTU / (COP * 3412);
-      } else {
-        const AFUE = Number.isFinite(overrides.heating_afue) ? overrides.heating_afue : 0.9;
-        heating_therms = annualHeatingBTU / (100000 * AFUE);
-      }
-
-      // Other end-uses
-      const lighting_kwh = (lightingW * opHours) / 1000;
-      const equipment_kwh = (equipmentW * opHours) / 1000;
-      const fans_kwh = 0.05 * cooling_kWh; // simple proxy
-
-      const electricityRate = audit.energy_data?.electricity_cost_per_kwh || 0.12;
-      const gasRate = audit.energy_data?.gas_cost_per_therm || 1.25;
-
-      const total_kwh = lighting_kwh + equipment_kwh + fans_kwh + cooling_kWh + heating_kWh;
-      const total_therms = heating_therms;
-      const annual_cost = total_kwh * electricityRate + total_therms * gasRate;
-
-      const CO2_tons_per_kWh = 0.000417; const CO2_tons_per_therm = 0.0053;
-      const co2_total = total_kwh * CO2_tons_per_kWh + total_therms * CO2_tons_per_therm;
-
-      return {
-        totals: {
-          electric_kwh: round1(total_kwh),
-          gas_therms: round1(total_therms),
-          annual_cost: Math.round(annual_cost),
-          co2_tons: round3(co2_total),
-        },
-        end_uses: {
-          cooling_kwh: round1(cooling_kWh),
-          heating_kwh: round1(heating_kWh),
-          heating_therms: round1(heating_therms),
-          lighting_kwh: Math.round(lighting_kwh),
-          equipment_kwh: Math.round(equipment_kwh),
-          fans_kwh: Math.round(fans_kwh),
-        },
-      };
-    },
-  };
 }
 
 // Generate ECM Recommendations via EP-style baseline vs scenario simulation
@@ -928,24 +678,19 @@ async function generateECMRecommendations(base44, audit) {
         // Load ECM database for incentives/maintenance/demand reduction percents
         const ecmDb = await base44.entities.ECMDatabase.list().catch(() => []);
 
-        function getDbMatch(title, category) {
+        function getDbMatch(title) {
           if (!Array.isArray(ecmDb) || ecmDb.length === 0) return null;
           const t = (title || '').toLowerCase();
-          const c = (category || '').toLowerCase();
-          // simple contains matching
+          if (!t) return null;
           return ecmDb.find(e => {
             const name = (e.name || '').toLowerCase();
-            const cat = (e.category || '').toLowerCase();
             const sub = (e.subcategory || '').toLowerCase();
-            return (
-              (t && (name.includes(t) || t.includes(name) || sub.includes(t))) ||
-              (c && cat === c)
-            );
+            return (name && (name.includes(t) || t.includes(name))) || (sub && sub.includes(t));
           }) || null;
         }
 
-        function computeFinancials(baseAnnualSavingsUSD, baseCostUSD, category, title) {
-          const match = getDbMatch(title, category);
+        function computeFinancials(baseAnnualSavingsUSD, baseCostUSD, title, lifespan) {
+          const match = getDbMatch(title);
           // Incentives
           let incentivePct = 0;
           if (match?.cost_data?.incentives_available && Number.isFinite(match?.cost_data?.typical_incentive_percent)) {
@@ -957,8 +702,7 @@ async function generateECMRecommendations(base44, audit) {
           // Maintenance (annual % of initial)
           let maintenancePct = 0;
           if (Number.isFinite(match?.technical_specs?.maintenance_factor)) {
-            const m = match.technical_specs.maintenance_factor;
-            maintenancePct = m > 1 ? m / 100 : m;
+            maintenancePct = match.technical_specs.maintenance_factor / 100; // stored as a percent: 1.0 = 1%
           }
           const maintenanceAnnual = netCost * maintenancePct;
 
@@ -974,8 +718,10 @@ async function generateECMRecommendations(base44, audit) {
 
           const firstYearSavingsUSD = Math.max(0, (baseAnnualSavingsUSD || 0) + demandSavingsUSD - maintenanceAnnual);
 
-          const npv = calculateNPVAdvanced(firstYearSavingsUSD, netCost, fin.analysisYears, fin.discountRate, fin.escalationRate, maintenanceAnnual);
-          const irr = calculateIRRAdvanced(firstYearSavingsUSD, netCost, fin.analysisYears, fin.escalationRate, maintenanceAnnual);
+          // Upkeep is already taken out of the first-year savings; count no years beyond the measure's life
+          const years = lifespan > 0 ? Math.min(lifespan, fin.analysisYears) : fin.analysisYears;
+          const npv = calculateNPVAdvanced(firstYearSavingsUSD, netCost, years, fin.discountRate, fin.escalationRate);
+          const irr = calculateIRRAdvanced(firstYearSavingsUSD, netCost, years, fin.escalationRate);
           const payback = firstYearSavingsUSD > 0 ? Math.round((netCost / firstYearSavingsUSD) * 10) / 10 : null;
 
           return { netCost, firstYearSavingsUSD, npv, irr, payback };
@@ -994,10 +740,13 @@ async function generateECMRecommendations(base44, audit) {
           }
         }
 
+        const electricHeat = usesElectricHeat(audit);
+        const baselineCOP = hvacSystems.some((s) => s.system_type === 'heat_pump') ? 2.5 : 1;
+
         // Helper: fetch climate bins once per call and reuse across every ECM scenario
         let binsPromise = null;
         async function getBins() {
-          if (!binsPromise) binsPromise = getBinsForAudit(audit);
+          if (!binsPromise) binsPromise = getWeatherForAudit(audit).then((w) => w.bins);
           return await binsPromise;
         }
 
@@ -1063,12 +812,12 @@ async function generateECMRecommendations(base44, audit) {
           const cooling_kWh = annualCoolingBTU / (coolingEER * 1000); // EER is BTU per watt-hour
 
           let heating_therms = 0; let heating_kWh = 0;
-          const heatingFuel = overrides.heating_fuel || 'gas';
+          const heatingFuel = overrides.heating_fuel || (electricHeat ? 'electric' : 'gas');
           if (heatingFuel === 'electric') {
-            const COP = Number.isFinite(overrides.heating_cop) ? overrides.heating_cop : 3.0;
+            const COP = Number.isFinite(overrides.heating_cop) ? overrides.heating_cop : baselineCOP;
             heating_kWh = annualHeatingBTU / (COP * 3412);
           } else {
-            const AFUE = Number.isFinite(overrides.heating_afue) ? overrides.heating_afue : 0.9;
+            const AFUE = Number.isFinite(overrides.heating_afue) ? overrides.heating_afue : baselineAFUE;
             heating_therms = annualHeatingBTU / (100000 * AFUE);
           }
 
@@ -1093,6 +842,27 @@ async function generateECMRecommendations(base44, audit) {
 
         const base = await computeWithOverrides({ heating_afue: baselineAFUE });
 
+        // The model is fitted to the bills: when it predicts more heating or cooling than was
+        // billed, savings on that end use are scaled down to match.
+        const energyBase = energyBaseline(audit);
+        const uses = endUses(audit, energyBase);
+        const fit = (billed, modelled) => (billed > 0 && modelled > 0 ? Math.min(1, billed / modelled) : 1);
+        const thermFit = energyBase.thermsMetered ? fit(uses.therms.hvac, base?.end_uses.heating_therms) : 1;
+        const heatKwhFit = energyBase.kwhMetered ? fit(uses.heatingKwh, base?.end_uses.heating_kwh) : 1;
+        const coolFit = energyBase.kwhMetered ? fit(uses.cooling, base?.end_uses.cooling_kwh) : 1;
+        // Yearly savings of a scenario against the baseline, by fuel and in dollars and CO2
+        const savedBy = (after) => {
+          const drop = (key) => base.end_uses[key] - after.end_uses[key];
+          const kwh = drop('lighting_kwh') + drop('equipment_kwh') + (drop('cooling_kwh') + drop('fans_kwh')) * coolFit + drop('heating_kwh') * heatKwhFit;
+          const therms = drop('heating_therms') * thermFit;
+          return {
+            kwh, therms,
+            annualSavings: Math.max(0, kwh * electricityRate + therms * gasRate),
+            co2Saved: Math.max(0, kwh * 0.000417 + therms * 0.0053),
+          };
+        };
+        const energyFields = (s, share = 1) => ({ annual_kwh_savings: Math.round(s.kwh * share), annual_therms_savings: Math.round(s.therms * share) });
+
         let engineered = [];
 
         // 1) Envelope: Wall insulation to R-20
@@ -1100,8 +870,8 @@ async function generateECMRecommendations(base44, audit) {
         if (base && (!wallR || wallR < 20)) {
           const after = await computeWithOverrides({ wall_r_value: 20 });
           if (after) {
-            const annualSavings = Math.max(0, base.totals.annual_cost - after.totals.annual_cost);
-            const co2Saved = Math.max(0, base.totals.co2_tons - after.totals.co2_tons);
+            const saved = savedBy(after);
+            const { annualSavings, co2Saved } = saved;
             const nStories = Math.max(1, Math.round(toNum(audit.number_of_stories, 1))); const wallArea = (4 * Math.sqrt(floorArea / nStories)) * (10 * nStories);
             const cost = Math.round((wallArea || floorArea * 0.4) * 2.5);
             engineered.push({
@@ -1110,6 +880,7 @@ async function generateECMRecommendations(base44, audit) {
               description: `Upgrade wall insulation from ${wallR ? `R-${wallR}` : 'unknown'} to R-20`,
               specificModel: `Insulation to achieve R-20`,
               estimated_savings: Math.round(annualSavings),
+              ...energyFields(saved),
               co2_reduction_tons: round3(co2Saved),
               implementation_cost: cost,
               simple_payback_years: annualSavings > 0 ? Math.round((cost / annualSavings) * 10) / 10 : null,
@@ -1126,8 +897,8 @@ async function generateECMRecommendations(base44, audit) {
         if (base && (!roofR || roofR < 30)) {
           const after = await computeWithOverrides({ roof_r_value: 30, heating_afue: baselineAFUE });
           if (after) {
-            const annualSavings = Math.max(0, base.totals.annual_cost - after.totals.annual_cost);
-            const co2Saved = Math.max(0, base.totals.co2_tons - after.totals.co2_tons);
+            const saved = savedBy(after);
+            const { annualSavings, co2Saved } = saved;
             const roofArea = floorArea / Math.max(1, Math.round(toNum(audit.number_of_stories, 1)));
             const cost = Math.round(roofArea * 2.0);
             engineered.push({
@@ -1136,6 +907,7 @@ async function generateECMRecommendations(base44, audit) {
               description: `Increase roof insulation to R-30`,
               specificModel: `Blown-in insulation to achieve R-30`,
               estimated_savings: Math.round(annualSavings),
+              ...energyFields(saved),
               co2_reduction_tons: round3(co2Saved),
               implementation_cost: cost,
               simple_payback_years: annualSavings > 0 ? Math.round((cost / annualSavings) * 10) / 10 : null,
@@ -1158,8 +930,8 @@ async function generateECMRecommendations(base44, audit) {
               const deltaW = -(watts * (1 - ledFactor)) * quantity;
               const after = await computeWithOverrides({ delta_lighting_watts: deltaW });
               if (after) {
-                const annualSavings = Math.max(0, base.totals.annual_cost - after.totals.annual_cost);
-                const co2Saved = Math.max(0, base.totals.co2_tons - after.totals.co2_tons);
+                const saved = savedBy(after);
+                const { annualSavings, co2Saved } = saved;
                 const cost = quantity * (system.fixture_type === 'high_bay' ? 250 : 75);
                 if (annualSavings > 10) {
                   engineered.push({
@@ -1168,6 +940,7 @@ async function generateECMRecommendations(base44, audit) {
                     description: `Replace ${system.lamp_type} with LED`,
                     specificModel: `${Math.round(watts * ledFactor)}W LED fixtures (${quantity} units)`,
                     estimated_savings: Math.round(annualSavings),
+              ...energyFields(saved),
                     co2_reduction_tons: round3(co2Saved),
                     implementation_cost: cost,
                     simple_payback_years: annualSavings > 0 ? Math.round((cost / annualSavings) * 10) / 10 : null,
@@ -1183,13 +956,19 @@ async function generateECMRecommendations(base44, audit) {
         }
 
         // 3) HVAC cooling efficiency upgrade to EER 16 (per system; evaluated vs baseline)
-        for (const system of hvacSystems) {
+        const coolingSystems = hvacSystems.filter((s) => coolingEerFromRating(s));
+        const coolingCapacity = coolingSystems.reduce((sum, s) => sum + toNum(s.capacity_btu, 0), 0);
+        for (const system of coolingSystems) {
           const currentEff = coolingEerFromRating(system);
+          // Each unit carries its share of the building's cooling
+          const capacity = toNum(system.capacity_btu, 0);
+          const share = coolingCapacity > 0 && capacity > 0 ? capacity / coolingCapacity : 1 / coolingSystems.length;
           if (base && currentEff && currentEff < 14) {
             const after = await computeWithOverrides({ cooling_eer: 16 });
             if (after) {
-              const annualSavings = Math.max(0, base.totals.annual_cost - after.totals.annual_cost);
-              const co2Saved = Math.max(0, base.totals.co2_tons - after.totals.co2_tons);
+              const saved = savedBy(after);
+              const annualSavings = saved.annualSavings * share;
+              const co2Saved = saved.co2Saved * share;
               const cost = Math.round((toNum(system.capacity_btu, floorArea * 30)) * 0.08);
               if (annualSavings > 50) {
                 engineered.push({
@@ -1198,6 +977,7 @@ async function generateECMRecommendations(base44, audit) {
                   description: `Upgrade cooling from about EER ${currentEff.toFixed(1)} to EER 16 (about 18 SEER)`,
                   specificModel: `High-efficiency heat pump / RTU`,
                   estimated_savings: Math.round(annualSavings),
+              ...energyFields(saved, share),
                   co2_reduction_tons: round3(co2Saved),
                   implementation_cost: cost,
                   simple_payback_years: annualSavings > 0 ? Math.round((cost / annualSavings) * 10) / 10 : null,
@@ -1212,21 +992,22 @@ async function generateECMRecommendations(base44, audit) {
         }
 
         // 3b) Heating system upgrade to 95% AFUE (if baseline AFUE is low)
-        if (base && baselineAFUE < 0.92) {
+        if (base && !electricHeat && baselineAFUE < 0.92) {
           const after = await computeWithOverrides({ heating_afue: 0.95 });
           if (after) {
-            const annualSavings = Math.max(0, base.totals.annual_cost - after.totals.annual_cost);
-            const co2Saved = Math.max(0, base.totals.co2_tons - after.totals.co2_tons);
+            const saved = savedBy(after);
+            const { annualSavings, co2Saved } = saved;
             const furnace = (hvacSystems || []).find(s => (s.system_type === 'furnace' || s.system_type === 'boiler') && s.capacity_btu);
             const capacity = toNum(furnace?.capacity_btu, floorArea * 30);
             const cost = Math.round((capacity || floorArea * 30) * 0.04);
             if (annualSavings > 25) {
               engineered.push({
                 category: 'HVAC',
-                title: 'High-Efficiency Furnace Upgrade',
+                title: furnace?.system_type === 'boiler' ? 'High-Efficiency Boiler Upgrade' : 'High-Efficiency Furnace Upgrade',
                 description: `Upgrade heating from ~${Math.round(baselineAFUE*100)}% AFUE to 95% AFUE`,
-                specificModel: `Condensing furnace (95% AFUE)`,
+                specificModel: `Condensing ${furnace?.system_type === 'boiler' ? 'boiler' : 'furnace'} (95% AFUE)`,
                 estimated_savings: Math.round(annualSavings),
+              ...energyFields(saved),
                 co2_reduction_tons: round3(co2Saved),
                 implementation_cost: cost,
                 simple_payback_years: annualSavings > 0 ? Math.round((cost / annualSavings) * 10) / 10 : null,
@@ -1315,6 +1096,8 @@ async function generateECMRecommendations(base44, audit) {
               description: 'Install rooftop PV to offset site electricity consumption (PVWatts-based or estimated).',
               specificModel: pv?.system_metrics?.tracking_type ? `${pv.system_metrics.tracking_type} tracking` : 'PV system',
               estimated_savings: Math.round(annualSavings),
+              annual_kwh_savings: Math.round(offsetKwh),
+              annual_therms_savings: 0,
               co2_reduction_tons: round3(co2Saved),
               implementation_cost: estimated_cost,
               simple_payback_years: annualSavings > 0 ? Math.round((estimated_cost / annualSavings) * 10) / 10 : null,
@@ -1328,7 +1111,7 @@ async function generateECMRecommendations(base44, audit) {
 
         // Recalculate engineered ECM financials with audit assumptions, demand, incentives, maintenance
         const recomputedEngineered = engineered.map((rec) => {
-          const extras = computeFinancials(rec.estimated_savings || 0, rec.implementation_cost || 0, rec.category, rec.title);
+          const extras = computeFinancials(rec.estimated_savings || 0, rec.implementation_cost || 0, rec.title, rec.lifespan_years);
           return {
             ...rec,
             estimated_savings: Math.round(extras.firstYearSavingsUSD),
@@ -1421,6 +1204,8 @@ AUDIT DATA (trimmed):\n${JSON.stringify(minimalAudit).slice(0, 7000)}`;
             description: rec.description || '',
             specificModel: rec.specificModel || undefined,
             estimated_savings: Math.round(es || 0),
+            annual_kwh_savings: Number.isFinite(rec.savings_kwh) ? Math.round(rec.savings_kwh) : undefined,
+            annual_therms_savings: Number.isFinite(rec.savings_therms) ? Math.round(rec.savings_therms) : undefined,
             co2_reduction_tons: Number.isFinite(rec.co2_reduction_tons) ? round3(rec.co2_reduction_tons) : undefined,
             implementation_cost: Number.isFinite(rec.implementation_cost) ? Math.round(rec.implementation_cost) : undefined,
             simple_payback_years: Number.isFinite(rec.simple_payback_years) ? rec.simple_payback_years : payback,
@@ -1441,7 +1226,7 @@ AUDIT DATA (trimmed):\n${JSON.stringify(minimalAudit).slice(0, 7000)}`;
         const aiListRaw = await generateAiEcmSuggestions().catch(() => []);
         const aiMapped = aiListRaw.map(sanitizeAndMap);
         const aiMappedRecalc = aiMapped.map((rec) => {
-          const extras = computeFinancials(rec.estimated_savings || (rec.cost_savings_usd || 0), rec.implementation_cost || 0, rec.category, rec.title);
+          const extras = computeFinancials(rec.estimated_savings || (rec.cost_savings_usd || 0), rec.implementation_cost || 0, rec.title, rec.lifespan_years);
           return {
             ...rec,
             estimated_savings: Math.round(extras.firstYearSavingsUSD),

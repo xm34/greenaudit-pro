@@ -169,6 +169,7 @@ export default function QRScannerTab({ scans, onScansChange }) {
                         <Label className="text-xs text-slate-600" htmlFor={`scan-${index}-${field}`}>{label}</Label>
                         <Input
                           id={`scan-${index}-${field}`}
+                          type={["capacity_btu", "age_years"].includes(field) ? "number" : "text"}
                           className="h-8 bg-white"
                           value={scan[field] ?? ""}
                           onChange={(e) => updateScan(index, field, e.target.value)}

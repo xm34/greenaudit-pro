@@ -1,5 +1,6 @@
 import React from "react";
 import { CloudSun } from "lucide-react";
+import { isRealWeather } from "@/lib/weather";
 
 /** Says how the actual savings were worked out and how far to trust them. */
 export default function SavingsMethodNote({ savings }) {
@@ -17,7 +18,9 @@ export default function SavingsMethodNote({ savings }) {
   ].filter(Boolean);
   return (
     <Note>
-      Savings are corrected for weather. Baseline: {savings.baseline_from}, {savings.baseline_start} to {savings.baseline_end}. Weather: {savings.weather_label}.
+      {isRealWeather(savings.weather_source)
+        ? "Savings are corrected for weather."
+        : "Recorded weather could not be downloaded, so savings are corrected for the season only. Recalculate when you're online."} Baseline: {savings.baseline_from}, {savings.baseline_start} to {savings.baseline_end}. Weather: {savings.weather_label}.
       {fits.length > 0 && ` Weather explains ${fits.join(" and ")} of how the baseline bills vary from month to month.`}
       {savings.days_measured < 335 && ` Only ${savings.days_measured} days are measured so far, so the yearly figure is a projection.`}
       {savings.weather_partial && " Weather for the most recent days isn't published yet. Recalculate in about a week."}

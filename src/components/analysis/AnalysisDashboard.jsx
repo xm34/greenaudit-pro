@@ -1,6 +1,6 @@
 import React, { useState, useCallback, useEffect } from 'react';
 import SavingsNote from "@/components/analysis/SavingsNote";
-import { combineMeasures } from "@/lib/savings";
+import { combineMeasures, energyBaseline } from "@/lib/savings";
 import { Link } from 'react-router-dom';
 import { createPageUrl } from '@/utils';
 import { EnergyAudit } from '@/api/entities';
@@ -243,6 +243,11 @@ export default function AnalysisDashboard({ audit, onAuditUpdate }) {
                     </p>
                   </div>
                 </div>
+                {Number(activeAudit.advanced_analysis_results.bin_analysis?.heating_therms) > energyBaseline(activeAudit).therms && energyBaseline(activeAudit).thermsMetered && (
+                  <p className="text-sm text-slate-600 mt-3">
+                    This model comes out higher than the gas bills ({formatNumber(energyBaseline(activeAudit).therms)} therms), so the savings below are scaled down to fit the bills.
+                  </p>
+                )}
                 <div className="text-center mt-4 text-sm text-slate-600 flex items-center justify-center gap-2">
                   <span>Building Balance Point: {activeAudit.advanced_analysis_results.bin_analysis?.balance_point_f ? `${activeAudit.advanced_analysis_results.bin_analysis.balance_point_f}°F` : 'N/A'}</span>
                   <TooltipProvider>

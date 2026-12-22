@@ -6,6 +6,7 @@ import { combineMeasures, endUses } from './savings.js';
 import { benchmark } from './benchmarks.js';
 import { getFinancialAssumptions } from './finance.js';
 import { measurementCost } from './mv.js';
+import { isRealWeather } from './weather.js';
 
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const num = (v) => { const n = typeof v === 'string' ? parseFloat(v) : v; return Number.isFinite(n) ? n : 0; };
@@ -31,7 +32,7 @@ const addressOf = (audit) => {
 };
 const area = (audit) => num(audit?.floor_area);
 const rows = (pairs) => pairs.filter(([, v]) => v !== '' && v !== null && v !== undefined).map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join('');
-const table = (head, body, foot = '') => `<table class="grid"><thead><tr>${head.map(([t, right]) => `<th${right ? ' class="r"' : ''}>${esc(t)}</th>`).join('')}</tr></thead><tbody>${body}</tbody>${foot ? `<tfoot>${foot}</tfoot>` : ''}</table>`;
+const table = (head, body, foot = '') => `<table class="${(body.match(/<tr>/g) || []).length <= 6 ? 'short' : ''}"><thead><tr>${head.map(([t, right]) => `<th${right ? ' class="r"' : ''}>${esc(t)}</th>`).join('')}</tr></thead><tbody>${body}</tbody>${foot ? `<tfoot>${foot}</tfoot>` : ''}</table>`;
 const td = (v, right) => `<td${right ? ' class="r"' : ''}>${v}</td>`;
 const paragraphs = (text) => String(text || '').split(/\n+/).filter((p) => p.trim()).map((p) => `<p>${esc(p.trim())}</p>`).join('');
 
@@ -62,7 +63,7 @@ export function summaryText(audit) {
   }
   if (recs.length && c.totalSavings > 0) {
     const share = b.metered && b.cost > 0 ? `, or ${Math.round((c.totalSavings / b.cost) * 100)}% of the energy bill` : '';
-    out.push(`We recommend ${recs.length === 1 ? 'one measure' : `${recs.length} measures`}. ${recs.length === 1 ? 'It' : 'Together they'} would save an estimated ${usd(c.totalSavings)} a year${share}, for an investment of ${usd(c.totalCost)} before incentives${c.totalCost > 0 ? ` and a simple payback of ${c.overallPayback.toFixed(1)} years` : ''}.`);
+    out.push(`The audit found ${recs.length === 1 ? 'one measure' : `${recs.length} measures`} that would save energy. ${recs.length === 1 ? 'It' : 'Together they'} would save an estimated ${usd(c.totalSavings)} a year${share}, for an investment of ${usd(c.totalCost)} before incentives${c.totalCost > 0 ? ` and a simple payback of ${c.overallPayback.toFixed(1)} years` : ''}.`);
     const first = recs.filter((r) => num(r.estimated_savings) > 0 && paybackOf(r) !== null).sort((x, y) => paybackOf(x) - paybackOf(y))[0];
     if (recs.length > 1 && first) out.push(`The fastest payback is ${first.title}, at ${paybackOf(first).toFixed(1)} years.`);
   } else {
@@ -100,6 +101,8 @@ table { width: 100%; border-collapse: collapse; margin: 8px 0 12px; font-size: 9
 th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #e2e8f0; vertical-align: top; }
 thead th { border-bottom: 2px solid ${accent}; font-weight: 600; }
 thead { display: table-header-group; }
+tfoot { display: table-row-group; }
+.short { break-inside: avoid; }
 tr, .photo, .keep { break-inside: avoid; }
 .facts th { width: 34%; font-weight: 400; color: #64748b; }
 .r { text-align: right; white-space: nowrap; }
@@ -242,7 +245,7 @@ export function auditReport({ audit, profile = {}, visits = [], summary, section
       : '<p class="muted">Energy used on site per square foot in a year.</p>'}${num(audit?.benchmarking_data?.energy_star_score) > 0 ? `<p>ENERGY STAR score from Portfolio Manager: ${int(audit.benchmarking_data.energy_star_score)} out of 100.</p>` : ''}</div>`;
   }
 
-  body += '<h2>Recommended measures</h2>';
+  body += '<h2>Energy-saving measures</h2>';
   if (included.length) {
     body += table([['Measure'], ['Savings a year', true], ['Cost', true], ['Payback', true]],
       included.map(({ rec }) => `<tr>${td(`<strong>${esc(rec.title || 'Measure')}</strong>${rec.description ? `<br><span class="muted">${esc(rec.description)}</span>` : ''}${rec.specificModel ? `<br><span class="muted">${esc(rec.specificModel)}</span>` : ''}${rec.ai_generated || rec.source === 'ai' ? '<br><span class="muted">Early estimate. Confirm with a detailed study or a quote.</span>' : ''}`)}${td(usd(rec.estimated_savings), true)}${td(usd(rec.implementation_cost), true)}${td(years(paybackOf(rec)), true)}</tr>`).join(''),
@@ -306,6 +309,7 @@ export function mvReport({ plan, audit, profile = {}, accent = 'green', prepared
   const d = plan?.mv_plan_details || {};
   const measured = list(plan?.measurement_data);
   const adjusted = a.method === 'weather_adjusted';
+  const recorded = isRealWeather(a.weather_source);
   const has = measured.length > 0;
   const compare = (label, pred, act, fmt) => (num(pred) || num(act) ? `<tr>${td(label)}${td(num(pred) ? fmt(pred) : 'not set', true)}${td(has ? fmt(act) : 'not measured', true)}</tr>` : '');
   let body = '<h2>Summary</h2>';
@@ -324,9 +328,9 @@ export function mvReport({ plan, audit, profile = {}, accent = 'green', prepared
       measured.map((m) => {
         const exp = m.expected_kwh ?? null;
         const saved = exp === null ? null : measurementCost({ expected_kwh: 0, kwh_consumption: m.expected_kwh, therm_consumption: m.expected_therms }, audit) - measurementCost(m, audit);
-        return `<tr>${td(esc(m.period_start ? `${m.period_start} to ${m.measurement_date}` : m.measurement_date))}${td(exp === null ? 'n/a' : int(exp), true)}${td(int(m.kwh_consumption), true)}${td(exp === null ? 'n/a' : int(m.expected_therms), true)}${td(int(m.therm_consumption), true)}${td(saved === null ? 'n/a' : usd(saved), true)}</tr>`;
+        return `<tr>${td(m.period_start ? `${esc(m.period_start)} to<br>${esc(m.measurement_date)}` : esc(m.measurement_date))}${td(exp === null ? 'n/a' : int(exp), true)}${td(int(m.kwh_consumption), true)}${td(exp === null ? 'n/a' : int(m.expected_therms), true)}${td(int(m.therm_consumption), true)}${td(saved === null ? 'n/a' : usd(saved), true)}</tr>`;
       }).join(''))}
-<p class="muted">${adjusted ? 'Expected use is what the building would have used without the upgrade, in the same weather.' : 'These periods are compared with an average slice of the baseline year and are not corrected for weather.'}</p>`;
+<p class="muted">${adjusted ? `Expected use is what the building would have used without the upgrade in ${recorded ? 'the weather recorded for each period' : 'a typical year\'s weather for the season. Recorded weather was not available'}.` : 'These periods are compared with an average slice of the baseline year and are not corrected for weather.'}</p>`;
     const notes = measured.filter((m) => m.notes);
     if (notes.length) body += `<ul>${notes.map((m) => `<li>${esc(m.measurement_date)}: ${esc(m.notes)}</li>`).join('')}</ul>`;
   }
@@ -340,7 +344,7 @@ export function mvReport({ plan, audit, profile = {}, accent = 'green', prepared
     ['Measured', words(d.measurement_interval)],
     ['Implemented', longDate(plan?.implementation_date)],
     ['Baseline', adjusted ? `${longDate(a.baseline_start)} to ${longDate(a.baseline_end)}, from ${a.baseline_from}` : 'Annual energy use from the audit'],
-    ['Weather', adjusted ? a.weather_label : 'Not corrected'],
+    ['Weather', adjusted ? words(a.weather_label) : 'Not corrected'],
     ['Weather fit, electricity', a.fit_kwh == null ? '' : `Weather explains ${a.fit_kwh}% of month-to-month changes`],
     ['Weather fit, gas', a.fit_therms == null ? '' : `Weather explains ${a.fit_therms}% of month-to-month changes`],
   ])}</tbody></table>

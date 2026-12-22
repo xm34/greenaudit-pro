@@ -14,12 +14,15 @@ export default function UnfinishedAudits({ newOnly = false, excludeId = null }) 
       .then((all) => setDrafts(all.filter((d) => d.id !== excludeId && !(newOnly && d.audit_id))))
       .catch((e) => console.error("Could not load unfinished audits:", e));
   }, [newOnly, excludeId]);
-  useEffect(load, [load]);
+  useEffect(() => {
+    load();
+    // A draft can still be saving when this page opens
+    return base44.entities.AuditDraft.subscribe(load);
+  }, [load]);
 
   const remove = async (draft) => {
     if (!window.confirm(`Delete the unsaved work on "${draft.name || "Untitled audit"}"? This can't be undone.`)) return;
     await base44.entities.AuditDraft.delete(draft.id);
-    load();
   };
 
   if (!drafts.length) return null;

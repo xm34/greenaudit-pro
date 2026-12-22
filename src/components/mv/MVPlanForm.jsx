@@ -65,8 +65,8 @@ export default function MVPlanForm({ data, updateData, audits, isLoading }) {
                     ecm_id: value,
                     ecm_title: ecm?.title || ecm?.category || '',
                     predicted_savings: {
-                      annual_kwh_savings: 0,
-                      annual_therm_savings: 0,
+                      annual_kwh_savings: ecm?.annual_kwh_savings || 0,
+                      annual_therm_savings: ecm?.annual_therms_savings || 0,
                       annual_cost_savings: ecm?.estimated_savings || 0,
                       demand_reduction_kw: 0
                     }

@@ -162,3 +162,40 @@ test('seed data is installed once and old seed records are upgraded', () => {
   seedReferenceData(s, seedDir); // idempotent
   assert.equal(s.count('HVACModel', {}), before);
 });
+
+test('advanced analysis: savings stay within the bills and the weather source is reported', { skip: !fs.existsSync(FUNCTIONS_DIR) && 'run npm run build:functions first' }, async (t) => {
+  const realFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = realFetch; });
+  globalThis.fetch = async () => { throw new Error('offline'); };
+  const dir = tmp();
+  const settings = new Settings(path.join(dir, 'settings.json'), null);
+  const store = new Store(path.join(dir, 'data'), { getUser: () => settings.user() });
+  const files = new Files(path.join(dir, 'files'));
+  const llm = new LLM({ settings, files });
+  let rt;
+  const client = makeServerClient({ store, files, llm, settings, invokeFunction: (n, p) => rt.invoke(n, p) });
+  rt = new FunctionRuntime({ dir: FUNCTIONS_DIR, env: (n) => settings.env(n), client, files });
+  const audit = store.create('EnergyAudit', {
+    project_name: 'T', building_name: 'B', building_type: 'commercial', floor_area: 20000, number_of_stories: 2,
+    location: { city: 'Chicago', state: 'IL', climate_zone: '5A' },
+    occupancy_hours: { hours_per_day: 10, days_per_week: 5, weeks_per_year: 52 },
+    energy_data: { annual_electricity_kwh: 240000, annual_gas_therms: 6000, electricity_cost_per_kwh: 0.12, gas_cost_per_therm: 1.1 },
+    building_envelope: { wall_construction: { insulation_r_value: 4 }, roof_construction: { insulation_r_value: 10 }, air_sealing: { air_changes_per_hour: 12 } },
+    lighting_systems: [{ lamp_type: 'fluorescent', wattage_per_fixture: 96, quantity: 250, hours_per_day: 11, location: 'Office' }],
+    hvac_systems: [
+      { system_name: 'RTU 1', system_type: 'packaged_unit', efficiency_rating: '10 SEER', capacity_btu: 300000 },
+      { system_name: 'RTU 2', system_type: 'packaged_unit', efficiency_rating: '10 SEER', capacity_btu: 300000 },
+      { system_name: 'Boiler', system_type: 'boiler', efficiency_rating: '78% AFUE', capacity_btu: 800000, fuel_type: 'natural_gas' },
+    ],
+  });
+  const { data } = await rt.invoke('runAdvancedAnalysis', { audit_id: audit.id });
+  assert.ok(data.success !== false, data.error);
+  const saved = store.get('EnergyAudit', audit.id);
+  const recs = saved.recommendations;
+  assert.ok(recs.length >= 3);
+  if (process.env.SHOW) console.log(JSON.stringify(data, null, 1).slice(0, 6000), recs.map((r) => [r.title, r.estimated_savings, r.annual_kwh_savings, r.annual_therms_savings, r.implementation_cost]));
+  assert.ok(data.combined.totalTherms <= 6000 && data.combined.totalKwh <= 240000);
+  assert.ok(data.combined.totalSavings < 240000 * 0.12 + 6000 * 1.1);
+  for (const r of recs) assert.ok((r.annual_therms_savings || 0) <= 6000 && (r.annual_kwh_savings || 0) <= 240000, r.title);
+  assert.ok(data.validation.results.warnings.some((w) => /weather/i.test(w.message)), 'warns that typical weather was used');
+});

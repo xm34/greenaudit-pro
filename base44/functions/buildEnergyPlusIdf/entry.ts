@@ -1,3 +1,4 @@
+import { coordinates } from '../../../src/lib/weather.js';
 import { createClientFromRequest } from 'npm:@base44/sdk@0.7.1';
 
 function ft2ToM2(ft2) {
@@ -77,10 +78,7 @@ Deno.serve(async (req) => {
       return Response.json({ success: false, error: `Audit ${audit_id} not found` }, { status: 404 });
     }
 
-    // Resolve EPW URL(s)
-    const guessLasCruces = 'https://energyplus-weather.s3.amazonaws.com/north_and_central_america_wmo_region_4/USA/NM/USA_NM_Las.Cruces-Muni.AP.722697_TMY3/USA_NM_Las.Cruces-Muni.AP.722697_TMY3.epw';
-    const fallbackAlbuquerque = 'https://energyplus-weather.s3.amazonaws.com/north_and_central_america_wmo_region_4/USA/NM/USA_NM_Albuquerque.Intl.AP.723650_TMY3/USA_NM_Albuquerque.Intl.AP.723650_TMY3.epw';
-
+    // Site comes from the weather file when one is given, otherwise from the audit's own location
     let epwUrl = weather_file_url || null;
     if (!epwUrl && weather_file_uri) {
       const { signed_url } = await base44.asServiceRole.integrations.Core.CreateFileSignedUrl({
@@ -89,28 +87,28 @@ Deno.serve(async (req) => {
       });
       epwUrl = signed_url;
     }
-    if (!epwUrl) {
-      // Prefer Las Cruces guess, but we'll handle failure gracefully
-      epwUrl = guessLasCruces;
-    }
-
-    // Try to fetch EPW header; if it fails, fall back to manual Las Cruces site
-    let site;
-    try {
+    let site = null;
+    let warning = null;
+    if (epwUrl) {
       site = await fetchEpwHeader(epwUrl);
-      // Basic sanity: if header wasn't LOCATION or fields zeroed, try Albuquerque fallback
       if (site.latitude === 0 && site.longitude === 0) {
-        site = await fetchEpwHeader(fallbackAlbuquerque);
+        return Response.json({ success: false, error: 'That weather file has no location in its first line. Choose an .epw file.' }, { status: 400 });
       }
-    } catch (_e) {
-      // Manual Las Cruces site data
-      site = {
-        name: 'Las Cruces Municipal (Manual)',
-        latitude: 32.3199,
-        longitude: -106.7637,
-        time_zone: -7,
-        elevation: 1185
-      };
+    } else {
+      const at = await coordinates(audit.location).catch(() => null);
+      if (at) {
+        site = {
+          name: [audit.location?.city, audit.location?.state].filter(Boolean).join(' ') || 'Site',
+          latitude: at.lat,
+          longitude: at.lon,
+          time_zone: Math.round(at.lon / 15),
+          elevation: 0
+        };
+      } else {
+        // EnergyPlus takes the site from the weather file at run time, so a placeholder still works
+        site = { name: 'Placeholder site (centre of the US)', latitude: 39.8, longitude: -98.6, time_zone: -6, elevation: 0 };
+        warning = "The building's location could not be looked up, so this file has a placeholder site. EnergyPlus uses the site of the weather file you run it with.";
+      }
     }
 
     // Geometry from audit
@@ -529,7 +527,8 @@ Output:Variable,
 
     return Response.json({
       success: true,
-      idf_content: idf,
+      idf_content: warning ? `! ${warning}\n${idf}` : idf,
+      warning,
       meta: {
         site,
         total_area_m2: totalAreaM2,

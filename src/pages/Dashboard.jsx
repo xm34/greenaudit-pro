@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from "react";
+import { auditSavings } from "@/lib/savings";
 import { EnergyAudit } from "@/api/entities";
 import { Link } from "react-router-dom";
 import { createPageUrl } from "@/utils";
@@ -58,9 +59,7 @@ export default function Dashboard() {
         EnergyAudit.count({ created_date: { $gte: monthStart.toISOString() } })
       ]);
       setAudits(recent);
-      const totalSavings = recent.reduce((sum, audit) => {
-        return sum + (audit.recommendations?.reduce((recSum, rec) => recSum + (rec.estimated_savings || 0), 0) || 0);
-      }, 0);
+      const totalSavings = recent.reduce((sum, audit) => sum + auditSavings(audit).totalSavings, 0);
       setStats({ totalProjects, activeProjects, completedProjects, totalSavings, addedThisMonth });
     } catch (error) {
       setLoadError(error?.message || "Could not load your projects. Check your connection and try again.");

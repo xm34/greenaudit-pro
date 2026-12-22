@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { auditSavings } from "@/lib/savings";
 import { useLocation, Link } from 'react-router-dom';
 import { createPageUrl } from '@/utils';
 import { EnergyAudit } from '@/api/entities';
@@ -62,8 +63,7 @@ export default function AuditReport() {
     );
   }
 
-  const totalSavings =
-    (audit.recommendations || []).reduce((sum, rec) => sum + (rec.estimated_savings || 0), 0);
+  const { totalSavings } = auditSavings(audit);
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-50 to-green-50 p-6">

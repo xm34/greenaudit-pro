@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { auditSavings } from "@/lib/savings";
 import { Link } from 'react-router-dom';
 import { createPageUrl } from '@/utils';
 import { EnergyAudit } from '@/api/entities';
@@ -27,11 +28,6 @@ export default function Reports() {
     } finally {
       setIsLoading(false);
     }
-  };
-
-  const calculateTotalSavings = (recommendations) => {
-    if (!recommendations) return 0;
-    return recommendations.reduce((sum, rec) => sum + (rec.estimated_savings || 0), 0);
   };
 
   return (
@@ -96,7 +92,7 @@ export default function Reports() {
                         <span className="font-semibold">Potential Savings</span>
                       </div>
                       <span className="text-lg font-bold text-slate-900">
-                        ${calculateTotalSavings(audit.recommendations).toLocaleString()}
+                        ${auditSavings(audit).totalSavings.toLocaleString()}
                       </span>
                     </div>
                   </CardContent>

@@ -1,4 +1,6 @@
 import { base44 } from "@/api/base44Client";
+import { climateFor, typicalYear } from "@/lib/climate";
+import { parseEfficiency } from "@/components/analysis/EnergyCalculations";
 // Pure frontend EnergyPlus-style simulation engine
 // No backend dependencies - runs entirely in browser
 // ALL calculations are tied directly to audit inputs
@@ -37,292 +39,76 @@ function ensureRange(val, min, max, fallback, name, warnings) {
   return val;
 }
 
-// Generate synthetic weather data based on location
-function generateSyntheticWeather(audit) {
-  const city = audit?.location?.city || 'Las Cruces';
-  const state = audit?.location?.state || 'NM';
-  
-  // Temperature profiles for different months (average daily)
-  const monthlyTemps = [44, 49, 55, 62, 71, 80, 84, 82, 76, 64, 52, 44]; // Las Cruces default
-  
-  const hourlyData = [];
-  for (let month = 1; month <= 12; month++) {
-    const avgTemp = monthlyTemps[month - 1];
-    const daysInMonth = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
-    
-    for (let day = 1; day <= daysInMonth; day++) {
-      for (let hour = 1; hour <= 24; hour++) {
-        const tempVariation = 15 * Math.sin((hour - 6) * Math.PI / 12);
-        const temp = (avgTemp + tempVariation - 32) * 5/9; // Convert to C
-        const solarHour = hour - 6;
-        const solarRadiation = Math.max(0, 800 * Math.sin(solarHour * Math.PI / 12));
-        
-        hourlyData.push({
-          month,
-          day,
-          hour,
-          dryBulbTemp: temp,
-          dewPointTemp: temp - 5,
-          relativeHumidity: 40,
-          windSpeed: 3,
-          directNormalRadiation: solarRadiation * 0.7,
-          diffuseHorizontalRadiation: solarRadiation * 0.3
-        });
-      }
-    }
+// Hourly weather for the audit's location: recorded weather when online, otherwise the
+// typical climate of that city, climate zone or state.
+async function weatherForAudit(audit) {
+  const loc = audit?.location || {};
+  let climate = null;
+  try {
+    climate = (await base44.functions.invoke('getClimateData', loc))?.data;
+  } catch (err) {
+    console.warn('Weather lookup failed, using typical weather:', err?.message);
   }
-  
+  const typical = climateFor(loc);
+  const hours = climate?.data?.hourly_epw_like?.length
+    ? climate.data.hourly_epw_like
+    : typicalYear(typical).map((h) => ({ ...h, hour: h.hour + 1, dryBulbC: ((h.tempF - 32) * 5) / 9 }));
+  const hourlyData = hours.filter((h) => Number.isFinite(h.dryBulbC)).map((h) => {
+    // Without measured sunshine, assume a clear-day curve from 6 am to 6 pm
+    const sun = h.dni == null && h.dhi == null ? Math.max(0, 800 * Math.sin(((h.hour - 6) * Math.PI) / 12)) : 0;
+    return {
+      month: h.month,
+      day: h.day,
+      hour: h.hour,
+      dryBulbTemp: h.dryBulbC,
+      dewPointTemp: h.dewPointC ?? h.dryBulbC - 5,
+      relativeHumidity: h.relHum ?? 40,
+      windSpeed: h.windSpeed ?? 3,
+      directNormalRadiation: h.dni ?? sun * 0.7,
+      diffuseHorizontalRadiation: h.dhi ?? sun * 0.3,
+    };
+  });
   return {
-    location: { city, state, country: 'USA', latitude: 32.3, longitude: -106.8 },
-    hourlyData
+    location: { city: loc.city || 'Unknown', state: loc.state || '', country: 'USA', latitude: Number(loc.latitude) || 0, longitude: Number(loc.longitude) || 0 },
+    hourlyData,
+    source: climate?.source || typical.source,
+    label: climate?.label || typical.label,
   };
 }
 
-// Parse EPW weather file with fallback to synthetic data
-async function parseEPW(weatherDataSource, audit) {
+// Weather from an EPW file when one is given and readable, otherwise for the audit's location
+async function loadWeather(weatherFileUrl, audit) {
+  if (!weatherFileUrl) return weatherForAudit(audit);
+  let problem;
   try {
-    let epwText;
-    
-    if (weatherDataSource && weatherDataSource.startsWith('http')) {
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 10000);
-      
-      try {
-        const response = await fetch(weatherDataSource, {
-          mode: 'cors',
-          signal: controller.signal
-        });
-        clearTimeout(timeoutId);
-        
-        if (!response.ok) {
-          console.warn(`Weather file fetch failed: ${response.statusText}, using synthetic data`);
-          {
-  try {
-    const payload = {
-      city: audit?.location?.city || null,
-      state: audit?.location?.state || null,
-      zip_code: audit?.location?.zip_code || null,
-      address: audit?.location?.address || null
+    const response = await fetch(weatherFileUrl, { signal: AbortSignal.timeout(15000) });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const lines = (await response.text()).split('\n');
+    const header = lines[0].split(',');
+    const hourlyData = lines.slice(8).map((line) => line.trim().split(',')).filter((p) => p.length >= 30).map((p) => ({
+      month: parseInt(p[1]) || 1,
+      day: parseInt(p[2]) || 1,
+      hour: parseInt(p[3]) || 1,
+      dryBulbTemp: parseFloat(p[6]) || 0,
+      dewPointTemp: parseFloat(p[7]) || 0,
+      relativeHumidity: parseFloat(p[8]) || 50,
+      windSpeed: parseFloat(p[21]) || 0,
+      directNormalRadiation: parseFloat(p[14]) || 0,
+      diffuseHorizontalRadiation: parseFloat(p[15]) || 0,
+    }));
+    if (hourlyData.length < 8760) throw new Error('it is not a full-year EPW file');
+    const city = header[1]?.trim() || 'Unknown';
+    return {
+      location: { city, state: header[2]?.trim() || '', country: header[3]?.trim() || '', latitude: parseFloat(header[6]) || 0, longitude: parseFloat(header[7]) || 0 },
+      hourlyData,
+      source: 'epw_file',
+      label: `weather file for ${city}`,
     };
-    const res = await base44.functions.invoke('getClimateData', payload);
-    const hourly = res?.data?.data?.hourly_epw_like;
-    const loc = res?.data?.data?.location;
-    if (Array.isArray(hourly) && hourly.length > 0) {
-      const hourlyData = hourly.map(h => ({
-        month: h.month,
-        day: h.day,
-        hour: h.hour,
-        dryBulbTemp: h.dryBulbC,
-        dewPointTemp: (h.dewPointC != null ? h.dewPointC : (h.dryBulbC - 5)),
-        relativeHumidity: (h.relHum != null ? h.relHum : 40),
-        windSpeed: (h.windSpeed != null ? h.windSpeed : 3),
-        directNormalRadiation: (h.dni != null ? h.dni : 0),
-        diffuseHorizontalRadiation: (h.dhi != null ? h.dhi : 0)
-      }));
-      const location = { city: loc || (payload.city || 'Unknown'), state: payload.state || '', country: 'USA', latitude: 0, longitude: 0 };
-      return { location, hourlyData };
-    }
-  } catch (_e) { /* fall back below */ }
-  return generateSyntheticWeather(audit);
-}
-        }
-        epwText = await response.text();
-      } catch (fetchError) {
-        console.warn('Weather file fetch error:', fetchError.message, '- using synthetic data');
-        {
-  try {
-    const payload = {
-      city: audit?.location?.city || null,
-      state: audit?.location?.state || null,
-      zip_code: audit?.location?.zip_code || null,
-      address: audit?.location?.address || null
-    };
-    const res = await base44.functions.invoke('getClimateData', payload);
-    const hourly = res?.data?.data?.hourly_epw_like;
-    const loc = res?.data?.data?.location;
-    if (Array.isArray(hourly) && hourly.length > 0) {
-      const hourlyData = hourly.map(h => ({
-        month: h.month,
-        day: h.day,
-        hour: h.hour,
-        dryBulbTemp: h.dryBulbC,
-        dewPointTemp: (h.dewPointC != null ? h.dewPointC : (h.dryBulbC - 5)),
-        relativeHumidity: (h.relHum != null ? h.relHum : 40),
-        windSpeed: (h.windSpeed != null ? h.windSpeed : 3),
-        directNormalRadiation: (h.dni != null ? h.dni : 0),
-        diffuseHorizontalRadiation: (h.dhi != null ? h.dhi : 0)
-      }));
-      const location = { city: loc || (payload.city || 'Unknown'), state: payload.state || '', country: 'USA', latitude: 0, longitude: 0 };
-      return { location, hourlyData };
-    }
-  } catch (_e) { /* fall back below */ }
-  return generateSyntheticWeather(audit);
-}
-      }
-    } else if (weatherDataSource) {
-      epwText = weatherDataSource;
-    } else {
-      {
-  try {
-    const payload = {
-      city: audit?.location?.city || null,
-      state: audit?.location?.state || null,
-      zip_code: audit?.location?.zip_code || null,
-      address: audit?.location?.address || null
-    };
-    const res = await base44.functions.invoke('getClimateData', payload);
-    const hourly = res?.data?.data?.hourly_epw_like;
-    const loc = res?.data?.data?.location;
-    if (Array.isArray(hourly) && hourly.length > 0) {
-      const hourlyData = hourly.map(h => ({
-        month: h.month,
-        day: h.day,
-        hour: h.hour,
-        dryBulbTemp: h.dryBulbC,
-        dewPointTemp: (h.dewPointC != null ? h.dewPointC : (h.dryBulbC - 5)),
-        relativeHumidity: (h.relHum != null ? h.relHum : 40),
-        windSpeed: (h.windSpeed != null ? h.windSpeed : 3),
-        directNormalRadiation: (h.dni != null ? h.dni : 0),
-        diffuseHorizontalRadiation: (h.dhi != null ? h.dhi : 0)
-      }));
-      const location = { city: loc || (payload.city || 'Unknown'), state: payload.state || '', country: 'USA', latitude: 0, longitude: 0 };
-      return { location, hourlyData };
-    }
-  } catch (_e) { /* fall back below */ }
-  return generateSyntheticWeather(audit);
-}
-    }
-
-    const lines = epwText.split('\n');
-    if (lines.length < 10) {
-      console.warn('Invalid EPW file, using synthetic data');
-      {
-  try {
-    const payload = {
-      city: audit?.location?.city || null,
-      state: audit?.location?.state || null,
-      zip_code: audit?.location?.zip_code || null,
-      address: audit?.location?.address || null
-    };
-    const res = await base44.functions.invoke('getClimateData', payload);
-    const hourly = res?.data?.data?.hourly_epw_like;
-    const loc = res?.data?.data?.location;
-    if (Array.isArray(hourly) && hourly.length > 0) {
-      const hourlyData = hourly.map(h => ({
-        month: h.month,
-        day: h.day,
-        hour: h.hour,
-        dryBulbTemp: h.dryBulbC,
-        dewPointTemp: (h.dewPointC != null ? h.dewPointC : (h.dryBulbC - 5)),
-        relativeHumidity: (h.relHum != null ? h.relHum : 40),
-        windSpeed: (h.windSpeed != null ? h.windSpeed : 3),
-        directNormalRadiation: (h.dni != null ? h.dni : 0),
-        diffuseHorizontalRadiation: (h.dhi != null ? h.dhi : 0)
-      }));
-      const location = { city: loc || (payload.city || 'Unknown'), state: payload.state || '', country: 'USA', latitude: 0, longitude: 0 };
-      return { location, hourlyData };
-    }
-  } catch (_e) { /* fall back below */ }
-  return generateSyntheticWeather(audit);
-}
-    }
-    
-    const locationLine = lines[0];
-    const locationParts = locationLine.split(',');
-    const location = {
-      city: locationParts[1]?.trim() || 'Unknown',
-      state: locationParts[2]?.trim() || '',
-      country: locationParts[3]?.trim() || '',
-      latitude: parseFloat(locationParts[6]) || 0,
-      longitude: parseFloat(locationParts[7]) || 0
-    };
-
-    const hourlyData = [];
-    for (let i = 8; i < lines.length; i++) {
-      const line = lines[i].trim();
-      if (!line) continue;
-      const parts = line.split(',');
-      if (parts.length < 30) continue;
-
-      hourlyData.push({
-        month: parseInt(parts[1]) || 1,
-        day: parseInt(parts[2]) || 1,
-        hour: parseInt(parts[3]) || 1,
-        dryBulbTemp: parseFloat(parts[6]) || 0,
-        dewPointTemp: parseFloat(parts[7]) || 0,
-        relativeHumidity: parseFloat(parts[8]) || 50,
-        windSpeed: parseFloat(parts[22]) || 0,
-        directNormalRadiation: parseFloat(parts[14]) || 0,
-        diffuseHorizontalRadiation: parseFloat(parts[15]) || 0
-      });
-    }
-
-    if (hourlyData.length === 0) {
-      console.warn('No valid hourly data in EPW, using synthetic data');
-      {
-  try {
-    const payload = {
-      city: audit?.location?.city || null,
-      state: audit?.location?.state || null,
-      zip_code: audit?.location?.zip_code || null,
-      address: audit?.location?.address || null
-    };
-    const res = await base44.functions.invoke('getClimateData', payload);
-    const hourly = res?.data?.data?.hourly_epw_like;
-    const loc = res?.data?.data?.location;
-    if (Array.isArray(hourly) && hourly.length > 0) {
-      const hourlyData = hourly.map(h => ({
-        month: h.month,
-        day: h.day,
-        hour: h.hour,
-        dryBulbTemp: h.dryBulbC,
-        dewPointTemp: (h.dewPointC != null ? h.dewPointC : (h.dryBulbC - 5)),
-        relativeHumidity: (h.relHum != null ? h.relHum : 40),
-        windSpeed: (h.windSpeed != null ? h.windSpeed : 3),
-        directNormalRadiation: (h.dni != null ? h.dni : 0),
-        diffuseHorizontalRadiation: (h.dhi != null ? h.dhi : 0)
-      }));
-      const location = { city: loc || (payload.city || 'Unknown'), state: payload.state || '', country: 'USA', latitude: 0, longitude: 0 };
-      return { location, hourlyData };
-    }
-  } catch (_e) { /* fall back below */ }
-  return generateSyntheticWeather(audit);
-}
-    }
-
-    return { location, hourlyData };
-  } catch (error) {
-    console.warn('EPW parsing error:', error.message, '- using synthetic data');
-    {
-  try {
-    const payload = {
-      city: audit?.location?.city || null,
-      state: audit?.location?.state || null,
-      zip_code: audit?.location?.zip_code || null,
-      address: audit?.location?.address || null
-    };
-    const res = await base44.functions.invoke('getClimateData', payload);
-    const hourly = res?.data?.data?.hourly_epw_like;
-    const loc = res?.data?.data?.location;
-    if (Array.isArray(hourly) && hourly.length > 0) {
-      const hourlyData = hourly.map(h => ({
-        month: h.month,
-        day: h.day,
-        hour: h.hour,
-        dryBulbTemp: h.dryBulbC,
-        dewPointTemp: (h.dewPointC != null ? h.dewPointC : (h.dryBulbC - 5)),
-        relativeHumidity: (h.relHum != null ? h.relHum : 40),
-        windSpeed: (h.windSpeed != null ? h.windSpeed : 3),
-        directNormalRadiation: (h.dni != null ? h.dni : 0),
-        diffuseHorizontalRadiation: (h.dhi != null ? h.dhi : 0)
-      }));
-      const location = { city: loc || (payload.city || 'Unknown'), state: payload.state || '', country: 'USA', latitude: 0, longitude: 0 };
-      return { location, hourlyData };
-    }
-  } catch (_e) { /* fall back below */ }
-  return generateSyntheticWeather(audit);
-}
+  } catch (err) {
+    problem = err?.message || String(err);
   }
+  const weather = await weatherForAudit(audit);
+  return { ...weather, problem: `The weather file could not be used (${problem}).` };
 }
 
 // Extract HVAC efficiency from audit data
@@ -332,6 +118,7 @@ function getHVACEfficiency(audit, warnings = []) {
   // Cooling: COP 2.0-6.0 (SEER 8-25)
   let baseHeatingEff = 0.80;
   let baseCoolingCOP = 3.0;
+  let heatPumpCOP = 3.0;
   let heatingSystemType = 'furnace';
   let coolingSystemType = 'central_air';
   
@@ -343,21 +130,14 @@ function getHVACEfficiency(audit, warnings = []) {
     if (heatingSystems.length > 0) {
       const primaryHeating = heatingSystems[0];
       heatingSystemType = primaryHeating.system_type || 'furnace';
-      const rating = primaryHeating.efficiency_rating || '';
-      
-      const numMatch = rating.match(/(\d+\.?\d*)/);
-      if (numMatch) {
-        let eff = parseFloat(numMatch[1]);
-        if (!isValidNumber(eff)) {
-          warnings.push(`Invalid heating efficiency rating "${rating}", using default`);
-        } else {
-          if (eff > 1) eff = eff / 100;
-          // Validate efficiency range
-          if (eff < 0.5 || eff > 1.0) {
-            warnings.push(`Heating efficiency ${eff} outside valid range [0.5-1.0], clamping`);
-          }
-          baseHeatingEff = Math.max(0.5, Math.min(0.98, eff));
-        }
+      const eff = parseEfficiency(primaryHeating.efficiency_rating, heatingSystemType);
+      if (heatingSystemType === 'heat_pump') {
+        // COP at 47°F; an SEER-only rating says nothing about heating
+        heatPumpCOP = eff?.unit === 'HSPF' ? eff.value / 3.412 : eff?.unit === 'COP' ? eff.value : 3.0;
+      } else if (eff?.unit === 'AFUE') {
+        baseHeatingEff = Math.max(0.5, Math.min(0.98, eff.value / 100));
+      } else if (eff) {
+        warnings.push(`Heating efficiency "${primaryHeating.efficiency_rating}" is not an AFUE rating, using 80%`);
       }
     }
     
@@ -369,21 +149,12 @@ function getHVACEfficiency(audit, warnings = []) {
     if (coolingSystems.length > 0) {
       const primaryCooling = coolingSystems[0];
       coolingSystemType = primaryCooling.system_type || 'central_air';
-      const rating = primaryCooling.efficiency_rating || '';
-      
-      const numMatch = rating.match(/(\d+\.?\d*)/);
-      if (numMatch) {
-        const seer = parseFloat(numMatch[1]);
-        if (!isValidNumber(seer)) {
-          warnings.push(`Invalid cooling efficiency rating "${rating}", using default`);
-        } else if (seer >= 8 && seer <= 30) {
-          baseCoolingCOP = seer / 3.413;
-        } else if (seer >= 2 && seer <= 6) {
-          baseCoolingCOP = seer;
-        } else {
-          warnings.push(`Cooling efficiency ${seer} outside valid range, using default COP 3.0`);
-        }
-      }
+      const eff = parseEfficiency(primaryCooling.efficiency_rating, coolingSystemType);
+      if (eff?.unit === 'SEER') baseCoolingCOP = eff.value / 1.12 / 3.412;
+      else if (eff?.unit === 'EER') baseCoolingCOP = eff.value / 3.412;
+      else if (eff?.unit === 'COP') baseCoolingCOP = eff.value;
+      else if (eff?.unit === 'KW_TON' && eff.value > 0) baseCoolingCOP = 3.517 / eff.value;
+      else if (eff) warnings.push(`"${primaryCooling.efficiency_rating}" is not a cooling rating, using COP 3.0`);
     }
   }
   
@@ -405,8 +176,7 @@ function getHVACEfficiency(audit, warnings = []) {
         const ratedTemp = 47;
         const tempDiff = ratedTemp - tempF;
         const degradationFactor = Math.max(0.4, 1 - (Math.max(0, tempDiff) * 0.015));
-        const hpCOP = baseHeatingEff > 1 ? baseHeatingEff : 3.0;
-        const result = Math.max(1.0, hpCOP * degradationFactor);
+        const result = Math.max(1.0, heatPumpCOP * degradationFactor);
         // Sanity check: COP must be positive and reasonable
         return ensureRange(result, 1.0, 6.0, 2.5, null, null);
       }
@@ -742,7 +512,7 @@ function getOccupancySchedule(audit) {
 export async function runSimulation(audit, weatherDataSource, options = {}) {
   try {
     // Parse weather data
-    const { location, hourlyData } = await parseEPW(weatherDataSource, audit);
+    const { location, hourlyData, source: weatherSource, label: weatherLabel, problem: weatherProblem } = await loadWeather(weatherDataSource, audit);
     
     if (hourlyData.length === 0) {
       throw new Error('No hourly weather data available');
@@ -1202,10 +972,10 @@ export async function runSimulation(audit, weatherDataSource, options = {}) {
       peakHeatingLoad = maxHourlyHeating; // Use verified value
     }
     
-    // Apply global reference HVAC monthly loads if available (scales shape to our totals)
+    // Only when asked to match EnergyPlus: use the imported reference load profile
     let appliedRefShape = false;
     try {
-      const refRows = await base44.entities.HVACReferenceMonth.list();
+      const refRows = epMatch ? await base44.entities.HVACReferenceMonth.list() : [];
       if (Array.isArray(refRows) && refRows.length >= 12) {
         const monthOrder = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
         const refHeat = new Array(12).fill(0);
@@ -1228,24 +998,10 @@ export async function runSimulation(audit, weatherDataSource, options = {}) {
       }
     } catch (_e) { /* ignore reference load errors */ }
 
-    // Cap monthly loads to a 0.85 MMBtu/month peak as requested
-    try {
-      const capMMBtu = 0.85;
-      const maxMMBtu = Math.max(...monthlyHeatingLoadBtu, ...monthlyCoolingLoadBtu) / 1_000_000;
-      if (Number.isFinite(maxMMBtu) && maxMMBtu > capMMBtu && maxMMBtu > 0) {
-        const scale = capMMBtu / maxMMBtu;
-        for (let i = 0; i < 12; i++) {
-          monthlyHeatingLoadBtu[i] = monthlyHeatingLoadBtu[i] * scale;
-          monthlyCoolingLoadBtu[i] = monthlyCoolingLoadBtu[i] * scale;
-        }
-        building.warnings.push('Capped monthly HVAC loads to a 0.85 MMBtu/month peak as requested.');
-      }
-    } catch (_e) { /* ignore cap errors */ }
-
     if (appliedRefShape) {
-      building.warnings.push('Applied global HVAC reference monthly load profile (absolute).');
-    } else {
-      building.warnings.push('Reference HVAC monthly profile not found or incomplete; using simulated monthly shape.');
+      building.warnings.push('Monthly heating and cooling loads come from the imported EnergyPlus reference profile, not from this building.');
+    } else if (epMatch) {
+      building.warnings.push('No EnergyPlus reference profile has been imported, so the simulated monthly loads are shown.');
     }
 
     // Format final results with end-use calibrated monthly data
@@ -1370,7 +1126,11 @@ export async function runSimulation(audit, weatherDataSource, options = {}) {
       hourly_analysis: {
         hours: hourlyAnalysis
       },
+      weather: { source: weatherSource, label: weatherLabel },
       warnings: [
+        `Weather: ${weatherLabel}`,
+        ...(weatherProblem ? [weatherProblem] : []),
+        ...(String(weatherSource).startsWith('typical') ? ['Recorded weather could not be downloaded, so results are less accurate. Run again when online.'] : []),
         `Simulation completed using Ideal Loads model (${60/TIMESTEPS_PER_HOUR}-minute timestep)`,
         ...(building.actualAnnualElecKwh || building.actualAnnualGasTherms 
           ? ['Results calibrated to actual annual consumption from audit'] 

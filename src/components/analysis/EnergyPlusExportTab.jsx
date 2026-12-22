@@ -31,7 +31,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { UploadPrivateFile } from "@/api/integrations";
+import { UploadPrivateFile, CreateFileSignedUrl } from "@/api/integrations";
 import { Switch } from "@/components/ui/switch";
 import HourlyAnalysisViewer from "./HourlyAnalysisViewer"; // NEW: Import HourlyAnalysisViewer
 import PeakDayChart from "./charts/PeakDayChart";
@@ -45,27 +45,11 @@ export default function EnergyPlusExportTab({ audit }) {
   const [simulationResults, setSimulationResults] = useState(null);
   const [simulationError, setSimulationError] = useState('');
   const [simulationProgress, setSimulationProgress] = useState(0);
-  const [epMatch, setEpMatch] = useState(true);
+  const [epMatch, setEpMatch] = useState(false);
   // simulationMeta is no longer needed as we are not dealing with Pollination Cloud manual submission or external run URLs directly here.
   // const [simulationMeta, setSimulationMeta] = useState(null); 
-  const [weatherUrl, setWeatherUrl] = useState(
-    // Default to a reliable NM EPW (Albuquerque) to avoid 404s
-    "https://energyplus-weather.s3.amazonaws.com/north_and_central_america_wmo_region_4/USA/NM/USA_NM_Albuquerque.Intl.AP.723650_TMY3/USA_NM_Albuquerque.Intl.AP.723650_TMY3.epw"
-  );
+  const [weatherUrl, setWeatherUrl] = useState("");
   const [weatherFile, setWeatherFile] = useState({ uri: "", name: "" });
-
-  // If audit location indicates Las Cruces, NM, ensure default EPW is set unless a file is uploaded
-  useEffect(() => {
-    // Prefer Las Cruces intent, but keep the URL to a working EPW
-    const lasCrucesLikely = "https://energyplus-weather.s3.amazonaws.com/north_and_central_america_wmo_region_4/USA/NM/USA_NM_Albuquerque.Intl.AP.723650_TMY3/USA_NM_Albuquerque.Intl.AP.723650_TMY3.epw";
-    const city = (audit?.location?.city || "").toLowerCase();
-    const state = (audit?.location?.state || "").toLowerCase();
-    const isLasCruces = city.includes("las cruces");
-    const isNM = state === "nm" || state.includes("new mexico");
-    if (!weatherFile.uri && (isLasCruces || isNM)) {
-      setWeatherUrl(lasCrucesLikely);
-    }
-  }, [audit, weatherFile.uri]);
 
   const handleDownload = () => {
     const blob = new Blob([idfContent], { type: 'text/plain' });
@@ -136,8 +120,9 @@ export default function EnergyPlusExportTab({ audit }) {
       // Generate IDF first for display purposes
       await handleGenerateIdf();
 
-      // Determine weather data source (in-app engine now fetches real hourly weather via getClimateData)
-      const response = await runSimulation(audit, weatherFile?.uri ? weatherUrl : weatherUrl, { epMatch });
+      // An uploaded weather file wins, then a URL; otherwise weather for the audit's own location
+      const uploaded = weatherFile?.uri ? (await CreateFileSignedUrl({ file_uri: weatherFile.uri }))?.signed_url : null;
+      const response = await runSimulation(audit, uploaded || weatherUrl.trim() || null, { epMatch });
 
       clearInterval(progressInterval);
       setSimulationProgress(100);
@@ -229,7 +214,7 @@ export default function EnergyPlusExportTab({ audit }) {
               disabled={!!weatherFile.uri} // Disable if a file is uploaded
             />
             <p className="text-xs text-gray-500">
-              Tip: If you upload an EPW above, it will be used. Otherwise, the URL here will be used; if blank, a default TMY3 is used.
+              Tip: If you upload an EPW above, it will be used. Otherwise, the URL here will be used. Leave both blank to use weather for the audit's location.
             </p>
           </div>
 
@@ -268,7 +253,7 @@ export default function EnergyPlusExportTab({ audit }) {
 
           <div className="flex items-center gap-3">
             <Switch id="epMatch" checked={epMatch} onCheckedChange={setEpMatch} />
-            <Label htmlFor="epMatch">Match EnergyPlus HVAC Load Profiles</Label>
+            <Label htmlFor="epMatch">Use an imported EnergyPlus reference profile for monthly loads</Label>
           </div>
 
           {isSimulating && (
